@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { sendPush, pushMessage, pushBody, isExpoToken, EXPO_PUSH_URL } = require('./alert-push');
+const { sendPush, pushMessage, pushBody, isExpoToken, readPushToken, loadCredential, EXPO_PUSH_URL } = require('./alert-push');
 
 const TOKEN = 'ExponentPushToken[abcDEF123]';
 const SEND = {
@@ -69,13 +69,14 @@ test('the token is never in an error message', async () => {
 // The sender with both channels: a FAIL seen twice is sent; email and phone succeed or fail apart.
 const FAIL = '# Pit Wall check · 2026-11-29T19:33:04.000Z · FAIL\n\n- ✗ **scoring** qatar_2026 results are held\n';
 
-async function senderRun(envText, fetchImpl, readToken) {
+async function senderRun(envText, fetchImpl, readToken, extraEnv = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'alert-push-'));
   const rep = path.join(dir, 'r.md');
   fs.writeFileSync(rep, FAIL);
   const env = path.join(dir, 'alert.env');
   fs.writeFileSync(env, envText, { mode: 0o600 });
-  Object.assign(process.env, { PW_ALERT_STATE: path.join(dir, 'state.json'), PW_ALERT_ENV: env, PW_ALERT_SYSLOG: '0' });
+  const saved = Object.fromEntries(['PW_ALERT_STATE', 'PW_ALERT_ENV', 'PW_ALERT_SYSLOG', 'SA_KEY'].map((k) => [k, process.env[k]]));
+  Object.assign(process.env, { PW_ALERT_STATE: path.join(dir, 'state.json'), PW_ALERT_ENV: env, PW_ALERT_SYSLOG: '0' }, extraEnv);
   delete require.cache[require.resolve('./pitwall-alert.js')];
   const { main } = require('./pitwall-alert.js');
   const quiet = console.log, loud = console.error;
@@ -88,7 +89,7 @@ async function senderRun(envText, fetchImpl, readToken) {
     return { code, state, errors };
   } finally {
     console.log = quiet; console.error = loud;
-    delete process.env.PW_ALERT_STATE; delete process.env.PW_ALERT_ENV; delete process.env.PW_ALERT_SYSLOG;
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   }
 }
 
@@ -126,4 +127,49 @@ test('sender: every channel failing exits 6 and keeps the state unsent, so the n
   assert.equal(r.code, 6);
   assert.equal(r.state.fingerprint, undefined);
   assert.ok(r.state.candidate);
+});
+
+test('sender: SA_KEY from the environment wins over the env file', async () => {
+  const keys = [];
+  const read = async (uid, key) => { keys.push(key); return TOKEN; };
+  await senderRun('ALERT_PUSH_UID=Abc123\nSA_KEY=/from-file.json\n', router(resendOk, ok), read, { SA_KEY: '/from-env.json' });
+  await senderRun('ALERT_PUSH_UID=Abc123\nSA_KEY=/from-file.json\n', router(resendOk, ok), read, { SA_KEY: '' });
+  assert.deepEqual(keys, ['/from-env.json', '/from-file.json']);
+});
+
+// readPushToken itself, with a key file on disk and a stand-in firebase-admin
+function keyFile(obj) {
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'alert-key-')), 'k.json');
+  fs.writeFileSync(f, JSON.stringify(obj), { mode: 0o600 });
+  return f;
+}
+const GOOD_KEY = { type: 'service_account', project_id: 'f1-app-18077' };
+function fakeAdmin(get) {
+  const reads = [];
+  const app = { name: 'alert-push', firestore: () => ({ doc: (p) => { reads.push(p); return { get }; } }) };
+  return { reads, sdk: { apps: [], initializeApp: () => app, credential: { cert: (c) => c } } };
+}
+
+test('readPushToken: the key is read as JSON data and must be this project\'s service account', () => {
+  assert.throws(() => loadCredential(undefined), /SA_KEY is not set/);
+  assert.throws(() => loadCredential('/nonexistent/k.json'), /not a readable JSON key file/);
+  // a .js "key" is never executed
+  const js = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'alert-key-')), 'k.js');
+  fs.writeFileSync(js, 'global.__ran = true; module.exports = { type: "service_account", project_id: "f1-app-18077" };');
+  assert.throws(() => loadCredential(js), /not a readable JSON key file/);
+  assert.equal(global.__ran, undefined);
+  assert.throws(() => loadCredential(keyFile({ project_id: 'f1-app-18077' })), /not a service-account key/);
+  assert.throws(() => loadCredential(keyFile({ type: 'service_account', project_id: 'other' })), /project other/);
+  assert.deepEqual(loadCredential(keyFile(GOOD_KEY)), GOOD_KEY);
+});
+
+test('readPushToken: reads users/{uid}.pushToken; a missing doc is no token; errors and hangs never name the uid', async () => {
+  const key = keyFile(GOOD_KEY);
+  const hit = fakeAdmin(async () => ({ exists: true, get: (f) => (f === 'pushToken' ? TOKEN : undefined) }));
+  assert.equal(await readPushToken('Abc123', key, hit.sdk), TOKEN);
+  assert.deepEqual(hit.reads, ['users/Abc123']);
+  assert.equal(await readPushToken('Abc123', key, fakeAdmin(async () => ({ exists: false })).sdk), undefined);
+  const err = Object.assign(new Error('NOT_FOUND: users/Abc123 is gone'), { code: 5 });
+  await assert.rejects(readPushToken('Abc123', key, fakeAdmin(async () => { throw err; }).sdk), (e) => /push token read failed \(5\)/.test(e.message) && !/Abc123/.test(e.message));
+  await assert.rejects(readPushToken('Abc123', key, fakeAdmin(() => new Promise(() => {})).sdk, 20), /timed out/);
 });
