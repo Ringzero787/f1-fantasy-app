@@ -14,6 +14,7 @@ const path = require('path');
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 const EXPECTED_PROJECT = 'f1-app-18077';
 const READ_TIMEOUT_MS = 15000;
+const KEY_TYPE = 'service_account';   // the `type` of a Google service-account key file
 const TITLE_MAX = 100;
 const BODY_MAX = 240;
 
@@ -53,8 +54,8 @@ function pushMessage(token, send) {
 function loadCredential(saKey) {
   if (!saKey) throw new Error('SA_KEY is not set, so the push token cannot be read');
   let cred;
-  try { cred = JSON.parse(fs.readFileSync(path.resolve(saKey), 'utf8')); } catch { throw new Error('SA_KEY is not a readable JSON key file'); }
-  if (!cred || cred.type !== 'service_account') throw new Error('SA_KEY is not a service-account key');
+  try { cred = JSON.parse(fs.readFileSync(saKey, 'utf8')); } catch { throw new Error('SA_KEY is not a readable JSON key file'); }
+  if (!cred || cred.type !== KEY_TYPE) throw new Error('SA_KEY is not a service-account key');
   if (cred.project_id !== EXPECTED_PROJECT) throw new Error(`key is for project ${cred.project_id}, expected ${EXPECTED_PROJECT}`);
   return cred;
 }
@@ -111,4 +112,4 @@ async function sendPush(send, { uid, saKey }, fetchImpl = globalThis.fetch, read
   }
 }
 
-module.exports = { sendPush, pushMessage, pushBody, isExpoToken, readPushToken, loadCredential, EXPO_PUSH_URL };
+module.exports = { sendPush, pushMessage, pushBody, isExpoToken, readPushToken, loadCredential, KEY_TYPE, EXPO_PUSH_URL };

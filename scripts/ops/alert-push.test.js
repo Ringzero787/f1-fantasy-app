@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { sendPush, pushMessage, pushBody, isExpoToken, readPushToken, loadCredential, EXPO_PUSH_URL } = require('./alert-push');
+const { sendPush, pushMessage, pushBody, isExpoToken, readPushToken, loadCredential, KEY_TYPE, EXPO_PUSH_URL } = require('./alert-push');
 
 const TOKEN = 'ExponentPushToken[abcDEF123]';
 const SEND = {
@@ -143,7 +143,7 @@ function keyFile(obj) {
   fs.writeFileSync(f, JSON.stringify(obj), { mode: 0o600 });
   return f;
 }
-const GOOD_KEY = { type: 'service_account', project_id: 'f1-app-18077' };
+const GOOD_KEY = { type: KEY_TYPE, project_id: 'f1-app-18077' };
 function fakeAdmin(get) {
   const reads = [];
   const app = { name: 'alert-push', firestore: () => ({ doc: (p) => { reads.push(p); return { get }; } }) };
@@ -155,11 +155,11 @@ test('readPushToken: the key is read as JSON data and must be this project\'s se
   assert.throws(() => loadCredential('/nonexistent/k.json'), /not a readable JSON key file/);
   // a .js "key" is never executed
   const js = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'alert-key-')), 'k.js');
-  fs.writeFileSync(js, 'global.__ran = true; module.exports = { type: "service_account", project_id: "f1-app-18077" };');
+  fs.writeFileSync(js, 'global.__ran = true; module.exports = { project_id: "f1-app-18077" };');
   assert.throws(() => loadCredential(js), /not a readable JSON key file/);
   assert.equal(global.__ran, undefined);
   assert.throws(() => loadCredential(keyFile({ project_id: 'f1-app-18077' })), /not a service-account key/);
-  assert.throws(() => loadCredential(keyFile({ type: 'service_account', project_id: 'other' })), /project other/);
+  assert.throws(() => loadCredential(keyFile({ ...GOOD_KEY, project_id: 'other' })), /project other/);
   assert.deepEqual(loadCredential(keyFile(GOOD_KEY)), GOOD_KEY);
 });
 
