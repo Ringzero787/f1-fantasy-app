@@ -6,17 +6,24 @@
 // Same transport and settings as the Pit Wall worker's own alerts (workers/pitwall/src/cli/serve.ts):
 // Resend, with RESEND_API_KEY, ALERT_TO and optional ALERT_FROM read from the worker's env file
 // (PW_ALERT_ENV, default /data/pitwall-worker/env, chmod 600) — one setup turns on both. Only those
-// three keys are read from it. Without them it says so on stderr and in syslog (exit 5): an alert
+// three keys, plus ALERT_PUSH_UID and SA_KEY below, are read from it. Without them it says so on stderr and in syslog (exit 5): an alert
 // path that is silently off is the gap this closes. A refused send exits 6.
 //
+// F-178: with ALERT_PUSH_UID in the same file, the alert also goes to that account's phone as an
+// Undercut app notification (alert-push.js). It reads users/{uid}.pushToken with SA_KEY (the
+// environment's, else the env file's). Email and phone are independent: the alert counts as sent
+// when either one gets through, and a channel that fails is logged to stderr and syslog. Exit 5
+// only when neither is configured, 6 only when every configured one failed.
+//
 // State is PW_ALERT_STATE (default ~/.local/state/undercut/pitwall-alert.json), written atomically,
-// and only after the send succeeds or when nothing needed sending, so a failed send retries next run.
-// Reads nothing from Firestore.
+// and only after a send succeeds or when nothing needed sending, so a failed send retries next run.
+// Firestore is read only for the push token.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { decide, parseEnv, brokenReport, BROKEN_CONFIRM_RUNS } = require('./pitwall-alert-lib');
+const { sendPush } = require('./alert-push');
 
 const ENV_FILE = process.env.PW_ALERT_ENV || '/data/pitwall-worker/env';
 const STATE_FILE = process.env.PW_ALERT_STATE || path.join(os.homedir(), '.local', 'state', 'undercut', 'pitwall-alert.json');
@@ -46,10 +53,24 @@ function readSettings() {
     text = fs.readFileSync(ENV_FILE, 'utf8');
   } catch { /* missing: reported by the caller */ }
   const all = parseEnv(text);
-  return { apiKey: all.RESEND_API_KEY, to: all.ALERT_TO, from: all.ALERT_FROM || DEFAULT_FROM };
+  return {
+    apiKey: all.RESEND_API_KEY, to: all.ALERT_TO, from: all.ALERT_FROM || DEFAULT_FROM,
+    pushUid: all.ALERT_PUSH_UID, saKey: process.env.SA_KEY || all.SA_KEY,
+  };
 }
 
-async function main(argv, fetchImpl = globalThis.fetch) {
+async function sendEmail(send, { apiKey, to, from }, reportPath, fetchImpl) {
+  const footer = `\n${reportPath ? `Full report: ${reportPath}\n` : ''}(Sent by scripts/ops/pitwall-alert.js on ${os.hostname()}.)\n`;
+  const res = await fetchImpl('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from, to: [to], subject: send.subject, text: send.body + footer }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) throw new Error(`Resend answered ${res.status}`);
+}
+
+async function main(argv, fetchImpl = globalThis.fetch, readToken = undefined) {
   const brokenAt = argv.indexOf('--broken');
   let report;
   let reportPath = null;
@@ -65,32 +86,32 @@ async function main(argv, fetchImpl = globalThis.fetch) {
   const { send, state } = decide(report, readState(), Date.now(), brokenAt !== -1 ? { confirmRuns: BROKEN_CONFIRM_RUNS } : {});
   if (!send) { writeState(state); if (!argv.includes('--quiet')) console.log('pitwall-alert: nothing to send'); return 0; }
 
-  const { apiKey, to, from } = readSettings();
-  if (!apiKey || !to) {
-    const msg = `pitwall-alert: ${send.kind} alert NOT sent — ${ENV_FILE} has no RESEND_API_KEY/ALERT_TO`;
+  const settings = readSettings();
+  const channels = [];
+  if (settings.apiKey && settings.to) channels.push(['email', () => sendEmail(send, settings, reportPath, fetchImpl)]);
+  if (settings.pushUid) channels.push(['phone', () => sendPush(send, { uid: settings.pushUid, saKey: settings.saKey }, fetchImpl, readToken)]);
+  if (!channels.length) {
+    const msg = `pitwall-alert: ${send.kind} alert NOT sent — ${ENV_FILE} has no RESEND_API_KEY/ALERT_TO or ALERT_PUSH_UID`;
     console.error(msg);
     syslog(msg);
     return 5;
   }
 
-  const footer = `\n${reportPath ? `Full report: ${reportPath}\n` : ''}(Sent by scripts/ops/pitwall-alert.js on ${os.hostname()}.)\n`;
-  try {
-    const res = await fetchImpl('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to: [to], subject: send.subject, text: send.body + footer }),
-      signal: AbortSignal.timeout(15000),
-    });
-    if (!res.ok) throw new Error(`Resend answered ${res.status}`);
-  } catch (e) {
-    const msg = `pitwall-alert: ${send.kind} alert send FAILED: ${e && e.message ? e.message : e}`;
-    console.error(msg);
-    syslog(msg);
-    return 6;
+  const sent = [];
+  for (const [name, deliver] of channels) {
+    try {
+      await deliver();
+      sent.push(name);
+    } catch (e) {
+      const msg = `pitwall-alert: ${send.kind} alert ${name} send FAILED: ${e && e.message ? e.message : e}`;
+      console.error(msg);
+      syslog(msg);
+    }
   }
+  if (!sent.length) return 6;
   writeState(state);
-  console.log(`pitwall-alert: sent ${send.kind} — ${send.subject}`);
-  syslog(`sent ${send.kind}: ${send.subject}`);
+  console.log(`pitwall-alert: sent ${send.kind} (${sent.join(' + ')}) — ${send.subject}`);
+  syslog(`sent ${send.kind} (${sent.join(' + ')}): ${send.subject}`);
   return 0;
 }
 

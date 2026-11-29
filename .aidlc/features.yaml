@@ -1,4 +1,4 @@
-next_id: 178
+next_id: 179
 features:
   - id: F-001
     name: Pre-AIDLC baseline
@@ -2291,3 +2291,14 @@ features:
       - uiscene
       - lifecycle
       - xcode
+  - id: F-178
+    name: "UC: ops alert phone notification"
+    summary: "The ops-check and entry-list alerts (F-140, F-165) also reach the owner's phone as an Undercut app notification, through the app's own Expo push token on users/{ALERT_PUSH_UID}; email and phone are independent and either one counts as sent"
+    status: in_progress
+    spec: .aidlc/specs/F-178.md
+    created_at: 2026-11-29
+    keywords:
+      - alert
+      - push
+      - notification
+      - ops
