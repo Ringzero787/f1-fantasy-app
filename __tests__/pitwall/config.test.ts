@@ -90,3 +90,22 @@ describe('isPortalUrl', () => {
     expect(isPortalUrl('https://evil.example#pitwall.humannpc.com')).toBe(false);
   });
 });
+
+describe('showPassBuyRow (F-183)', () => {
+  const { showPassBuyRow } = require('../../src/pitwall/config');
+
+  it('hides the buy row while Pit Wall content is open', () => {
+    expect(showPassBuyRow('iap', false, true)).toBe(false);
+  });
+
+  it('shows it where the pass is sold in the app, content is paid and the player has none', () => {
+    expect(showPassBuyRow('iap', false, false)).toBe(true);
+  });
+
+  it('never to a pass holder, and never outside iap mode', () => {
+    expect(showPassBuyRow('iap', true, false)).toBe(false);
+    expect(showPassBuyRow('open', false, false)).toBe(false);
+    expect(showPassBuyRow(undefined, false, false)).toBe(false);
+    expect(showPassBuyRow(null, false, false)).toBe(false);
+  });
+});

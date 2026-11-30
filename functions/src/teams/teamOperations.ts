@@ -6,6 +6,7 @@ import { LockState, creationLock, liveLockState, lockedTeamStatus, stampedForWee
 import { pickDueRace } from '../utils/lockTime';
 import { START_BUDGET, UNLOCKED_LOCK_STATUS } from '../season/rollover';
 import { completedRaceCount, currentSeason } from '../season/current';
+import { clientTag, isWarmup } from './lineupClient';
 import { LineupError, applyPlan, buyConstructor, buyDriver, parsePlan, quoteSale, requestedLength, sellConstructor, sellDriver, startState, teamCtor as getTeamCtor, TEAM_SIZE, type LineupPlan } from './lineupSteps';
 import {
   MAX_CONTRACT_LENGTH, MAX_CONSECUTIVE_RACES,
@@ -450,6 +451,8 @@ export const applyLineupSecure = functions.runWith({ memory: '512MB' }).https.on
   if (!context.auth) {
     throw new functions.https.HttpsError('unauthenticated', 'Must be authenticated');
   }
+  // F-183: the picker's warm-up call. It only starts the instance: no read, no write, no log.
+  if (isWarmup(data)) return { ok: true, warmup: true };
   const teamId = (data as { teamId?: unknown } | undefined)?.teamId;
   if (!teamId || typeof teamId !== 'string' || teamId.includes('/')) {
     throw new functions.https.HttpsError('invalid-argument', 'teamId required');
@@ -457,10 +460,21 @@ export const applyLineupSecure = functions.runWith({ memory: '512MB' }).https.on
   let plan: LineupPlan;
   try { plan = parsePlan(data); } catch (e) { throw asHttps(e); }
 
+  const started = Date.now();
+  // F-183: which app build saved, for the logs only (the caller's word, validated as a short string).
+  const client = clientTag(data);
   // The two advisory reads run together, not one after the other (see the F-118 note above).
   const [clock, liveLock] = await Promise.all([getSeasonClock(), liveLockState(db)]);
   try {
-    return { success: true, ...(await applyLineupTx(teamId, context.auth.uid, plan, clock, liveLock)) };
+    const result = { success: true, ...(await applyLineupTx(teamId, context.auth.uid, plan, clock, liveLock)) };
+    functions.logger.info('applyLineupSecure saved', {
+      teamId,
+      moves: plan.sellDrivers.length + plan.buyDrivers.length + (plan.sellConstructor ? 1 : 0) + (plan.buyConstructor ? 1 : 0),
+      ms: Date.now() - started,
+      appVersion: client.version,
+      appPlatform: client.platform,
+    });
+    return result;
   } catch (e) {
     throw asHttps(e);
   }

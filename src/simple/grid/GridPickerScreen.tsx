@@ -11,6 +11,8 @@ import { useLockoutStatus } from '../../hooks/useLockoutStatus';
 import { serverRosterLock } from '../../utils/lockout';
 import { useTeamStore, isDriverLockedOut } from '../../store/team.store';
 import { useAuthStore } from '../../store/auth.store';
+import { teamService } from '../../services/team.service';
+import { saveClientTag } from '../../utils/appClient';
 import { isRefusal } from '../../utils/callableErrors';
 import { useAdminStore } from '../../store/admin.store';
 import { useRemoteConfigStore } from '../../store/remoteConfig.store';
@@ -113,6 +115,9 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
     const id = setInterval(() => setNow(new Date()), 60 * 1000);
     return () => clearInterval(id);
   }, []);
+  // F-183: warm the save callable while the player picks (signed in, not demo; throttled in the service)
+  const warmUid = useAuthStore((s) => (s.isDemoMode ? null : s.user?.id ?? null));
+  useEffect(() => { if (warmUid) teamService.warmLineup(); }, [warmUid]);
 
   // Current roster in planner shape.
   const current = useMemo<CurrentLineup | null>(() => {
@@ -342,6 +347,7 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
         sellConstructor: !!current.constructor && !pending.constructorId,
         buyConstructor: ctorBuyPlan ? { id: ctorBuyPlan.id, contractLength: ctorBuyPlan.contract } : null,
         buyDrivers: plan.buys.filter((x) => x.kind === 'driver').map((x) => ({ id: x.id, contractLength: x.contract })),
+        client: saveClientTag(),
       });
       usedOneCall = oneCall === 'done';
       if (oneCall === 'done') {

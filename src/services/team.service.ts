@@ -16,6 +16,7 @@ import {
 import { db, functions, httpsCallable } from '../config/firebase';
 import { dirtyMetadataKeys } from '../utils/syncDirty';
 import { BUDGET, TEAM_SIZE } from '../config/constants';
+import { shouldWarmLineup } from '../utils/lineupWarmup';
 
 /**
  * A roster callable returns the team as it reads after the write (see
@@ -75,7 +76,12 @@ export interface LineupPlanInput {
   sellConstructor: boolean;
   buyConstructor: { id: string; contractLength?: number } | null;
   buyDrivers: Array<{ id: string; contractLength?: number }>;
+  /** F-183: the app version and platform, for the server's log line only. */
+  client?: { version: string; platform: string };
 }
+
+// F-183: when this app session last warmed applyLineupSecure (module state, so it lasts the session).
+let lastLineupWarm: number | null = null;
 
 export { isMissingCallable } from '../utils/callableErrors';
 const callCheckTeamName = httpsCallable<{ name: string; excludeTeamId?: string }, { available: boolean }>(functions, 'checkTeamNameAvailable');
@@ -212,6 +218,19 @@ export const teamService = {
       id: doc.id,
       ...doc.data(),
     })) as FantasyTeam[];
+  },
+
+  /**
+   * F-183: start applyLineupSecure's instance while the player is still picking, so Save does not
+   * wait out a 2–3 s cold start. Fire-and-forget: never awaited, any error swallowed (a server
+   * without the warm-up branch refuses it as invalid-argument before reading anything). At most
+   * once every five minutes per app session. Returns whether a call was sent.
+   */
+  warmLineup(now: number = Date.now()): boolean {
+    if (!shouldWarmLineup(lastLineupWarm, now)) return false;
+    lastLineupWarm = now;
+    void Promise.resolve().then(() => callApplyLineup({ warmup: true })).catch(() => { /* a warm-up that fails changes nothing */ });
+    return true;
   },
 
   /**

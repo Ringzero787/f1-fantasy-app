@@ -15,7 +15,7 @@ import { usePitWallStore } from '../../store/pitwall.store';
 import { usePurchaseStore } from '../../store/purchase.store';
 import { PRODUCT_IDS } from '../../config/products';
 import { portalUrl } from '../../pitwall/client';
-import { pitWallSurface } from '../../pitwall/config';
+import { pitWallSurface, showPassBuyRow } from '../../pitwall/config';
 import { isAmazonBuild } from '../../utils/storeDetection';
 import { useAdminStore } from '../../store/admin.store';
 import { useRemoteConfigStore } from '../../store/remoteConfig.store';
@@ -215,7 +215,8 @@ export function GridProfileScreen() {
   const buyPass = usePurchaseStore((s) => s.purchasePitWallPass);
   const buying = usePurchaseStore((s) => s.isPurchasing);
   const storePrices = usePurchaseStore((s) => s.storePrices);
-  const sellsInApp = pwSurface?.mode === 'iap' && !pwPass.active;
+  // F-183: not while Pit Wall content is open, when the pass would buy nothing new
+  const sellsInApp = showPassBuyRow(pwSurface?.mode, pwPass.active);
 
   // The storefront's own price, in the buyer's currency. The catalogue price is the US one, so
   // until the store has answered the row says nothing about cost rather than the wrong thing.
