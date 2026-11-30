@@ -5,6 +5,7 @@ import * as nodemailer from 'nodemailer';
 import { sendPushToUser } from './sendPush';
 import { effectiveLockTime, lockSessionLabel } from '../utils/lockTime';
 import { USER_READ_CHUNK, isReadableDocId, remindIncompleteTeams } from './incompleteReminderRun';
+import { isNotFoundError } from '../locks/lockSweep';
 
 const db = admin.firestore();
 
@@ -67,6 +68,10 @@ export const notifyIncompleteTeams = onSchedule(
       transporter = nodemailer.createTransport({
         service: 'gmail',
         auth: { user: SENDER_EMAIL, pass: password },
+        // Sends run SEND_CONCURRENCY at a time; a pool of two keeps that to two Gmail SMTP logins
+        // rather than one per send, which Gmail throttles (421/454).
+        pool: true,
+        maxConnections: 2,
         connectionTimeout: 15_000,
         greetingTimeout: 15_000,
         socketTimeout: 30_000,
@@ -75,49 +80,61 @@ export const notifyIncompleteTeams = onSchedule(
       console.warn('[IncompleteAlerts] GMAIL_APP_PASSWORD not set — email fallback disabled');
     }
 
-    for (const raceDoc of dueRaces) {
-      const race = raceDoc.data();
-      const raceId = raceDoc.id;
-      const lockMs = effectiveLockTime(race)?.toMillis() ?? 0;
-      const hoursUntil = (lockMs - nowMs) / 3600000;
-      const stageForRace: 'early' | 'last' = hoursUntil <= LAST_HOURS ? 'last' : 'early';
+    try {
+      for (const raceDoc of dueRaces) {
+        const race = raceDoc.data();
+        const raceId = raceDoc.id;
+        const lockMs = effectiveLockTime(race)?.toMillis() ?? 0;
+        const hoursUntil = (lockMs - nowMs) / 3600000;
+        const stageForRace: 'early' | 'last' = hoursUntil <= LAST_HOURS ? 'last' : 'early';
 
-      // Only unlocked teams can still be fixed.
-      const teamsSnap = await db.collection('fantasyTeams').where('isLocked', '==', false).get();
+        // Only unlocked teams can still be fixed.
+        const teamsSnap = await db.collection('fantasyTeams').where('isLocked', '==', false).get();
 
-      const mailer = transporter;
-      const { pushed, emailed, skipped, stampFailed, deferred, timedOut } = await remindIncompleteTeams(
-        { id: raceId, name: race.name, sessionLabel: lockSessionLabel(race), stage: stageForRace },
-        teamsSnap.docs,
-        {
-          getUsers: async (userIds) => {
-            const out = new Map<string, Record<string, any>>();
-            const ids = userIds.filter(isReadableDocId);
-            for (let i = 0; i < ids.length; i += USER_READ_CHUNK) {
-              const refs = ids.slice(i, i + USER_READ_CHUNK).map((uid) => db.doc(`users/${uid}`));
-              if (refs.length === 0) continue;
-              for (const snap of await db.getAll(...refs)) {
-                if (snap.exists) out.set(snap.id, snap.data() || {});
+        const mailer = transporter;
+        const { pushed, emailed, skipped, stampFailed, deferred, timedOut } = await remindIncompleteTeams(
+          { id: raceId, name: race.name, sessionLabel: lockSessionLabel(race), stage: stageForRace },
+          teamsSnap.docs,
+          {
+            getUsers: async (userIds) => {
+              const out = new Map<string, Record<string, any>>();
+              const ids = userIds.filter(isReadableDocId);
+              for (let i = 0; i < ids.length; i += USER_READ_CHUNK) {
+                const refs = ids.slice(i, i + USER_READ_CHUNK).map((uid) => db.doc(`users/${uid}`));
+                if (refs.length === 0) continue;
+                for (const snap of await db.getAll(...refs)) {
+                  if (snap.exists) out.set(snap.id, snap.data() || {});
+                }
               }
-            }
-            return out;
+              return out;
+            },
+            sendPush: (userId, title, body, data) => sendPushToUser(userId, title, body, data),
+            sendEmail: mailer ? async (userId, subject, html) => {
+              const authUser = await admin.auth().getUser(userId).catch(() => null);
+              const email = authUser?.email;
+              if (!email) return false;
+              await mailer.sendMail({ from: `"Undercut" <${SENDER_EMAIL}>`, to: email, subject, html });
+              return true;
+            } : null,
+            // Each team's stamp straight after its own send (F-184), not one batch at the end.
+            // update(), not set(merge): a team deleted mid-run must not come back as a stub doc.
+            writeStamp: async (ref, data) => {
+              try {
+                await ref.update(data);
+              } catch (err) {
+                if (!isNotFoundError(err)) throw err;
+              }
+            },
+            now: () => Date.now(),
+            deadlineMs,
           },
-          sendPush: (userId, title, body, data) => sendPushToUser(userId, title, body, data),
-          sendEmail: mailer ? async (userId, subject, html) => {
-            const authUser = await admin.auth().getUser(userId).catch(() => null);
-            const email = authUser?.email;
-            if (!email) return false;
-            await mailer.sendMail({ from: `"Undercut" <${SENDER_EMAIL}>`, to: email, subject, html });
-            return true;
-          } : null,
-          // Each team's stamp straight after its own send (F-184), not one batch at the end.
-          writeStamp: async (ref, data) => { await ref.set(data, { merge: true }); },
-          now: () => Date.now(),
-          deadlineMs,
-        },
-      );
+        );
 
-      console.log(`[IncompleteAlerts] ${raceId} (${stageForRace}, ${hoursUntil.toFixed(1)}h): pushed=${pushed} emailed=${emailed} skipped=${skipped} stampFailed=${stampFailed} deferred=${deferred}${timedOut ? ' (send budget spent; the rest go next run)' : ''}`);
+        console.log(`[IncompleteAlerts] ${raceId} (${stageForRace}, ${hoursUntil.toFixed(1)}h): pushed=${pushed} emailed=${emailed} skipped=${skipped} stampFailed=${stampFailed} deferred=${deferred}${timedOut ? ' (send budget spent; the rest go next run)' : ''}`);
+      }
+    } finally {
+      // The pool keeps its SMTP connections open until closed.
+      transporter?.close();
     }
   }
 );

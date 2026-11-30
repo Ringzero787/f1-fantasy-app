@@ -219,3 +219,27 @@ test('isNotFoundError recognises the Admin SDK shapes only', () => {
   assert.equal(isNotFoundError({ code: 13, message: 'INTERNAL' }), false);
   assert.equal(isNotFoundError(null), false);
 });
+
+// autoLockTeams itself needs Firestore, so this pins the wiring by source order, as
+// lineupSteps.test.js does: the sweep is awaited with nothing to catch its LockSweepIncompleteError,
+// and config/lockState and the in_progress flip come after it, so a sweep that throws publishes
+// neither and the race stays `upcoming` for the next run.
+test('autoLockTeams publishes lockState and flips the race only after a sweep that did not throw', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'locks', 'teamLocks.ts'), 'utf8');
+  const fnStart = src.indexOf('export const autoLockTeams');
+  const fnEnd = src.indexOf('\nexport ', fnStart + 1);
+  const fn = src.slice(fnStart, fnEnd === -1 ? undefined : fnEnd);
+  const sweep = fn.indexOf('await sweepRaceTeams(');
+  const publish = fn.indexOf("await db.doc('config/lockState').set(");
+  const flip = fn.indexOf("await raceDoc.ref.update({ status: 'in_progress' })");
+  assert.ok(sweep > 0, 'sweep is awaited');
+  assert.ok(publish > sweep, 'lockState is written after the sweep');
+  assert.ok(flip > publish, 'the race flips after lockState');
+  assert.equal((fn.match(/sweepRaceTeams\(/g) || []).length, 1);
+  assert.equal((fn.match(/config\/lockState/g) || []).length, 1);
+  // Nothing between the start of autoLockTeams and the flip may catch the sweep's error.
+  const code = fn.slice(0, flip).replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(code, /\btry\s*\{|\.catch\(/);
+});
