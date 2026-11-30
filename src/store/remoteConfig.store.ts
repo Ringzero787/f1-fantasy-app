@@ -108,13 +108,19 @@ let inflight: Promise<void> | null = null;
 export const REFRESH_AFTER_MS = 5 * 60 * 1000;
 /** F-179: retries after a fetch that came back without races, drivers or constructors */
 export const RETRY_DELAYS_MS = [5_000, 30_000, 120_000];
+/** F-179: the least time between refreshes after an incomplete fetch */
+export const RETRY_FLOOR_MS = 30_000;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let retryIndex = 0;
+/** F-179: which lists and documents the store holds from the server (not the bundled or default copies) */
+const live = { drivers: false, constructors: false, config: false, appConfig: false };
 
 /** F-179: whether a refresh should fetch now. */
 export function shouldRefresh(s: Pick<RemoteConfigState, 'lastFetched' | 'liveComplete'>, nowMs: number): boolean {
-  if (!s.liveComplete) return true;
-  return !s.lastFetched || nowMs - s.lastFetched >= REFRESH_AFTER_MS;
+  if (!s.lastFetched) return true;
+  const age = nowMs - s.lastFetched;
+  // incomplete: fetch again soon, but not on every foreground or picker open (each is a full read)
+  return age >= (s.liveComplete ? REFRESH_AFTER_MS : RETRY_FLOOR_MS);
 }
 
 /**
@@ -134,6 +140,7 @@ export function resetRemoteConfigRetry(): void {
   if (retryTimer) clearTimeout(retryTimer);
   retryTimer = null;
   retryIndex = 0;
+  live.drivers = live.constructors = live.config = live.appConfig = false;
 }
 
 function scheduleRetry(get: () => RemoteConfigState): void {
@@ -168,14 +175,23 @@ async function runInitialize(set: (p: Partial<RemoteConfigState>) => void, get: 
       const data = await remoteConfigService.fetchAll();
       const s = get();
       // Server data when it came back; else what the store already had from the server; else the
-      // bundled data (F-179). drivers/constructors are live once they differ from the bundled lists.
+      // bundled data (F-179). The same for config/gameRules and config/app: a failed or signed-out
+      // refetch keeps the last good copy instead of resetting Moonshot and the version gate (F-130).
       const races = mergeLive(data.races, s.races, s.racesLive, demoRaces);
-      const drivers = mergeLive(data.drivers, s.drivers, s.drivers !== demoDrivers, demoDrivers);
-      const constructors = mergeLive(data.constructors, s.constructors, s.constructors !== demoConstructors, demoConstructors);
+      const drivers = mergeLive(data.drivers, s.drivers, live.drivers, demoDrivers);
+      const constructors = mergeLive(data.constructors, s.constructors, live.constructors, demoConstructors);
+      live.drivers = drivers.live;
+      live.constructors = constructors.live;
+      const configOk = data.configLive !== false;
+      const appConfigOk = data.appConfigLive !== false;
+      const keepConfig = !configOk && live.config;
+      const keepAppConfig = !appConfigOk && live.appConfig;
+      live.config = configOk || live.config;
+      live.appConfig = appConfigOk || live.appConfig;
       const complete = data.races.length > 0 && data.drivers.length > 0 && data.constructors.length > 0;
       set({
-        config: data.config,
-        appConfig: data.appConfig,
+        config: keepConfig ? s.config : data.config,
+        appConfig: keepAppConfig ? s.appConfig : data.appConfig,
         drivers: drivers.list,
         constructors: constructors.list,
         races: races.list,

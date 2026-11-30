@@ -149,8 +149,9 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
   const clock = useMemo(() => (racesLive ? seasonClock(races ?? [], now.getTime(), pinnedSeason) : null), [racesLive, races, now, pinnedSeason]);
   const limitFor = useCallback((kind: Kind, id: string) => contractLimit(
     clock?.racesLeft ?? null,
-    kind === 'driver' && clock ? priorStreak(team?.driverStreaks, id, clock.completed) : 0,
-  ), [clock, team?.driverStreaks]);
+    // F-179: without the live calendar the streak rule still applies, counted off the scored races
+    kind === 'driver' ? priorStreak(team?.driverStreaks, id, clock ? clock.completed : completedRaceCount) : 0,
+  ), [clock, team?.driverStreaks, completedRaceCount]);
   const sheetContracts = useMemo(() => (sheet ? { limit: limitFor(sheet.kind, sheet.entry.id), ...contractChoices(limitFor(sheet.kind, sheet.entry.id), PRICING_CONFIG.CONTRACT_LENGTH) } : null), [sheet, limitFor]);
 
   const plan = useMemo<LineupPlan | null>(() => {
@@ -634,7 +635,7 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
             {sheetContracts?.limit.why ? (
               <Text style={[mono(10, 'medium'), { color: colors.text.secondary }]}>{sheetContracts.limit.why}</Text>
             ) : !racesLive ? (
-              <Text style={[mono(10, 'medium'), { color: colors.text.secondary }]}>CALENDAR NOT LOADED · NO CONTRACT RUNS PAST THE SEASON&apos;S LAST RACE</Text>
+              <Text style={[mono(10, 'medium'), { color: colors.text.secondary }]}>CALENDAR NOT LOADED · A CONTRACT PAST THE SEASON&apos;S LAST RACE IS CUT TO THE RACES LEFT</Text>
             ) : null}
             <Text style={[mono(10, 'medium'), { color: colors.text.muted }]}>
               SELLING BEFORE THE CONTRACT ENDS COSTS {Math.round(PRICING_CONFIG.EARLY_TERMINATION_RATE * 100)}% OF THE PRICE PER RACE LEFT.

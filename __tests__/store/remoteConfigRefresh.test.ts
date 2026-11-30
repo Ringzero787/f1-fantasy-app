@@ -10,7 +10,7 @@ jest.mock('../../src/services/remoteConfig.service', () => ({
 
 import { remoteConfigService } from '../../src/services/remoteConfig.service';
 import {
-  useRemoteConfigStore, mergeLive, resetRemoteConfigRetry, shouldRefresh, REFRESH_AFTER_MS, RETRY_DELAYS_MS,
+  useRemoteConfigStore, mergeLive, resetRemoteConfigRetry, shouldRefresh, REFRESH_AFTER_MS, RETRY_DELAYS_MS, RETRY_FLOOR_MS,
 } from '../../src/store/remoteConfig.store';
 import { demoRaces, demoDrivers } from '../../src/data/demoData';
 
@@ -28,7 +28,8 @@ describe('mergeLive', () => {
 
 describe('shouldRefresh', () => {
   const now = 1_000_000_000;
-  it('incomplete: always', () => expect(shouldRefresh({ liveComplete: false, lastFetched: now }, now)).toBe(true));
+  it('incomplete: not within the floor', () => expect(shouldRefresh({ liveComplete: false, lastFetched: now - 1000 }, now)).toBe(false));
+  it('incomplete: after the floor', () => expect(shouldRefresh({ liveComplete: false, lastFetched: now - RETRY_FLOOR_MS }, now)).toBe(true));
   it('fresh and complete: no', () => expect(shouldRefresh({ liveComplete: true, lastFetched: now - 1000 }, now)).toBe(false));
   it('stale: yes', () => expect(shouldRefresh({ liveComplete: true, lastFetched: now - REFRESH_AFTER_MS }, now)).toBe(true));
   it('never fetched: yes', () => expect(shouldRefresh({ liveComplete: true, lastFetched: null }, now)).toBe(true));
@@ -72,8 +73,55 @@ describe('store fetch', () => {
     await useRemoteConfigStore.getState().initialize();
     await useRemoteConfigStore.getState().refresh();
     expect(fetchAll).toHaveBeenCalledTimes(1);
-    useRemoteConfigStore.setState({ liveComplete: false });
+    useRemoteConfigStore.setState({ liveComplete: false, lastFetched: Date.now() - RETRY_FLOOR_MS });
     await useRemoteConfigStore.getState().refresh();
     expect(fetchAll).toHaveBeenCalledTimes(2);
   });
+
+  it('retries at 5 s, 30 s and 120 s, then stops', async () => {
+    fetchAll.mockResolvedValue(live([]));
+    await useRemoteConfigStore.getState().initialize();
+    for (const [i, delay] of RETRY_DELAYS_MS.entries()) {
+      jest.advanceTimersByTime(delay - 1);
+      expect(fetchAll).toHaveBeenCalledTimes(i + 1);
+      jest.advanceTimersByTime(1);
+      for (let k = 0; k < 6; k++) await Promise.resolve();
+      expect(fetchAll).toHaveBeenCalledTimes(i + 2);
+    }
+    jest.advanceTimersByTime(10 * 60 * 1000);
+    for (let k = 0; k < 6; k++) await Promise.resolve();
+    expect(fetchAll).toHaveBeenCalledTimes(RETRY_DELAYS_MS.length + 1);
+  });
+
+  it('a complete fetch resets the backoff', async () => {
+    fetchAll.mockResolvedValueOnce(live([]));
+    await useRemoteConfigStore.getState().initialize();
+    fetchAll.mockResolvedValueOnce(live(liveRaces));
+    jest.advanceTimersByTime(RETRY_DELAYS_MS[0]);
+    for (let k = 0; k < 6; k++) await Promise.resolve();
+    expect(useRemoteConfigStore.getState().liveComplete).toBe(true);
+    fetchAll.mockResolvedValueOnce(live([]));
+    await useRemoteConfigStore.getState().initialize();
+    fetchAll.mockResolvedValueOnce(live(liveRaces));
+    jest.advanceTimersByTime(RETRY_DELAYS_MS[0]);
+    for (let k = 0; k < 6; k++) await Promise.resolve();
+    expect(fetchAll).toHaveBeenCalledTimes(4);
+  });
+
+  it('a failed config/app read keeps the last good app config and game config', async () => {
+    fetchAll.mockResolvedValueOnce({ ...live(liveRaces), config: { a: 1 }, appConfig: { moonshot: { enabled: true } } });
+    await useRemoteConfigStore.getState().initialize();
+    fetchAll.mockResolvedValueOnce({ ...live(liveRaces), config: { a: 0 }, appConfig: {}, configLive: false, appConfigLive: false });
+    await useRemoteConfigStore.getState().initialize();
+    const s = useRemoteConfigStore.getState();
+    expect(s.appConfig).toEqual({ moonshot: { enabled: true } });
+    expect(s.config).toEqual({ a: 1 });
+  });
+
+  it('a failed config/app read with no earlier copy takes the defaults', async () => {
+    fetchAll.mockResolvedValueOnce({ ...live(liveRaces), appConfig: { d: 1 }, appConfigLive: false });
+    await useRemoteConfigStore.getState().initialize();
+    expect(useRemoteConfigStore.getState().appConfig).toEqual({ d: 1 });
+  });
 });
+

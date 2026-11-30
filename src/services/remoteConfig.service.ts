@@ -86,6 +86,10 @@ export interface RemoteData {
   constructors: Constructor[];
   races: Race[];
   teamColors: Record<string, { primary: string; secondary: string }>;
+  /** F-179: false when `config/gameRules` could not be read and `config` is the defaults */
+  configLive?: boolean;
+  /** F-179: false when `config/app` could not be read (signed out, offline) and `appConfig` is the defaults */
+  appConfigLive?: boolean;
 }
 
 // ─── Defaults (current hardcoded values as fallback) ───
@@ -258,7 +262,11 @@ export const remoteConfigService = {
       this.fetchRaces(),
       this.fetchTeamColors(),
     ]);
-    return { config: withSeasonShape(config, races, appConfig), appConfig, drivers, constructors, races, teamColors };
+    // fetchConfig/fetchAppConfig hand back the default objects themselves when the read fails
+    return {
+      config: withSeasonShape(config, races, appConfig), appConfig, drivers, constructors, races, teamColors,
+      configLive: config !== DEFAULT_CONFIG, appConfigLive: appConfig !== DEFAULT_APP_CONFIG,
+    };
   },
 
   /**
