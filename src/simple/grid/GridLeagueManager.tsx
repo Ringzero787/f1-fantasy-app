@@ -25,6 +25,7 @@ import { PITWALL_CONTENT_OPEN } from '../../pitwall/gates';
 import { approvalCap, charterFlagOn, charterOfferVisible, charterTester, isChartered } from './charter';
 import { joinByCodeAndAttach } from './joinLeague';
 import { CharterCreateOption, CharterRequestRow, CharterRequestSheet, CharterSquare } from './GridCharter';
+import { approvedCount, leagueSizeValue, managedLeague, shouldDetachTeam } from './ownerLeague';
 
 export type ManagerStep = 'none' | 'join' | 'create' | 'done';
 const MIN_CODE = 6;
@@ -34,10 +35,12 @@ interface Props {
   initialStep?: 'none' | 'join' | 'create';
   /** Invite code from a join deep link */
   joinCode?: string;
+  /** The league to manage (F-181: the LEAGUE tab's owner card and header pass it) */
+  leagueId?: string;
 }
 
 // League Manager (TRANSITION.md §4): none → join | create → manage.
-export function GridLeagueManager({ initialStep = 'none', joinCode }: Props) {
+export function GridLeagueManager({ initialStep = 'none', joinCode, leagueId: routeLeagueId }: Props) {
   const { colors, family, spacing, scaled, mono } = useSimpleTheme();
   const insets = useSafeAreaInsets();
   const user = useAuthStore((s) => s.user);
@@ -62,10 +65,11 @@ export function GridLeagueManager({ initialStep = 'none', joinCode }: Props) {
   const expandLeagueCapacity = useLeagueStore((s) => s.expandLeagueCapacity);
   const [expanding, setExpanding] = useState(false);
 
-  const leagueId = team?.leagueId ?? null;
-  const league = leagueId ? leagues.find((l) => l.id === leagueId) ?? null : leagues[0] ?? null;
+  const league = managedLeague(leagues, routeLeagueId, team?.leagueId);
   const isOwner = !!league && league.ownerId === userId;
-  const memberCount = league ? Math.max(members.filter((m) => m.leagueId === league.id).length, league.memberCount || 0) : 0;
+  const memberCount = league ? approvedCount(members, league) : 0;
+  // One maximum on this screen: the approval cap (min(maxMembers, 22 + paid slots) while chartered).
+  const cap = league ? approvalCap(league, Date.now()) : 0;
 
   const [step, setStep] = useState<ManagerStep>(initialStep);
   const [code, setCode] = useState(joinCode?.toUpperCase() ?? '');
@@ -228,9 +232,10 @@ export function GridLeagueManager({ initialStep = 'none', joinCode }: Props) {
     ]);
   }, [league, expand]);
 
-  const detachTeam = useCallback(async () => {
+  // Only the team that is in this league leaves it: a league opened by id (F-181) may not be the team's.
+  const detachTeam = useCallback(async (id: string) => {
     const cur = useTeamStore.getState().currentTeam;
-    if (cur) { useTeamStore.getState().setCurrentTeam(markDirty({ ...cur, leagueId: null, updatedAt: new Date() }, ['leagueId'])); await syncToFirebase(); }
+    if (cur && shouldDetachTeam(cur.leagueId, id)) { useTeamStore.getState().setCurrentTeam(markDirty({ ...cur, leagueId: null, updatedAt: new Date() }, ['leagueId'])); await syncToFirebase(); }
   }, [syncToFirebase]);
 
   const leaveOrDelete = useCallback(() => {
@@ -239,15 +244,15 @@ export function GridLeagueManager({ initialStep = 'none', joinCode }: Props) {
       Alert.alert('Delete league?', `"${league.name}" and its standings go away for everyone. This can't be undone.`, [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete', style: 'destructive', onPress: async () => {
-          try { await deleteLeague(league.id, userId); await detachTeam(); setStep('none'); }
+          try { await deleteLeague(league.id, userId); await detachTeam(league.id); setStep('none'); }
           catch (e) { Alert.alert('Error', e instanceof Error ? e.message : 'Failed to delete the league.'); }
         } },
       ]);
     } else {
-      Alert.alert('Leave league?', `Your team switches to solo play. Points and roster are kept; you can rejoin with a code.`, [
+      Alert.alert('Leave league?', `Leave "${league.name}"? Your team switches to solo play. Points and roster are kept; you can rejoin with a code.`, [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Leave', style: 'destructive', onPress: async () => {
-          try { await leaveLeague(league.id, userId); await detachTeam(); setStep('none'); }
+          try { await leaveLeague(league.id, userId); await detachTeam(league.id); setStep('none'); }
           catch (e) { Alert.alert('Error', e instanceof Error ? e.message : 'Failed to leave the league.'); }
         } },
       ]);
@@ -356,7 +361,7 @@ export function GridLeagueManager({ initialStep = 'none', joinCode }: Props) {
             <View style={{ backgroundColor: colors.background, borderWidth: 1, borderColor: colors.primary, borderRadius: 18, padding: 22, paddingHorizontal: 20, gap: 10 }}>
               <MonoLabel color={colors.primary}>INVITE CODE</MonoLabel>
               <Text selectable style={{ fontFamily: family.mono.bold, fontSize: scaled(34), lineHeight: scaled(36), letterSpacing: scaled(34) * 0.08, color: colors.text.primary }}>{league.inviteCode}</Text>
-              <Text style={[mono(11, 'medium'), { color: colors.text.muted }]}>{playersCaption(memberCount, league.maxMembers)}{memberCount <= 1 ? ' · JUST YOU SO FAR' : ''}</Text>
+              <Text style={[mono(11, 'medium'), { color: colors.text.muted }]}>{playersCaption(memberCount, cap)}{memberCount <= 1 ? ' · JUST YOU SO FAR' : ''}</Text>
             </View>
             {isOwner && requestCount > 0 ? <CharterRequestRow count={requestCount} onPress={() => setRequestsOpen(true)} /> : null}
             <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -366,13 +371,13 @@ export function GridLeagueManager({ initialStep = 'none', joinCode }: Props) {
             </View>
             <View style={{ marginTop: 12 }}>
               <View style={rowStyle}><MonoLabel>NAME</MonoLabel><View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 }}><Text numberOfLines={1} style={[rowValue, { flexShrink: 1 }]}>{league.name}</Text>{isChartered(league, Date.now()) ? <CharterSquare /> : null}</View></View>
-              <View style={rowStyle}><MonoLabel>PLAYERS</MonoLabel><Text style={rowValue}>{memberCount} / {league.maxMembers}</Text></View>
+              <View style={rowStyle}><MonoLabel>PLAYERS</MonoLabel><Text style={rowValue}>{memberCount} / {cap}</Text></View>
               <View style={rowStyle}><MonoLabel>OWNER</MonoLabel><Text numberOfLines={1} style={[rowValue, { flexShrink: 1 }]}>{isOwner ? 'You' : league.ownerName}</Text></View>
               {isOwner && !isDemoMode && !!slotPrice && (
                 <Pressable onPress={buySlots} disabled={isPurchasingSlots} accessibilityRole="button" accessibilityLabel={`Add ${SLOTS_PER_PACK} member slots for ${slotPrice}`} style={({ pressed }) => [rowStyle, { opacity: pressed || isPurchasingSlots ? 0.7 : 1 }]}>
                   <MonoLabel>LEAGUE SIZE</MonoLabel>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                    <Text style={rowValue}>{`+${SLOTS_PER_PACK} · ${slotPrice}`}</Text>
+                    <Text style={rowValue}>{leagueSizeValue(memberCount, cap, SLOTS_PER_PACK, slotPrice)}</Text>
                     <Text style={{ color: colors.text.muted, fontSize: scaled(14) }}>›</Text>
                   </View>
                 </Pressable>
@@ -395,7 +400,7 @@ export function GridLeagueManager({ initialStep = 'none', joinCode }: Props) {
       </View>
 
       {requestsOpen && league ? (
-        <CharterRequestSheet leagueId={league.id} leagueName={league.name} approved={memberCount} cap={approvalCap(league, Date.now())} chartered={isChartered(league, Date.now())}
+        <CharterRequestSheet leagueId={league.id} leagueName={league.name} approved={memberCount} cap={cap} chartered={isChartered(league, Date.now())}
           onClose={() => setRequestsOpen(false)} onChanged={() => { void loadUserLeagues(userId); }} />
       ) : null}
 
