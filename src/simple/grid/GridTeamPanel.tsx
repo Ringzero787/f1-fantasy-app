@@ -37,7 +37,7 @@ import { teamText } from './shareTeam';
 import { shareText } from './shareText';
 import { computeTiles, lineupStatus, openSlotCount, rosterRacePoints, rosterConstructor, type GridTile as Tile } from './tileState';
 import { rosterLiveScore, signedScore, tileLiveScore } from './liveScore';
-import { formatLockStatus, formatRoundStatus, seasonProgress } from './lockStatus';
+import { formatLockStatus, formatRoundStatus, seasonProgress, seasonRoundTotal } from './lockStatus';
 import { serverAceLocked } from '../../utils/lockout';
 import { serverRosterLock } from '../../utils/lockout'; // own line: aceGateShape.test pins the one above
 import { usePitWallStore } from '../../store/pitwall.store';
@@ -217,7 +217,7 @@ export const GridTeamPanel = React.memo(function GridTeamPanel({ refreshing, onR
   // race, the current season (pinned, else the calendar), not the season of the highest round on file.
   const currentSeasonId = useCurrentSeasonId();
   const seasonId = lockoutInfo.nextRace?.seasonId ?? currentSeasonId;
-  const seasonLength = seasonId ? races.filter((r) => r.seasonId === seasonId).length : races.length;
+  const seasonLength = seasonRoundTotal(races, seasonId);
   const nextRound = lockoutInfo.nextRace?.round ?? null;
   const completedRounds = nextRound ? nextRound - 1 : seasonLength;
   const roundStatus = formatRoundStatus(nextRound, seasonLength, lockoutInfo.nextRace?.city || lockoutInfo.nextRace?.country, seasonId);
