@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Pressable, ScrollView, Platform } from 'react-native';
+import { View, Pressable, ScrollView, Platform, RefreshControl } from 'react-native';
 import { router } from 'expo-router';
 import { useSimpleTheme } from '../hooks/useSimpleTheme';
 import { useAuthStore } from '../../store/auth.store';
@@ -13,6 +13,7 @@ import { useLockoutStatus } from '../../hooks/useLockoutStatus';
 import { moonshotAvailability } from './moonshot';
 import { useMoonshotConfig } from '../hooks/useMoonshotConfig';
 import { GridRoundReportSheet } from './GridRoundReport';
+import { clearRoundReportCache } from '../hooks/useRoundReport';
 import { SHOWCASE_RESULT_ROUND } from './showcaseData';
 import { useRemoteConfigStore } from '../../store/remoteConfig.store';
 import { usePurchaseStore } from '../../store/purchase.store';
@@ -36,6 +37,11 @@ export function GridLeagueSummary({ leagueId, raceId }: { leagueId?: string; rac
   const leagues = useLeagueStore((s) => s.leagues);
   const members = useLeagueStore((s) => s.members);
   const league = leagueId ? leagues.find((l) => l.id === leagueId) ?? null : null;
+  const loadUserLeagues = useLeagueStore((s) => s.loadUserLeagues);
+  // F-175: a member still waiting for approval sees no league content (as on the tab), even here by a direct link
+  const pending = useLeagueStore((s) => !!leagueId && s.pendingLeagueIds.includes(leagueId));
+  // a cold start straight to this route (deep link, restored state) has no league list yet
+  useEffect(() => { if (userId && !league) void loadUserLeagues(userId); }, [userId, !!league]); // eslint-disable-line react-hooks/exhaustive-deps
   const races = useRemoteConfigStore((s) => s.races);
 
   const goBack = useCallback(() => (router.canGoBack() ? router.back() : router.replace('/(simple)' as never)), []);
@@ -83,7 +89,16 @@ export function GridLeagueSummary({ leagueId, raceId }: { leagueId?: string; rac
     if (league) await shareCharter(league, user?.displayName ?? league.ownerName);
   }, [league, user?.displayName]);
 
-  const managePill = isOwner && !isDemoMode ? (
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    clearRoundReportCache();
+    if (moonshotOn && league) await loadActivity(league.id, true).catch(() => {});
+    if (userId) await loadUserLeagues(userId);
+    setRefreshing(false);
+  }, [moonshotOn, league, userId, loadActivity, loadUserLeagues]);
+
+  const managePill = isOwner && !isDemoMode && !pending ? (
     <Pressable onPress={goManager} hitSlop={12} accessibilityRole="button" accessibilityLabel={`Manage ${league?.name ?? 'league'}`} accessibilityHint="League size, invites and requests">
       <MonoLabel color={colors.primary}>MANAGE LEAGUE ›</MonoLabel>
     </Pressable>
@@ -92,10 +107,13 @@ export function GridLeagueSummary({ leagueId, raceId }: { leagueId?: string; rac
   return (
     <View style={{ flex: 1 }}>
       <ScreenHeader statusLeft="← BACK" onStatusLeftPress={goBack} statusRight={league ? league.name.toUpperCase() : undefined} statusRightAccent={false} title="Summary" right={managePill} />
-      {!league ? (
-        <View style={{ paddingHorizontal: spacing.xl, paddingTop: 24 }}><MonoLabel color={colors.text.muted}>LEAGUE NOT LOADED</MonoLabel></View>
+      {!league || pending ? (
+        <View style={{ paddingHorizontal: spacing.xl, paddingTop: 24 }}>
+          <MonoLabel color={colors.text.muted}>{pending ? `WAITING ON ${(league?.ownerName || 'THE OWNER').toUpperCase()}` : 'LOADING LEAGUE…'}</MonoLabel>
+        </View>
       ) : (
-        <ScrollView contentContainerStyle={{ paddingHorizontal: spacing.xl, paddingTop: 18, paddingBottom: 32, gap: 12 }} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: spacing.xl, paddingTop: 18, paddingBottom: 32, gap: 12 }} showsVerticalScrollIndicator={false}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}>
           {reportRaceId ? (
             <Pressable
               onPress={() => setReportId(reportRaceId)}
@@ -120,7 +138,7 @@ export function GridLeagueSummary({ leagueId, raceId }: { leagueId?: string; rac
           {!reportRaceId && !feedIn.show ? <MonoLabel color={colors.text.muted}>NOTHING TO REPORT YET</MonoLabel> : null}
         </ScrollView>
       )}
-      {reportId && league ? <GridRoundReportSheet leagueId={league.id} raceId={reportId} resultIds={league.raceResultIds} leagueName={league.name} inviteCode={league.inviteCode} onClose={() => setReportId(null)} /> : null}
+      {reportId && league && !pending ? <GridRoundReportSheet leagueId={league.id} raceId={reportId} resultIds={league.raceResultIds} leagueName={league.name} inviteCode={league.inviteCode} onClose={() => setReportId(null)} /> : null}
     </View>
   );
 }

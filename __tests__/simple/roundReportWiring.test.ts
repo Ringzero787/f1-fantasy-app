@@ -16,7 +16,9 @@ describe('round report entry points', () => {
     const summary = read('src/simple/grid/GridLeagueSummary.tsx');
     expect(summary).toContain('const reportRaceId = picked?.raceId ?? options[0]?.raceId ?? null;');
     expect(summary).toMatch(/\{reportRaceId \? \(\s*<Pressable\s+onPress=\{\(\) => setReportId\(reportRaceId\)\}/);
-    expect(summary).toMatch(/reportId && league \? <GridRoundReportSheet leagueId=\{league\.id\} raceId=\{reportId\} resultIds=\{league\.raceResultIds\}/);
+    // a member waiting for approval sees no league content here either (F-175)
+    expect(summary).toContain('{!league || pending ? (');
+    expect(summary).toMatch(/reportId && league && !pending \? <GridRoundReportSheet leagueId=\{league\.id\} raceId=\{reportId\} resultIds=\{league\.raceResultIds\}/);
   });
 
   it('the table and the report share one cached read, which pull to refresh and sign-out both clear', () => {
