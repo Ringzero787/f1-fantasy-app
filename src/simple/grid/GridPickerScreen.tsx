@@ -44,7 +44,7 @@ import {
   cheapestCompletion, driverReserve, formatValue, leftoverLine, leftoverTight, pairingHints, rowAvailability, valueOf,
 } from './pickerArithmetic';
 import type { Driver, Constructor } from '../../types';
-import { contractChoices, contractLimit, priorStreak, seasonClock } from './contractChoices';
+import { contractChoices, contractLimit, finaleLength, priorStreak, seasonClock } from './contractChoices';
 
 type Tab = 'drivers' | 'constructors';
 type Sort = 'pts' | 'price' | 'proj' | 'value';
@@ -631,9 +631,13 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
             <View style={{ flexDirection: 'row', gap: 8 }}>
               {(sheetContracts?.choices ?? []).map((n) => {
                 const on = contract === n;
+                // The length that runs to the season's last race carries a chequered flag.
+                const finale = n === finaleLength(clock?.racesLeft ?? null);
                 return (
-                  <Pressable key={n} onPress={() => setContract(n)} accessibilityRole="radio" accessibilityState={{ selected: on }} style={{ flex: 1, paddingVertical: scaled(14), borderRadius: 12, alignItems: 'center', borderWidth: 1, borderColor: on ? colors.text.primary : colors.borderStrong, backgroundColor: on ? colors.text.primary : 'transparent' }}>
-                    <Text style={[mono(14), { color: on ? colors.text.inverse : colors.text.muted }]}>{n}</Text>
+                  // maxWidth: one or two choices late in the season keep the size of the six-choice row
+                  // instead of stretching into one wide block.
+                  <Pressable key={n} onPress={() => setContract(n)} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={finale ? `${n} race${n === 1 ? '' : 's'}, to the end of the season` : `${n} race${n === 1 ? '' : 's'}`} style={{ flex: 1, maxWidth: scaled(76), paddingVertical: scaled(14), borderRadius: 12, alignItems: 'center', borderWidth: 1, borderColor: on ? colors.text.primary : colors.borderStrong, backgroundColor: on ? colors.text.primary : 'transparent' }}>
+                    <Text style={[mono(14), { color: on ? colors.text.inverse : colors.text.muted }]}>{finale ? `${n} \u{1F3C1}` : n}</Text>
                   </Pressable>
                 );
               })}

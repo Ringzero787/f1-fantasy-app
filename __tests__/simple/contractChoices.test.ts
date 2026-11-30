@@ -1,5 +1,5 @@
 // F-169: the picker offers only the contract lengths the server will give.
-import { contractChoices, contractLimit, priorStreak, seasonClock } from '../../src/simple/grid/contractChoices';
+import { contractChoices, contractLimit, finaleLength, priorStreak, seasonClock } from '../../src/simple/grid/contractChoices';
 import { rowAvailability } from '../../src/simple/grid/pickerArithmetic';
 
 const race = (seasonId: string, status: 'upcoming' | 'completed' | 'cancelled' | 'in_progress', iso: string) =>
@@ -77,5 +77,25 @@ describe('rowAvailability: the six-in-a-row lock-out', () => {
     const a = rowAvailability({ kind: 'driver', price: 10, bank: 100, reserve: 0, selected: false, owned: false, streakFull: true });
     expect(a.blocked).toBe(true);
     expect(a.reason).toBe('6 RACES IN A ROW ON YOUR TEAM · BACK AFTER THE NEXT RACE');
+  });
+});
+
+describe('finaleLength: the chequered-flag mark on the contract that runs to the last race', () => {
+  it('is the races left when a contract can reach the finale', () => {
+    expect(finaleLength(1)).toBe(1);
+    expect(finaleLength(4)).toBe(4);
+    expect(finaleLength(6)).toBe(6);
+  });
+  it('is null while the finale is beyond the longest contract, or the calendar is unknown', () => {
+    expect(finaleLength(7)).toBeNull();
+    expect(finaleLength(25)).toBeNull();
+    expect(finaleLength(null)).toBeNull();
+    expect(finaleLength(0)).toBeNull();
+    expect(finaleLength(2.5)).toBeNull();
+  });
+  it('marks the only choice in the last round (Abu Dhabi)', () => {
+    const { choices } = contractChoices(contractLimit(1), 3);
+    expect(choices).toEqual([1]);
+    expect(choices.filter((n) => n === finaleLength(1))).toEqual([1]);
   });
 });
