@@ -1,0 +1,38 @@
+id: OP-257
+title: "R25 end-of-season functions (OP-254 re-cut with --force; owner approved the minInstances:1 bill 2026-11-30): F-180, F-183, F-184"
+kind: functions-deploy-retry
+status: applied
+params:
+  only: functions:validatePurchase,functions:sendGlobalBroadcast,functions:aggregateAdminStats,functions:getAdminStats,functions:autoLockTeams,functions:notifyIncompleteTeams,functions:applyLineupSecure
+created_at: 2026-11-30T03:26:14.324Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-11-30T03:26:14.657Z
+    head_sha: 101e0671dd0cb759a6cc64d2a78a8a1b89a6a0da
+    command: git --no-pager diff --stat '4b825dc642cb6eb9a060e54bf8d69288fbee4904' HEAD -- functions/src functions/package.json firebase.json && npm --prefix functions run build
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-257/dry-run-2026-11-30T03-26-14-657Z.log
+    log_sha256: ed14a090dffb6ac11fbcd299b3465974f14d4b8808565af6b7e5e91d4e47d97b
+    lines: 105
+  - step: gates
+    at: 2026-11-30T03:26:18.595Z
+    head_sha: 101e0671dd0cb759a6cc64d2a78a8a1b89a6a0da
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-11-30T03:26:18.599Z
+    head_sha: 101e0671dd0cb759a6cc64d2a78a8a1b89a6a0da
+    command: bash scripts/ops/firebase-deploy.sh --only 'functions:validatePurchase,functions:sendGlobalBroadcast,functions:aggregateAdminStats,functions:getAdminStats,functions:autoLockTeams,functions:notifyIncompleteTeams,functions:applyLineupSecure' --project 'f1-app-18077' --force
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-257/apply-2026-11-30T03-26-18-599Z.log
+    log_sha256: c4a66502ead454df459b82fc1466a270c166aa92198a0e024e75b4d2f750ea80
+    lines: 41
+  - step: gates
+    at: 2026-11-30T03:27:56.312Z
+    head_sha: 101e0671dd0cb759a6cc64d2a78a8a1b89a6a0da
+    exit: 0
+    gates:
+      G15: skip

@@ -1,0 +1,47 @@
+id: OP-256
+title: F-185 relink the detached team czVPem to league D5932u and re-sync its member total
+kind: uc-script
+status: applied
+params:
+  script: relinkDetachedTeams.js
+  backup: fantasyTeams/czVPem0EfuWhVwknCF5d,leagues/D5932uRNEvM56RtUvbmd/members
+created_at: 2026-11-30T02:29:00.207Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-11-30T02:29:03.357Z
+    head_sha: 101e0671dd0cb759a6cc64d2a78a8a1b89a6a0da
+    command: node scripts/ops/run-script.js undercut 'relinkDetachedTeams.js'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-256/dry-run-2026-11-30T02-29-03-357Z.log
+    log_sha256: e9eed596c9dc892c63b49856f63c2d34c7be2dce6e921d2701267f28e9419f39
+    lines: 5
+  - step: backup
+    at: 2026-11-30T02:33:32.785Z
+    head_sha: 101e0671dd0cb759a6cc64d2a78a8a1b89a6a0da
+    command: node scripts/ops/firestore-backup.js --out=/mnt/smb/f1-app/aidlc-ops/'OP-256'/backup.json 'fantasyTeams/czVPem0EfuWhVwknCF5d,leagues/D5932uRNEvM56RtUvbmd/members'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-256/backup-2026-11-30T02-33-32-785Z.log
+    log_sha256: 6904d39bc7820b8c321d18dda2fa22220a4898c8212630125f3b72d529b7bae7
+    lines: 1
+  - step: gates
+    at: 2026-11-30T02:33:35.367Z
+    head_sha: 101e0671dd0cb759a6cc64d2a78a8a1b89a6a0da
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-11-30T02:33:35.369Z
+    head_sha: 101e0671dd0cb759a6cc64d2a78a8a1b89a6a0da
+    command: node scripts/ops/run-script.js undercut 'relinkDetachedTeams.js' --apply
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-256/apply-2026-11-30T02-33-35-369Z.log
+    log_sha256: 3655ccf89b556f0986e941c0f70a575a869ec9fdc408986659bde1eee614424e
+    lines: 4
+  - step: gates
+    at: 2026-11-30T02:33:38.579Z
+    head_sha: 101e0671dd0cb759a6cc64d2a78a8a1b89a6a0da
+    exit: 0
+    gates:
+      G15: skip

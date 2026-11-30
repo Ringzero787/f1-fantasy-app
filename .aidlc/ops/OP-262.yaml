@@ -1,0 +1,47 @@
+id: OP-262
+title: Save-speed probe after OP-261 (warm-up opens Firestore)
+kind: uc-script
+status: applied
+params:
+  script: saveTimingProbe.js
+  backup: config/app
+created_at: 2026-11-30T14:09:59.990Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-11-30T14:10:00.323Z
+    head_sha: dafa22f4bc2c5448a2ea10070f291fe3984425b7
+    command: node scripts/ops/run-script.js undercut 'saveTimingProbe.js'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-262/dry-run-2026-11-30T14-10-00-323Z.log
+    log_sha256: ac4251f557f84311898c530176eceeabcb80cc90f07848623ddfb7548fdf9cb7
+    lines: 5
+  - step: backup
+    at: 2026-11-30T14:10:02.831Z
+    head_sha: dafa22f4bc2c5448a2ea10070f291fe3984425b7
+    command: node scripts/ops/firestore-backup.js --out=/mnt/smb/f1-app/aidlc-ops/'OP-262'/backup.json 'config/app'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-262/backup-2026-11-30T14-10-02-831Z.log
+    log_sha256: 027c81e21721f375df1b9027efe3f7a52cf896553a0da41062b2e5c77689a1cc
+    lines: 1
+  - step: gates
+    at: 2026-11-30T14:10:03.610Z
+    head_sha: dafa22f4bc2c5448a2ea10070f291fe3984425b7
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-11-30T14:10:03.611Z
+    head_sha: dafa22f4bc2c5448a2ea10070f291fe3984425b7
+    command: node scripts/ops/run-script.js undercut 'saveTimingProbe.js' --apply
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-262/apply-2026-11-30T14-10-03-611Z.log
+    log_sha256: 5d675673c2413f109b60d3b3d1d6c3efe8aa9f19b01afdbbeddf4faeedc80d1d
+    lines: 17
+  - step: gates
+    at: 2026-11-30T14:10:17.761Z
+    head_sha: dafa22f4bc2c5448a2ea10070f291fe3984425b7
+    exit: 0
+    gates:
+      G15: skip
