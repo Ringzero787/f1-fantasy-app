@@ -81,6 +81,17 @@ export function formatRoundStatus(round: number | null, total: number, city?: st
   return place ? `RD ${round} / ${total} · ${place}` : `RD ${round} / ${total}`;
 }
 
+/**
+ * The season's last round number, for `RD n / total`. Round numbers keep a cancelled round's slot
+ * (2026: Saudi Arabia), so counting the races on file undercounts and showed `RD 25 / 24`.
+ * Falls back to the count when no race carries a round.
+ */
+export function seasonRoundTotal(races: ReadonlyArray<{ round?: number | null; seasonId?: string | null }>, seasonId?: string | null): number {
+  const season = seasonId ? races.filter((r) => r.seasonId === seasonId) : races;
+  const rounds = season.map((r) => r.round).filter((n): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0);
+  return rounds.length ? Math.max(...rounds) : season.length;
+}
+
 /** Season progress bar fill = rounds completed / total (0..1). */
 export function seasonProgress(completedRounds: number, total: number): number {
   if (total <= 0) return 0;

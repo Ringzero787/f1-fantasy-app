@@ -1,4 +1,4 @@
-import { formatCountdown, formatLockStatus, formatRoundStatus, seasonProgress } from '../../src/simple/grid/lockStatus';
+import { formatCountdown, formatLockStatus, formatRoundStatus, seasonProgress, seasonRoundTotal } from '../../src/simple/grid/lockStatus';
 import { contractDots } from '../../src/simple/grid/contractDots';
 import { computeTiles, lineupStatus, openSlotCount, rosterRacePoints, tileNameSize, trendOf } from '../../src/simple/grid/tileState';
 import type { FantasyTeam } from '../../src/types';
@@ -143,5 +143,22 @@ describe('tiles', () => {
   it('shows six open slots for a fresh team', () => {
     const fresh = { ...team, drivers: [], constructor: null } as unknown as FantasyTeam;
     expect(openSlotCount(computeTiles(fresh, ctx))).toBe(6);
+  });
+});
+
+describe('seasonRoundTotal', () => {
+  it('uses the last round number, so a cancelled round does not shrink the total (RD 25 / 25, not 25 / 24)', () => {
+    const races = [
+      ...Array.from({ length: 24 }, (_, i) => ({ round: i < 4 ? i + 1 : i + 2, seasonId: '2026' })), // round 5 cancelled and absent
+      { round: 3, seasonId: '2025' },
+      { round: 30, seasonId: '2027' },
+    ];
+    expect(seasonRoundTotal(races, '2026')).toBe(25);
+    expect(formatRoundStatus(25, seasonRoundTotal(races, '2026'), 'Abu Dhabi')).toBe('RD 25 / 25 · ABU DHABI');
+  });
+  it('falls back to the race count when no round is on file, and to all races with no season', () => {
+    expect(seasonRoundTotal([{ seasonId: '2026' }, { round: null, seasonId: '2026' }], '2026')).toBe(2);
+    expect(seasonRoundTotal([{ round: 2 }, { round: 7 }], null)).toBe(7);
+    expect(seasonRoundTotal([], '2026')).toBe(0);
   });
 });
