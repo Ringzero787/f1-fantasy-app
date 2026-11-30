@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Stack, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as Linking from 'expo-linking';
 import * as ScreenOrientation from 'expo-screen-orientation';
@@ -76,6 +77,14 @@ export default function RootLayout() {
   // the version gate) is readable only signed in. Once sign-in is known, fetch again if needed.
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   useEffect(() => { if (isAuthenticated) void useRemoteConfigStore.getState().ensureSignedInConfig(); }, [isAuthenticated]);
+  // F-179: the app can stay open for days and the startup fetch can fail; back in the foreground,
+  // fetch again when the data is stale or incomplete (the calendar decides contract lengths and locks)
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void useRemoteConfigStore.getState().refresh();
+    });
+    return () => sub.remove();
+  }, []);
   // F-175: when this account last opened the app, for the Monday Rank Up email
   useLastOpenAt();
 
