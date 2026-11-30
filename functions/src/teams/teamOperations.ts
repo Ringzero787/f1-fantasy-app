@@ -438,6 +438,16 @@ export const removeConstructorSecure = functions.https.onCall(async (data, conte
 });
 
 /**
+ * The warm-up's one read. An instance's first Firestore call pays about 1.5 s to open its
+ * connection (the 2026-11-30 save probe: the first full save 2.7 s, the next run's 1.25 s), so the
+ * warm-up makes that call instead of the player's Save. config/lockState is one small document the
+ * save reads anyway. A warm-up never fails: an error here only means the save pays the cost.
+ */
+async function warmFirestore(): Promise<void> {
+  try { await liveLockState(db); } catch { /* the save will open the connection itself */ }
+}
+
+/**
  * F-176: a whole lineup change in ONE call and one transaction — the driver sales, a constructor
  * sale or swap, and the driver buys the Save button used to send as one callable each, in series.
  * Each callable could start cold (they ran ~30 times a month, so almost always), and a three-move
@@ -454,8 +464,9 @@ export const applyLineupSecure = functions.runWith({ memory: '512MB', minInstanc
   if (!context.auth) {
     throw new functions.https.HttpsError('unauthenticated', 'Must be authenticated');
   }
-  // F-183: the picker's warm-up call. It only starts the instance: no read, no write, no log.
-  if (isWarmup(data)) return { ok: true, warmup: true };
+  // F-183: the picker's warm-up call. It starts the instance and opens its Firestore connection
+  // (one small read, see warmFirestore): no parse, no write, no log.
+  if (isWarmup(data)) { await warmFirestore(); return { ok: true, warmup: true }; }
   const teamId = (data as { teamId?: unknown } | undefined)?.teamId;
   if (!teamId || typeof teamId !== 'string' || teamId.includes('/')) {
     throw new functions.https.HttpsError('invalid-argument', 'teamId required');

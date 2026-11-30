@@ -14,16 +14,24 @@ test('only the literal warmup: true is a warm-up', () => {
   }
 });
 
-test('the warm-up returns after the auth check and before any read, parse or log', () => {
+test('the warm-up returns after the auth check and one warmFirestore read, before any parse or log', () => {
   const ops = fs.readFileSync(path.join(__dirname, '..', 'src', 'teams', 'teamOperations.ts'), 'utf8');
   const start = ops.indexOf('export const applyLineupSecure');
   const body = ops.slice(start, ops.indexOf('\n});', start));
-  const warm = body.indexOf('if (isWarmup(data)) return { ok: true, warmup: true };');
+  const branch = 'if (isWarmup(data)) { await warmFirestore(); return { ok: true, warmup: true }; }';
+  const warm = body.indexOf(branch);
   assert.ok(warm > 0, 'warm-up branch present');
   assert.ok(body.indexOf('context.auth') < warm, 'auth check first');
+  const before = body.slice(0, warm);
   for (const later of ['parsePlan(', 'await ', 'getSeasonClock(', 'liveLockState(', 'applyLineupTx(', 'logger']) {
-    assert.ok(body.indexOf(later) > warm, `${later} comes after the warm-up return`);
+    assert.ok(!before.includes(later), `${later} is not before the warm-up branch`);
   }
+  // warmFirestore is one read of config/lockState with every error swallowed: a warm-up never fails.
+  const h = ops.indexOf('async function warmFirestore');
+  assert.ok(h > 0 && h < start, 'warmFirestore defined before the callable');
+  const helper = ops.slice(h, ops.indexOf('\n}', h));
+  assert.match(helper, /try \{ await liveLockState\(db\); \} catch \{/);
+  assert.equal((helper.match(/await /g) || []).length, 1, 'exactly one awaited call');
 });
 
 test('the client tag keeps a short version and platform and drops anything else', () => {
