@@ -1,0 +1,47 @@
+id: OP-264
+title: Mark the owner (admin-claim account) as a store tester for slot-pack/Charter test purchases; undo with unmarkOwnerTester.js, never roll back
+kind: uc-script
+status: applied
+params:
+  script: markOwnerTester.js
+  backup: config/app
+created_at: 2026-11-30T15:25:53.993Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-11-30T15:25:59.608Z
+    head_sha: 8807be49e1b100bb26a680be169955f15fa9db9c
+    command: node scripts/ops/run-script.js undercut 'markOwnerTester.js'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-264/dry-run-2026-11-30T15-25-59-608Z.log
+    log_sha256: e6b0afd3308f0786a243a55b96943b00770bbab391224f43c504ead93ede1e6b
+    lines: 3
+  - step: backup
+    at: 2026-11-30T15:26:01.358Z
+    head_sha: 8807be49e1b100bb26a680be169955f15fa9db9c
+    command: node scripts/ops/firestore-backup.js --out=/mnt/smb/f1-app/aidlc-ops/'OP-264'/backup.json 'config/app'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-264/backup-2026-11-30T15-26-01-358Z.log
+    log_sha256: 74e5b34ab24248c3266bfac9410e3bdd3fc28342a89947061025d2b8308adb9f
+    lines: 1
+  - step: gates
+    at: 2026-11-30T15:26:02.413Z
+    head_sha: 8807be49e1b100bb26a680be169955f15fa9db9c
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-11-30T15:26:02.415Z
+    head_sha: 8807be49e1b100bb26a680be169955f15fa9db9c
+    command: node scripts/ops/run-script.js undercut 'markOwnerTester.js' --apply
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-264/apply-2026-11-30T15-26-02-415Z.log
+    log_sha256: 045357500a0d9f197d9269c3eeb423042bf648d3a5f88d04ffaf06eeebc2bd50
+    lines: 3
+  - step: gates
+    at: 2026-11-30T15:26:03.839Z
+    head_sha: 8807be49e1b100bb26a680be169955f15fa9db9c
+    exit: 0
+    gates:
+      G15: skip
