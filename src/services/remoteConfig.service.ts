@@ -262,7 +262,9 @@ export const remoteConfigService = {
       this.fetchRaces(),
       this.fetchTeamColors(),
     ]);
-    // fetchConfig/fetchAppConfig hand back the default objects themselves when the read fails
+    // fetchConfig/fetchAppConfig hand back the default objects themselves when the read fails or the
+    // document is missing (both count as not live: the store keeps an earlier good copy). Tested in
+    // __tests__/services/remoteConfigLive.test.ts.
     return {
       config: withSeasonShape(config, races, appConfig), appConfig, drivers, constructors, races, teamColors,
       configLive: config !== DEFAULT_CONFIG, appConfigLive: appConfig !== DEFAULT_APP_CONFIG,
