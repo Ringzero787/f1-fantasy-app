@@ -20,6 +20,7 @@ import { isAmazonBuild } from '../../utils/storeDetection';
 import { useAdminStore } from '../../store/admin.store';
 import { useRemoteConfigStore } from '../../store/remoteConfig.store';
 import { useCurrentSeasonId } from '../../hooks/useCurrentSeason';
+import { seasonShape } from '../../utils/season';
 import { authService } from '../../services/auth.service';
 import * as notificationService from '../../services/notification.service';
 import { generateAvatar } from '../../services/avatarGeneration.service';
@@ -77,8 +78,9 @@ export function GridProfileScreen() {
   const stats = useMemo(() => historyStats(history, seasonPoints, scoredRaceCount(team?.scoredRaces), team?.bestRacePoints ?? null), [history, seasonPoints, team]);
   // F-157: the current season (pinned, else the calendar), not the season of the highest round on file
   const seasonYear = useCurrentSeasonId();
+  // Races that run this season (a cancelled round is not a race anyone could play), for RACES n / total.
   const seasonLength = useMemo(() => {
-    const n = races.filter((r) => r.seasonId === seasonYear).length;
+    const n = seasonYear ? seasonShape(races, seasonYear).raceCount : 0;
     return n || races.length;
   }, [races, seasonYear]);
   const version = Constants.expoConfig?.version ?? '?';

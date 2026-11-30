@@ -147,18 +147,25 @@ describe('tiles', () => {
 });
 
 describe('seasonRoundTotal', () => {
-  it('uses the last round number, so a cancelled round does not shrink the total (RD 25 / 25, not 25 / 24)', () => {
-    const races = [
-      ...Array.from({ length: 24 }, (_, i) => ({ round: i < 4 ? i + 1 : i + 2, seasonId: '2026' })), // round 5 cancelled and absent
-      { round: 3, seasonId: '2025' },
-      { round: 30, seasonId: '2027' },
-    ];
-    expect(seasonRoundTotal(races, '2026')).toBe(25);
-    expect(formatRoundStatus(25, seasonRoundTotal(races, '2026'), 'Abu Dhabi')).toBe('RD 25 / 25 · ABU DHABI');
+  // The real 2026 shape: round 4 has no doc, Saudi (round 5) is on file as cancelled, the last round is 25.
+  const races2026 = [
+    ...[1, 2, 3, ...Array.from({ length: 19 }, (_, i) => i + 6)].map((round) => ({ round, seasonId: '2026', status: 'completed' })),
+    { round: 5, seasonId: '2026', status: 'cancelled' },
+    { round: 25, seasonId: '2026', status: 'upcoming' },
+    { round: 3, seasonId: '2025', status: 'completed' },
+    { round: 30, seasonId: '2027', status: 'upcoming' },
+  ];
+  it('is the last round number: RD 25 / 25 at Abu Dhabi, not 25 / 24', () => {
+    expect(races2026.filter((r) => r.seasonId === '2026')).toHaveLength(24);
+    expect(seasonRoundTotal(races2026, '2026')).toBe(25);
+    expect(formatRoundStatus(25, seasonRoundTotal(races2026, '2026'), 'Abu Dhabi')).toBe('RD 25 / 25 · ABU DHABI');
   });
-  it('falls back to the race count when no round is on file, and to all races with no season', () => {
-    expect(seasonRoundTotal([{ seasonId: '2026' }, { round: null, seasonId: '2026' }], '2026')).toBe(2);
+  it('keeps a cancelled last round in the total', () => {
+    expect(seasonRoundTotal([{ round: 1, seasonId: '2026' }, { round: 2, seasonId: '2026', status: 'cancelled' }], '2026')).toBe(2);
+  });
+  it('falls back to the highest round, then the count, when the season has no rounds', () => {
     expect(seasonRoundTotal([{ round: 2 }, { round: 7 }], null)).toBe(7);
+    expect(seasonRoundTotal([{ seasonId: '2026' }, { round: null, seasonId: '2026' }], '2026')).toBe(2);
     expect(seasonRoundTotal([], '2026')).toBe(0);
   });
 });

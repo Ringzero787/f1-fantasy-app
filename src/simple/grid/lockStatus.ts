@@ -1,3 +1,4 @@
+import { seasonShape } from '../../utils/season';
 /**
  * Grid header status strings — pure, so they can be unit-tested and shared
  * by the Team, Picker and member screens.
@@ -82,14 +83,18 @@ export function formatRoundStatus(round: number | null, total: number, city?: st
 }
 
 /**
- * The season's last round number, for `RD n / total`. Round numbers keep a cancelled round's slot
- * (2026: Saudi Arabia), so counting the races on file undercounts and showed `RD 25 / 24`.
- * Falls back to the count when no race carries a round.
+ * The season's last round number, for `RD n / total`. Round numbers keep their slots whatever is on
+ * file (2026: round 4 has no doc, Saudi Arabia is on file as cancelled), so counting the race docs
+ * gave `RD 25 / 24`. Reads `seasonShape(...).totalRounds`; with no season or no round on file it
+ * falls back to the highest round, then the count.
  */
-export function seasonRoundTotal(races: ReadonlyArray<{ round?: number | null; seasonId?: string | null }>, seasonId?: string | null): number {
-  const season = seasonId ? races.filter((r) => r.seasonId === seasonId) : races;
-  const rounds = season.map((r) => r.round).filter((n): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0);
-  return rounds.length ? Math.max(...rounds) : season.length;
+export function seasonRoundTotal(races: ReadonlyArray<{ round?: unknown; seasonId?: unknown; status?: unknown }>, seasonId?: string | null): number {
+  if (seasonId) {
+    const total = seasonShape(races, seasonId).totalRounds;
+    if (total > 0) return total;
+  }
+  const rounds = races.map((r) => r.round).filter((n): n is number => typeof n === 'number' && n > 0);
+  return rounds.length ? Math.max(...rounds) : races.length;
 }
 
 /** Season progress bar fill = rounds completed / total (0..1). */
