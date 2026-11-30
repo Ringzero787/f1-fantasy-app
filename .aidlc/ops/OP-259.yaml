@@ -1,0 +1,47 @@
+id: OP-259
+title: "Save-speed probe: time applyLineupSecure with a throwaway test player (deleted after)"
+kind: uc-script
+status: applied
+params:
+  script: saveTimingProbe.js
+  backup: config/app
+created_at: 2026-11-30T13:33:54.788Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-11-30T13:33:57.501Z
+    head_sha: acb27ebd04b0c0cd5a924299071a6fa4671b79d8
+    command: node scripts/ops/run-script.js undercut 'saveTimingProbe.js'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-259/dry-run-2026-11-30T13-33-57-501Z.log
+    log_sha256: ac4251f557f84311898c530176eceeabcb80cc90f07848623ddfb7548fdf9cb7
+    lines: 5
+  - step: backup
+    at: 2026-11-30T13:34:05.099Z
+    head_sha: acb27ebd04b0c0cd5a924299071a6fa4671b79d8
+    command: node scripts/ops/firestore-backup.js --out=/mnt/smb/f1-app/aidlc-ops/'OP-259'/backup.json 'config/app'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-259/backup-2026-11-30T13-34-05-099Z.log
+    log_sha256: 5715e09249704ee751d4cd41efb7fe58e64457a9f582615f54ea50ca8ad06167
+    lines: 1
+  - step: gates
+    at: 2026-11-30T13:34:05.975Z
+    head_sha: acb27ebd04b0c0cd5a924299071a6fa4671b79d8
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-11-30T13:34:05.977Z
+    head_sha: acb27ebd04b0c0cd5a924299071a6fa4671b79d8
+    command: node scripts/ops/run-script.js undercut 'saveTimingProbe.js' --apply
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-259/apply-2026-11-30T13-34-05-977Z.log
+    log_sha256: bc3806da86ce62930d6d8207b2ee8e6509711cde52cd72d86787dd14744c74e9
+    lines: 17
+  - step: gates
+    at: 2026-11-30T13:34:18.770Z
+    head_sha: acb27ebd04b0c0cd5a924299071a6fa4671b79d8
+    exit: 0
+    gates:
+      G15: skip

@@ -1,0 +1,32 @@
+id: OP-254
+title: "R25 end-of-season functions: F-180 test accounts, F-183 save warm-up, F-184 lock sweep at scale + minInstances"
+kind: functions-deploy
+status: failed
+params:
+  only: functions:validatePurchase,functions:sendGlobalBroadcast,functions:aggregateAdminStats,functions:getAdminStats,functions:autoLockTeams,functions:notifyIncompleteTeams,functions:applyLineupSecure
+created_at: 2026-11-30T02:28:59.467Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-11-30T02:29:10.478Z
+    head_sha: 101e0671dd0cb759a6cc64d2a78a8a1b89a6a0da
+    command: git --no-pager diff --stat '4b825dc642cb6eb9a060e54bf8d69288fbee4904' HEAD -- functions/src functions/package.json firebase.json && npm --prefix functions run build
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-254/dry-run-2026-11-30T02-29-10-478Z.log
+    log_sha256: ed14a090dffb6ac11fbcd299b3465974f14d4b8808565af6b7e5e91d4e47d97b
+    lines: 105
+  - step: gates
+    at: 2026-11-30T02:32:37.710Z
+    head_sha: 101e0671dd0cb759a6cc64d2a78a8a1b89a6a0da
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-11-30T02:32:37.723Z
+    head_sha: 101e0671dd0cb759a6cc64d2a78a8a1b89a6a0da
+    command: bash scripts/ops/firebase-deploy.sh --only 'functions:validatePurchase,functions:sendGlobalBroadcast,functions:aggregateAdminStats,functions:getAdminStats,functions:autoLockTeams,functions:notifyIncompleteTeams,functions:applyLineupSecure' --project 'f1-app-18077'
+    exit: 1
+    log: /mnt/smb/f1-app/aidlc-ops/OP-254/apply-2026-11-30T02-32-37-723Z.log
+    log_sha256: ea3baed0462639af446bbda7e5b7eedfde6c4075b907795dd0b58f14fc8f612e
+    lines: 27

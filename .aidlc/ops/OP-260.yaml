@@ -1,0 +1,47 @@
+id: OP-260
+title: "Save-speed probe rerun: is the 2.7 s first save a per-instance Firestore warm-up?"
+kind: uc-script
+status: applied
+params:
+  script: saveTimingProbe.js
+  backup: config/app
+created_at: 2026-11-30T13:34:44.468Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-11-30T13:34:44.826Z
+    head_sha: acb27ebd04b0c0cd5a924299071a6fa4671b79d8
+    command: node scripts/ops/run-script.js undercut 'saveTimingProbe.js'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-260/dry-run-2026-11-30T13-34-44-826Z.log
+    log_sha256: ac4251f557f84311898c530176eceeabcb80cc90f07848623ddfb7548fdf9cb7
+    lines: 5
+  - step: backup
+    at: 2026-11-30T13:34:47.024Z
+    head_sha: acb27ebd04b0c0cd5a924299071a6fa4671b79d8
+    command: node scripts/ops/firestore-backup.js --out=/mnt/smb/f1-app/aidlc-ops/'OP-260'/backup.json 'config/app'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-260/backup-2026-11-30T13-34-47-024Z.log
+    log_sha256: 6ecf2f7621127049bb5af57a1196247a24a447440081f88dd6088b3e489e0aa8
+    lines: 1
+  - step: gates
+    at: 2026-11-30T13:34:47.823Z
+    head_sha: acb27ebd04b0c0cd5a924299071a6fa4671b79d8
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-11-30T13:34:47.824Z
+    head_sha: acb27ebd04b0c0cd5a924299071a6fa4671b79d8
+    command: node scripts/ops/run-script.js undercut 'saveTimingProbe.js' --apply
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-260/apply-2026-11-30T13-34-47-824Z.log
+    log_sha256: 2e7976a6481a1aa54c518800bc65903c4cb8d842db43fd2ff1fc1c654897b019
+    lines: 17
+  - step: gates
+    at: 2026-11-30T13:34:56.845Z
+    head_sha: acb27ebd04b0c0cd5a924299071a6fa4671b79d8
+    exit: 0
+    gates:
+      G15: skip
