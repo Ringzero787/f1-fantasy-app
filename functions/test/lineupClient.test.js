@@ -14,24 +14,38 @@ test('only the literal warmup: true is a warm-up', () => {
   }
 });
 
-test('the warm-up returns after the auth check and one warmFirestore read, before any parse or log', () => {
+test('the warm-up returns after the auth check and one capped warmFirestore read, before any parse, write or log', () => {
   const ops = fs.readFileSync(path.join(__dirname, '..', 'src', 'teams', 'teamOperations.ts'), 'utf8');
+  const squash = (t) => t.replace(/\s+/g, ' ').trim();
   const start = ops.indexOf('export const applyLineupSecure');
   const body = ops.slice(start, ops.indexOf('\n});', start));
-  const branch = 'if (isWarmup(data)) { await warmFirestore(); return { ok: true, warmup: true }; }';
-  const warm = body.indexOf(branch);
-  assert.ok(warm > 0, 'warm-up branch present');
-  assert.ok(body.indexOf('context.auth') < warm, 'auth check first');
-  const before = body.slice(0, warm);
-  for (const later of ['parsePlan(', 'await ', 'getSeasonClock(', 'liveLockState(', 'applyLineupTx(', 'logger']) {
-    assert.ok(!before.includes(later), `${later} is not before the warm-up branch`);
+  const branch = /if \(isWarmup\(data\)\)\s*\{\s*await warmFirestore\(\);\s*return \{ ok: true, warmup: true \};\s*\}/.exec(body);
+  assert.ok(branch, 'warm-up branch present');
+  assert.ok(body.indexOf('context.auth') < branch.index, 'auth check first');
+  const before = body.slice(0, branch.index);
+  const after = body.slice(branch.index + branch[0].length);
+  for (const t of ['parsePlan(', 'getSeasonClock(', 'liveLockState(', 'applyLineupTx(', 'logger']) {
+    assert.ok(after.includes(t), `${t} still runs for a save (guards against a vacuous pass)`);
+    assert.ok(!before.includes(t), `${t} is not before the warm-up branch`);
   }
-  // warmFirestore is one read of config/lockState with every error swallowed: a warm-up never fails.
-  const h = ops.indexOf('async function warmFirestore');
+  for (const t of ['await ', '.set(', '.update(', '.add(', '.delete(', '.runTransaction(']) {
+    assert.ok(!before.includes(t), `${t} is not before the warm-up branch`);
+  }
+  // warmFirestore, pinned exactly: one read of config/lockState, capped, every error swallowed. Any
+  // added call (a write, a log) changes this text and fails here.
+  const h = ops.indexOf('const WARM_READ_CAP_MS');
   assert.ok(h > 0 && h < start, 'warmFirestore defined before the callable');
-  const helper = ops.slice(h, ops.indexOf('\n}', h));
-  assert.match(helper, /try \{ await liveLockState\(db\); \} catch \{/);
-  assert.equal((helper.match(/await /g) || []).length, 1, 'exactly one awaited call');
+  const helper = ops.slice(h, ops.indexOf('\n}\n', h) + 2);
+  assert.equal(squash(helper), squash(`const WARM_READ_CAP_MS = 3000;
+async function warmFirestore(): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    // Capped, so a stalled read never holds the warm instance for the function's whole timeout.
+    await Promise.race([liveLockState(db), new Promise<void>((done) => { timer = setTimeout(done, WARM_READ_CAP_MS); })]);
+  } catch { /* the save will open the connection itself */ } finally {
+    if (timer) clearTimeout(timer);
+  }
+}`));
 });
 
 test('the client tag keeps a short version and platform and drops anything else', () => {

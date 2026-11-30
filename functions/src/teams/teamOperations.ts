@@ -441,10 +441,18 @@ export const removeConstructorSecure = functions.https.onCall(async (data, conte
  * The warm-up's one read. An instance's first Firestore call pays about 1.5 s to open its
  * connection (the 2026-11-30 save probe: the first full save 2.7 s, the next run's 1.25 s), so the
  * warm-up makes that call instead of the player's Save. config/lockState is one small document the
- * save reads anyway. A warm-up never fails: an error here only means the save pays the cost.
+ * save reads anyway. A warm-up never fails and waits at most WARM_READ_CAP_MS: an error or a stall
+ * only means the save pays the cost.
  */
+const WARM_READ_CAP_MS = 3000;
 async function warmFirestore(): Promise<void> {
-  try { await liveLockState(db); } catch { /* the save will open the connection itself */ }
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    // Capped, so a stalled read never holds the warm instance for the function's whole timeout.
+    await Promise.race([liveLockState(db), new Promise<void>((done) => { timer = setTimeout(done, WARM_READ_CAP_MS); })]);
+  } catch { /* the save will open the connection itself */ } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 /**
