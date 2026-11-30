@@ -6,11 +6,12 @@
 // timing ON from Brazil 2026 (round 22) by the owner's decision of 2026-11-02 (ADR-001 note of that
 // date; F-111/F-129): the sweep carries the paid feed's token since F-128, and the written
 // confirmation the 2026-10-07 note asked for was set aside by the owner. For the season's last race
-// (Abu Dhabi R25), the owner's decision of 2026-11-30: one POINTS call wins at most 300 points (was
-// 1000, which could decide the season on a single call) and the continuous price floor is 0.1×, not
-// 0.25× (a floor above the fair price paid near-certain calls a positive expected return).
-// Everything else keeps
-// the F-106 defaults (functions/src/moonshot/config.ts). Dry run prints the block that would be
+// (Abu Dhabi R25), the owner's decision of 2026-11-30: one POINTS call confirmed after this is
+// written wins at most 300 points (was 1000, which could decide the season on a single call; calls
+// confirmed earlier keep their stored reward), and the continuous price floor is 0.1×, not 0.25×.
+// That shrinks, but does not remove, the positive expected return on near-certain calls: 0.1 is
+// the lowest floor config.ts allows and prices still round to 0.25 steps. Everything else keeps the
+// F-106 defaults (functions/src/moonshot/config.ts). Dry run prints the block that would be
 // written beside what is live; `--apply` writes it with merge, so keys this script does not name
 // are left as they are.
 //
@@ -86,8 +87,10 @@ async function main(block, apply) {
   if (!apply) { console.log('== dry run: nothing written (add --apply)'); return; }
   // merge at the field level so pricing.bands, stake levels and copy set elsewhere survive
   await ref.set({ moonshot: { ...live, ...block, pricing: { ...(live.pricing || {}), ...block.pricing } } }, { merge: true });
-  console.log(`== wrote config/app.moonshot (enabled=${block.enabled}, pricing.mode=${block.pricing.mode}, dns=${block.dnsRule}, dnf=${block.dnfRule}, liveTiming=${block.liveTiming})`);
+  console.log(`== wrote config/app.moonshot (enabled=${block.enabled}, pricing.mode=${block.pricing.mode}, dns=${block.dnsRule}, dnf=${block.dnfRule}, liveTiming=${block.liveTiming}, minMultiplier=${block.pricing.minMultiplier}, maxSingleRewardPoints=${block.maxSingleRewardPoints})`);
 }
+
+module.exports = { DESIRED, blockFor };
 
 if (require.main === module) {
   // flags are checked before anything connects: a typo refuses without reaching production

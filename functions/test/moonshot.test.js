@@ -190,3 +190,13 @@ test('a stand-in in the table is modelled as the seat he drives, and the model s
 test('the callables are exported', () => {
   for (const f of ['moonshotQuote', 'moonshotConfirm', 'moonshotCancel', 'moonshotMenu', 'moonshotLeagueBoard']) assert.equal(typeof index[f], 'function', f);
 });
+
+test('setMoonshotConfig DESIRED: 300-point single cap and 0.1 floor survive mergeConfig; other pricing defaults kept', () => {
+  const { blockFor } = require('../scripts/setMoonshotConfig.js');
+  const cfg = mergeConfig(blockFor([]));
+  assert.equal(cfg.maxSingleRewardPoints, 300);
+  assert.equal(cfg.pricing.minMultiplier, 0.1);
+  assert.equal(cfg.pricing.maxMultiplier, DEFAULT_CONFIG.pricing.maxMultiplier);
+  assert.equal(cfg.pricing.rounding, DEFAULT_CONFIG.pricing.rounding);
+  assert.deepEqual(cfg.pricing.bands, DEFAULT_CONFIG.pricing.bands);
+});
