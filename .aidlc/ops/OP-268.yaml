@@ -1,0 +1,56 @@
+id: OP-268
+title: Promote Undercut 2.11.0 vc85 from internal to production (end-of-season build for Abu Dhabi R25)
+kind: uc-play-promote
+status: verified
+params:
+  code: "85"
+  track: production
+  notes: Ready for the season finale. Contracts only offer the races left, with a chequered flag on the last one. Saving your team is much quicker. The LEAGUE tab is now your standings plus one SUMMARY button with the round report and the season's Moonshots; owners get MANAGE next to SHARE. Moonshot history is a per-round summary with the call of the round. Plus fixes for the round counter and league links.
+created_at: 2026-11-30T19:16:44.092Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-11-30T19:16:44.424Z
+    head_sha: b761a7e35e28d89ef8f8fe73b7514b993f61ee68
+    command: node scripts/ops/play-publish.js promote '85' --track='production' --notes='Ready for the season finale. Contracts only offer the races left, with a chequered flag on the last one. Saving your team is much quicker. The LEAGUE tab is now your standings plus one SUMMARY button with the round report and the season'\''s Moonshots; owners get MANAGE next to SHARE. Moonshot history is a per-round summary with the call of the round. Plus fixes for the round counter and league links.'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-268/dry-run-2026-11-30T19-16-44-424Z.log
+    log_sha256: ef2ee10f166fd392cf6f85b01dbdc13d42d8602383d86d1f7a0049d453a0086c
+    lines: 5
+  - step: backup
+    at: 2026-11-30T19:16:50.571Z
+    head_sha: b761a7e35e28d89ef8f8fe73b7514b993f61ee68
+    command: node scripts/ops/play-publish.js status > /mnt/smb/f1-app/aidlc-ops/'OP-268'/play-tracks-before.txt
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-268/backup-2026-11-30T19-16-50-571Z.log
+    log_sha256: 907e60ba15bfb20ebd96d9cb1a454c6deb7e81916121e39df02e0f767098c4dd
+    lines: 1
+  - step: gates
+    at: 2026-11-30T19:16:52.555Z
+    head_sha: b761a7e35e28d89ef8f8fe73b7514b993f61ee68
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-11-30T19:16:52.557Z
+    head_sha: b761a7e35e28d89ef8f8fe73b7514b993f61ee68
+    command: node scripts/ops/play-publish.js promote '85' --track='production' --notes='Ready for the season finale. Contracts only offer the races left, with a chequered flag on the last one. Saving your team is much quicker. The LEAGUE tab is now your standings plus one SUMMARY button with the round report and the season'\''s Moonshots; owners get MANAGE next to SHARE. Moonshot history is a per-round summary with the call of the round. Plus fixes for the round counter and league links.' --apply --confirm=com.undercut.app
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-268/apply-2026-11-30T19-16-52-557Z.log
+    log_sha256: e3e293de88edb8db11136d9f7a18b82f8e6e13a70f0e5c80dba5f7b329fd540b
+    lines: 6
+  - step: verify
+    at: 2026-11-30T19:16:54.771Z
+    head_sha: b761a7e35e28d89ef8f8fe73b7514b993f61ee68
+    command: node scripts/ops/play-publish.js status
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-268/verify-2026-11-30T19-16-54-771Z.log
+    log_sha256: 174b519453d6c9a7ceca0a49323cbbda767788ff1e97c64dfb41263946b8b0d1
+    lines: 6
+  - step: gates
+    at: 2026-11-30T19:16:57.603Z
+    head_sha: b761a7e35e28d89ef8f8fe73b7514b993f61ee68
+    exit: 0
+    gates:
+      G15: skip
