@@ -1,0 +1,47 @@
+id: OP-267
+title: Re-mark the owner as a store tester to view the new Play Charter offer; undo with unmarkOwnerTester.js, never roll back
+kind: uc-script
+status: applied
+params:
+  script: markOwnerTester.js
+  backup: config/app
+created_at: 2026-11-30T18:47:35.773Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-11-30T18:47:36.137Z
+    head_sha: b761a7e35e28d89ef8f8fe73b7514b993f61ee68
+    command: node scripts/ops/run-script.js undercut 'markOwnerTester.js'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-267/dry-run-2026-11-30T18-47-36-137Z.log
+    log_sha256: e6b0afd3308f0786a243a55b96943b00770bbab391224f43c504ead93ede1e6b
+    lines: 3
+  - step: backup
+    at: 2026-11-30T18:47:37.272Z
+    head_sha: b761a7e35e28d89ef8f8fe73b7514b993f61ee68
+    command: node scripts/ops/firestore-backup.js --out=/mnt/smb/f1-app/aidlc-ops/'OP-267'/backup.json 'config/app'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-267/backup-2026-11-30T18-47-37-272Z.log
+    log_sha256: 5cdad9f26a3d4f1411abcd32d4f4b0576ad62e711e88dde5280ab488a0844fbd
+    lines: 1
+  - step: gates
+    at: 2026-11-30T18:47:38.125Z
+    head_sha: b761a7e35e28d89ef8f8fe73b7514b993f61ee68
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-11-30T18:47:38.126Z
+    head_sha: b761a7e35e28d89ef8f8fe73b7514b993f61ee68
+    command: node scripts/ops/run-script.js undercut 'markOwnerTester.js' --apply
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-267/apply-2026-11-30T18-47-38-126Z.log
+    log_sha256: 045357500a0d9f197d9269c3eeb423042bf648d3a5f88d04ffaf06eeebc2bd50
+    lines: 3
+  - step: gates
+    at: 2026-11-30T18:47:39.223Z
+    head_sha: b761a7e35e28d89ef8f8fe73b7514b993f61ee68
+    exit: 0
+    gates:
+      G15: skip
