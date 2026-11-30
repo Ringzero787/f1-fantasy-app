@@ -105,3 +105,13 @@ export function pitWallSurface(raw: unknown, platform: StorePlatform, viewer: Vi
     pass: str(row.pass, 'Pass'),
   };
 }
+
+/**
+ * F-183: does the profile show the in-store "buy the pass" row? Only where the pass is sold in the
+ * app (mode 'iap'), to someone without one, and only while Pit Wall content is paid: while it is
+ * open (PITWALL_CONTENT_OPEN) the row sold nothing the player did not already have. The pass-status
+ * row is separate and always shows, so a holder still sees their pass.
+ */
+export function showPassBuyRow(mode: PitWallMode | null | undefined, passActive: boolean, contentOpen = PITWALL_CONTENT_OPEN): boolean {
+  return mode === 'iap' && !passActive && !contentOpen;
+}

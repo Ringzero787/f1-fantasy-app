@@ -10,6 +10,7 @@ data_types:
   - { type: user_generated_content, category: app_activity, purpose: app_functionality, shared: false, optional: true, notes: "teams, picks, league chat (Undercut)" }
   - { type: device_or_push_token, category: device_ids, purpose: push_notifications, shared: false, optional: true }
   - { type: crash_logs, category: app_info_performance, purpose: reliability, shared: false, optional: false }
+  - { type: diagnostics, category: app_info_performance, purpose: analytics, shared: false, optional: false, notes: "Undercut (F-183): app version and platform on each lineup save, in server logs only, to see which builds are saving; already listed in public/privacy.html" }
   # Undercut only, from the Pit Wall Pass (F-060 in the stores, F-068 on the web). Card details are
   # never seen by the app or by us: the store or Stripe takes the payment and returns a receipt.
   - { type: purchase_history, category: financial_info, purpose: app_functionality, shared: false, optional: true, notes: "store receipt identifiers and the pass a purchase granted; no card details" }

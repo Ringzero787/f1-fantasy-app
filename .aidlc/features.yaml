@@ -2337,3 +2337,16 @@ features:
       - slots
       - manage
       - capacity
+  - id: F-183
+    name: "UC: save warm-up and app version"
+    summary: "The picker warms applyLineupSecure when it opens (a { warmup: true } call that returns before any read, at most once every five minutes per session), each save sends a validated app version and platform for the server log line, and the profile hides the in-app Pit Wall Pass buy row while Pit Wall content is open"
+    status: in_progress
+    spec: .aidlc/specs/F-183.md
+    created_at: 2026-11-30
+    keywords:
+      - lineup
+      - save
+      - warmup
+      - cold-start
+      - pitwall
+      - pass
