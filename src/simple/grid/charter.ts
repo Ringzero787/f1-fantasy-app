@@ -7,6 +7,7 @@
  * over the same inputs, so the two cannot drift.
  */
 import type { League } from '../../types';
+import { isTestAccount } from '../../utils/testAccount';
 
 /** The Charter accent: the square, the card labels and the buttons. */
 export const CHARTER_RED = '#FF2E2E';
@@ -44,7 +45,7 @@ export function charterFlagOn(raw: unknown): boolean {
  * server records unapplied (charter-setup.md).
  */
 export function charterTester(os: string, testAccount: unknown): boolean {
-  return os === 'android' && testAccount === true;
+  return os === 'android' && isTestAccount(testAccount);
 }
 
 export function charterOfferVisible(o: { flagOn: boolean; contentOpen: boolean; amazon: boolean; demo: boolean; price: string | null | undefined; tester?: boolean }): boolean {

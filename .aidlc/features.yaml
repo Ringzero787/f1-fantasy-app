@@ -1,4 +1,4 @@
-next_id: 180
+next_id: 186
 features:
   - id: F-001
     name: Pre-AIDLC baseline
@@ -2313,3 +2313,15 @@ features:
       - remote config
       - contract
       - refresh
+  - id: F-180
+    name: "UC: test-account flag is a map"
+    summary: "markTestAccounts.js writes users/{uid}.testAccount as a map {reason, markedAt, by}, but readers compared it to true, so marked testers had their sandbox slot-pack and Charter purchases refused, never saw the Android Charter pre-sale offer and were not left out of the off-season notice and broadcasts; one isTestAccount helper per side (server and app) now reads it"
+    status: in_progress
+    spec: .aidlc/specs/F-180.md
+    created_at: 2026-11-30
+    keywords:
+      - test account
+      - tester
+      - charter
+      - purchase
+      - notice

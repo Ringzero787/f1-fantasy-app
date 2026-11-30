@@ -11,6 +11,16 @@
 // The mark is written to `users/{uid}.testAccount` by functions/scripts/markTestAccounts.js only;
 // the rules keep it server-owned. Readers (the admin page's counts) leave marked users out.
 
+/**
+ * F-180: whether `users/{uid}.testAccount` marks a test account. The script writes a map
+ * `{ reason, markedAt, by }`, not `true`, so a reader comparing `=== true` never matched a marked
+ * user. A literal `true` (hand-set, emulator tests) counts too; undefined, null and false do not
+ * (an unmark deletes the field). Every server reader goes through this.
+ */
+export function isTestAccount(v: unknown): boolean {
+  return v === true || (typeof v === 'object' && v !== null);
+}
+
 /** What the classifier needs from Firebase Auth. Millisecond times; 0 when unknown. */
 export interface AccountFacts {
   email: string | null | undefined;

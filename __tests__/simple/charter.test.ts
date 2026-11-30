@@ -39,6 +39,12 @@ describe('the offer', () => {
     expect(charterTester('web', true)).toBe(false);
     expect(charterTester('android', false)).toBe(false);
     expect(charterTester('android', 'true')).toBe(false);
+    // F-180: the mark as markTestAccounts.js writes it
+    const mark = { reason: 'tester-farm', markedAt: { seconds: 0, nanoseconds: 0 }, by: 'F-164' };
+    expect(charterTester('android', mark)).toBe(true);
+    expect(charterTester('ios', mark)).toBe(false);
+    expect(charterTester('android', null)).toBe(false);
+    expect(charterTester('android', undefined)).toBe(false);
   });
   it('a store tester sees it before the sale opens, but never on Amazon, in demo or without a price', () => {
     const closed = { ...on, flagOn: false, contentOpen: true, tester: true };
