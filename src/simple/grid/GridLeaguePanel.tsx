@@ -9,6 +9,7 @@ import { GridAvatar, MonoLabel, ScreenHeader } from './GridBits';
 import { rankStandings, playersCaption, type StandingsRow, type StandingsSort } from './standings';
 import { raceOptions, raceResultRows, shortRaceName, teamLineWithWins, type LeagueRaceResultDoc } from './raceLeaderboard';
 import { GridMoonshotFeed } from './GridMoonshotFeed';
+import { moonshotFeedInputs } from './moonshotSeason';
 import { useMoonshotStore } from '../../store/moonshot.store';
 import { useLockoutStatus } from '../../hooks/useLockoutStatus';
 import { moonshotAvailability } from './moonshot';
@@ -54,17 +55,26 @@ export const GridLeaguePanel = React.memo(function GridLeaguePanel() {
   const moonshotAvail = moonshotAvailability(moonshotCfg, lockout.nextRace?.round);
   const board = useMoonshotStore((s) => s.board);
   const activity = useMoonshotStore((s) => s.activity);
+  const activityFor = useMoonshotStore((s) => s.activityFor);
   const loadBoard = useMoonshotStore((s) => s.loadBoard);
   const loadActivity = useMoonshotStore((s) => s.loadActivity);
+  // F-182: the season's history shows whenever Moonshot is on, not only while a race is open to
+  // call: after the last race there is no next race, and that is when the season summary matters.
+  // The history is one read per league per session (pull to refresh re-reads it).
+  const moonshotOn = moonshotCfg.enabled;
   useEffect(() => {
-    if (moonshotAvail !== 'open' || !leagueId) return;
+    if (!moonshotOn || !leagueId) return;
     loadActivity(leagueId);
-    if (lockout.nextRace) loadBoard(leagueId, lockout.nextRace.id);
-  }, [moonshotAvail, leagueId, lockout.nextRace?.id, loadActivity, loadBoard]); // eslint-disable-line react-hooks/exhaustive-deps
-  const feed = moonshotAvail === 'open' && leagueId ? (
-    <GridMoonshotFeed board={board.filter((b) => !lockout.nextRace || b.raceId === lockout.nextRace.id)} activity={activity} cfg={moonshotCfg}
+    if (moonshotAvail === 'open' && lockout.nextRace) loadBoard(leagueId, lockout.nextRace.id);
+  }, [moonshotOn, moonshotAvail, leagueId, lockout.nextRace?.id, loadActivity, loadBoard]); // eslint-disable-line react-hooks/exhaustive-deps
+  // F-182: a race picked in the Moonshot season card opens its round report
+  const [feedReportId, setFeedReportId] = useState<string | null>(null);
+  const feedIn = moonshotFeedInputs({ enabled: moonshotOn, availability: moonshotAvail, nextRaceId: lockout.nextRace?.id ?? null, leagueId, board, activity, activityFor });
+  const feed = feedIn.show ? (
+    <GridMoonshotFeed board={feedIn.board} activity={feedIn.activity} cfg={moonshotCfg}
       teamOf={(uid) => { const m = members.find((x) => x.userId === uid); return m?.teamName || m?.displayName || 'Team'; }}
-      raceLabel={lockout.nextRace ? `RD ${lockout.nextRace.round} · ${shortRaceName(lockout.nextRace.name).toUpperCase()}` : null} />
+      raceLabel={lockout.nextRace ? `RD ${lockout.nextRace.round} · ${shortRaceName(lockout.nextRace.name).toUpperCase()}` : null}
+      onOpenRace={setFeedReportId} />
   ) : null;
   const [refreshing, setRefreshing] = useState(false);
   // F-062: one race's leaderboard instead of the season table. null = season / last race.
@@ -74,6 +84,8 @@ export const GridLeaguePanel = React.memo(function GridLeaguePanel() {
   const [picking, setPicking] = useState(false);
   // F-120: the round report for the race on screen, or the latest one while the season table is showing.
   const [reporting, setReporting] = useState(false);
+  // F-182: the standings report replaces a report opened from the Moonshot card, so closing it does not bring that one back
+  useEffect(() => { if (reporting) setFeedReportId(null); }, [reporting]);
   const races = useRemoteConfigStore((s) => s.races);
 
   // The user's league: the active team's, else their first.
@@ -167,10 +179,11 @@ export const GridLeaguePanel = React.memo(function GridLeaguePanel() {
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     clearRoundReportCache();
+    if (moonshotOn && leagueId) useMoonshotStore.getState().loadActivity(leagueId, true).catch(() => {});
     if (userId) await loadUserLeagues(userId);
     if (league) await loadLeagueMembers(league.id, true);
     setRefreshing(false);
-  }, [userId, league, loadUserLeagues, loadLeagueMembers]);
+  }, [userId, league, leagueId, loadUserLeagues, loadLeagueMembers, moonshotOn]);
 
   const rows = useMemo<StandingsRow[]>(() => {
     if (!league) return [];
@@ -347,6 +360,7 @@ export const GridLeaguePanel = React.memo(function GridLeaguePanel() {
       ) : null}
       {showUnlock ? <CharterUnlockSheet ownerName={league.ownerName || 'The owner'} leagueName={league.name} onClose={closeUnlock} /> : null}
       {reporting && league && reportRaceId ? <GridRoundReportSheet leagueId={league.id} raceId={reportRaceId} resultIds={league.raceResultIds} leagueName={league.name} inviteCode={league.inviteCode} onClose={() => setReporting(false)} /> : null}
+      {feedReportId && league && !reporting ? <GridRoundReportSheet leagueId={league.id} raceId={feedReportId} resultIds={league.raceResultIds} leagueName={league.name} inviteCode={league.inviteCode} onClose={() => setFeedReportId(null)} /> : null}
       <FlatList
         ListHeaderComponent={<>{charterBlock}{feed}</>}
         data={rows}

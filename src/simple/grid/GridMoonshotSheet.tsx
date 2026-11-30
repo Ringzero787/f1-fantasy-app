@@ -7,7 +7,7 @@ import { useMoonshotStore } from '../../store/moonshot.store';
 import { track } from '../../services/analytics.service';
 import {
   callOpen, chancePct, copyText, currencyWord, multiplierLabel, outcomeLine, predictionLabel, predictionSentence,
-  quoteFresh, sameTerms, settledLine, signed, stakeOptions, type MoonshotClientConfig, type PredictionType, type StakeCurrency,
+  quoteFresh, sameTerms, settledLine, signed, stakeLimits, stakeOptions, type MoonshotClientConfig, type PredictionType, type StakeCurrency,
 } from './moonshot';
 import { shortRaceName } from './raceLeaderboard';
 import { usePrefsStore } from '../../store/prefs.store';
@@ -78,9 +78,9 @@ export function GridMoonshotSheet({ target, cfg, onClose, onChanged }: Props) {
       <Text style={[mono(13), { color: accent ? colors.primary : colors.text.primary }]}>{value}</Text>
     </View>
   );
-  const choice = (id: string, label: string, detail: string, right: string | null, onPress: () => void, selected = false) => (
-    <Pressable key={id} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${label}, ${detail}${right ? `, ${right}` : ''}`}
-      style={({ pressed }) => ({ backgroundColor: selected ? colors.text.primary : colors.card, borderRadius: 14, padding: 14, flexDirection: stackChoices ? 'column' : 'row', alignItems: stackChoices ? 'flex-start' : 'center', gap: stackChoices ? 8 : 12, opacity: pressed ? 0.75 : 1 })}>
+  const choice = (id: string, label: string, detail: string, right: string | null, onPress: () => void, selected = false, disabled = false) => (
+    <Pressable key={id} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityState={{ disabled }} accessibilityLabel={`${label}, ${detail}${right ? `, ${right}` : ''}`}
+      style={({ pressed }) => ({ backgroundColor: selected ? colors.text.primary : colors.card, borderRadius: 14, padding: 14, flexDirection: stackChoices ? 'column' : 'row', alignItems: stackChoices ? 'flex-start' : 'center', gap: stackChoices ? 8 : 12, opacity: disabled ? 0.4 : pressed ? 0.75 : 1 })}>
       <View style={stackChoices ? { alignSelf: 'stretch', gap: 4 } : { flex: 1, gap: 4 }}>
         <Text style={{ fontFamily: family.ui.black, fontSize: scaled(14), letterSpacing: scaled(14) * 0.04, color: selected ? colors.text.inverse : colors.text.primary }}>{label}</Text>
         <Text style={[mono(11, 'medium'), { color: selected ? colors.text.inverse : colors.text.muted }]}>{detail}</Text>
@@ -240,12 +240,17 @@ export function GridMoonshotSheet({ target, cfg, onClose, onChanged }: Props) {
       </View>
     );
     const exact = prediction === 'EXACT_FINISH' && target_ != null;
+    // F-182: POINTS stakes whose reward passes the single-Moonshot cap are greyed (the server refuses them)
+    const limits = stakeLimits(stakes, currency, exact ? null : chosen?.multiplier, cfg.maxSingleRewardPoints);
+    const capLine = copyText(copy, limits.noneFit ? 'noStakeFits' : 'maxReward', { n: cfg.maxSingleRewardPoints.toLocaleString() });
     if (step === 'stake' && (chosen || exact)) return (
       <View style={{ gap: 12 }}>
         {header}
         {title(copyText(copy, 'stakeTitle'))}
         {sub(chosen ? `${target.driverName.toUpperCase()} — ${predictionLabel(chosen.type)} · ${copyText(copy, 'modelChance')} ${chancePct(chosen.probability)} · ${chosen.band} ${multiplierLabel(chosen.multiplier)}` : `${target.driverName.toUpperCase()} — ${predictionLabel('EXACT_FINISH', target_)} · the quote prices this position`, colors.text.primary)}
-        {stakes.map((s) => choice(String(s.amount), `${s.amount.toLocaleString()} ${currencyWord(currency)}`, s.label, loadingQuote && stake === s.amount ? '…' : null, () => pickStake(s.amount), stake === s.amount))}
+        {limits.noneFit ? sub(capLine, colors.text.primary)
+          : limits.stakes.map((s) => choice(String(s.amount), `${s.amount.toLocaleString()} ${currencyWord(currency)}`, s.label, loadingQuote && stake === s.amount ? '…' : null, () => pickStake(s.amount), stake === s.amount, s.disabled))}
+        {limits.anyDisabled && !limits.noneFit ? sub(capLine) : null}
         {refusal()}
         {back('prediction')}
       </View>

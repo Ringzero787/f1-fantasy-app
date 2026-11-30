@@ -22,6 +22,8 @@ export interface MoonshotClientConfig {
   liveTiming: boolean;
   /** the pricing cap, for the EXACT FINISH caption; the server prices, this only labels */
   maxMultiplier: number;
+  /** F-182: the most one POINTS Moonshot can win (the server refuses a stake whose reward passes it); the sheet greys those stakes */
+  maxSingleRewardPoints: number;
   copy: Record<string, string>;
 }
 
@@ -44,6 +46,7 @@ export function parseMoonshotConfig(raw: unknown): MoonshotClientConfig {
     tutorialEnabled: bool('tutorialEnabled', true),
     liveTiming: bool('liveTiming', false),
     maxMultiplier: (() => { const pr = r.pricing as Record<string, unknown> | undefined; return pr && typeof pr.maxMultiplier === 'number' && pr.maxMultiplier > 0 ? pr.maxMultiplier : 8; })(),
+    maxSingleRewardPoints: num('maxSingleRewardPoints', 1000),   // functions/src/moonshot/config.ts DEFAULT_CONFIG
     copy,
   };
 }
@@ -123,6 +126,8 @@ export const MOONSHOT_COPY = {
   stakeCautious: 'CAUTIOUS',
   stakeBold: 'BOLD',
   stakeAllIn: 'ALL-IN',
+  maxReward: 'MAX REWARD {n} PTS PER MOONSHOT',
+  noStakeFits: 'NO STAKE FITS · A MOONSHOT CAN WIN AT MOST {n} PTS',
   confirmTitle: 'CONFIRM MOONSHOT',
   confirmLockNote: 'This Moonshot locks when race selections lock.',
   confirmButton: 'CONFIRM MOONSHOT',
@@ -277,6 +282,20 @@ export function stakeOptions(levels: number[], cfg?: Pick<MoonshotClientConfig, 
   return levels.map((amount, i) => ({ amount, label: i < labels.length && levels.length <= 3 ? copyText(cfg, labels[i]) : '' }));
 }
 
+/**
+ * F-182: which stakes the server would accept for this prediction. A POINTS stake whose reward
+ * (Math.round(stake × multiplier), the server's own rounding in eligibility.ts) passes
+ * `maxSingleRewardPoints` is refused there, so the sheet shows it greyed instead of letting the
+ * player find out after tapping. CASH has no such cap; an unknown multiplier (EXACT FINISH is
+ * priced by the quote) disables nothing — the server still decides.
+ */
+export function stakeLimits<T extends { amount: number }>(stakes: T[], currency: StakeCurrency, multiplier: number | null | undefined, cap: number): { stakes: Array<T & { disabled: boolean }>; anyDisabled: boolean; noneFit: boolean } {
+  const capped = currency === 'POINTS' && typeof multiplier === 'number' && Number.isFinite(multiplier) && Number.isFinite(cap);
+  const out = stakes.map((s) => ({ ...s, disabled: capped && Math.round(s.amount * (multiplier as number)) > cap }));
+  const anyDisabled = out.some((s) => s.disabled);
+  return { stakes: out, anyDisabled, noneFit: out.length > 0 && out.every((s) => s.disabled) };
+}
+
 /** "HIT +500 · MISS −100", always from the server's numbers. */
 export const outcomeLine = (stake: number, potentialReward: number, cfg?: Pick<MoonshotClientConfig, 'copy'> | null): string =>
   `${copyText(cfg, 'hit')} ${signed(potentialReward)} · ${copyText(cfg, 'miss')} ${signed(-stake)}`;
@@ -419,6 +438,8 @@ export interface ActivityEntry {
   adjustmentAmount: number;
   raceId: string;
   roundNumber: number | null;
+  /** F-182: the race's name as the server wrote it at settlement (absent on older entries) */
+  raceName?: string | null;
   createdAtMs: number | null;
   /** F-110: the driver whose result the call settled on — a substitute when the call followed the car */
   settledOnDriverId?: string | null;

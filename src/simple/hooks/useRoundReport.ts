@@ -35,6 +35,12 @@ const readRaceMoonshots = (leagueId: string, raceId: string) =>
   cached(shots, `${leagueId}:${raceId}`, () => moonshotService.leagueActivityForRace(leagueId, raceId), [] as ActivityEntry[]);
 export const clearRoundReportCache = () => { results.clear(); shots.clear(); };
 const NO_ACTIVITY: ActivityEntry[] = [];
+/** The demo calls of one race: the race asked for when the demo history has it, else the newest race in it. */
+function demoForRace(activity: ActivityEntry[], raceId: string | null): ActivityEntry[] {
+  if (raceId && activity.some((a) => a.raceId === raceId)) return activity.filter((a) => a.raceId === raceId);
+  const newest = activity.reduce<ActivityEntry | null>((m, a) => (!m || (a.roundNumber ?? 0) > (m.roundNumber ?? 0) ? a : m), null);
+  return newest ? activity.filter((a) => a.raceId === newest.raceId) : [];
+}
 
 export interface RoundReportState {
   report: RoundReport | null;
@@ -83,9 +89,10 @@ export function useRoundReport(leagueId: string | null, raceId: string | null, r
   const ready = !!key && docs?.key === key;
   const report = useMemo(() => {
     if (!ready) return null;
-    // demo history is one fixed list with its own race ids; show it as this round's so the block can be seen
-    const activity = isDemoMode && docs!.current ? demoActivity.map((a) => ({ ...a, raceId: docs!.current!.raceId })) : docs!.activity;
+    // demo history is a fixed list with its own race ids; show the picked race's calls (else the newest
+    // race's) as this round's so the block can be seen. F-182: the list spans several races now.
+    const activity = isDemoMode && docs!.current ? demoForRace(demoActivity, raceId).map((a) => ({ ...a, raceId: docs!.current!.raceId })) : docs!.activity;
     return buildRoundReport(docs!.current, docs!.previous, userId, activity);
-  }, [ready, docs, userId, isDemoMode, demoActivity]);
+  }, [ready, docs, userId, isDemoMode, demoActivity, raceId]);
   return { report, loading: !!key && !ready, label: race.label };
 }
