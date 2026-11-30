@@ -90,6 +90,10 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
   const { data: allConstructors } = useConstructors();
   const lockoutInfo = useLockoutStatus();
   const races = useRemoteConfigStore((s) => s.races);
+  // F-179: the bundled calendar (every race upcoming) never decides contract lengths; opening the
+  // picker fetches again when the server data is stale or the last fetch came back incomplete
+  const racesLive = useRemoteConfigStore((s) => s.racesLive);
+  useEffect(() => { void useRemoteConfigStore.getState().refresh(); }, []);
   const pwProjections = usePitWallStore((st) => st.projections);
   const lastRaceScores = useRaceScoresStore((s) => s.lastRaceScores);
   const prevRaceScores = useRaceScoresStore((s) => s.prevRaceScores);
@@ -142,11 +146,12 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
 
   // F-169: no contract past the season's end, and no more than six races in a row with one driver
   const pinnedSeason = useRemoteConfigStore((s) => s.appConfig?.currentSeason ?? null);
-  const clock = useMemo(() => seasonClock(races ?? [], now.getTime(), pinnedSeason), [races, now, pinnedSeason]);
+  const clock = useMemo(() => (racesLive ? seasonClock(races ?? [], now.getTime(), pinnedSeason) : null), [racesLive, races, now, pinnedSeason]);
   const limitFor = useCallback((kind: Kind, id: string) => contractLimit(
     clock?.racesLeft ?? null,
-    kind === 'driver' && clock ? priorStreak(team?.driverStreaks, id, clock.completed) : 0,
-  ), [clock, team?.driverStreaks]);
+    // F-179: without the live calendar the streak rule still applies, counted off the scored races
+    kind === 'driver' ? priorStreak(team?.driverStreaks, id, clock ? clock.completed : completedRaceCount) : 0,
+  ), [clock, team?.driverStreaks, completedRaceCount]);
   const sheetContracts = useMemo(() => (sheet ? { limit: limitFor(sheet.kind, sheet.entry.id), ...contractChoices(limitFor(sheet.kind, sheet.entry.id), PRICING_CONFIG.CONTRACT_LENGTH) } : null), [sheet, limitFor]);
 
   const plan = useMemo<LineupPlan | null>(() => {
@@ -629,6 +634,8 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
             </View>
             {sheetContracts?.limit.why ? (
               <Text style={[mono(10, 'medium'), { color: colors.text.secondary }]}>{sheetContracts.limit.why}</Text>
+            ) : !racesLive ? (
+              <Text style={[mono(10, 'medium'), { color: colors.text.secondary }]}>CALENDAR NOT LOADED · A CONTRACT PAST THE SEASON&apos;S LAST RACE IS CUT TO THE RACES LEFT</Text>
             ) : null}
             <Text style={[mono(10, 'medium'), { color: colors.text.muted }]}>
               SELLING BEFORE THE CONTRACT ENDS COSTS {Math.round(PRICING_CONFIG.EARLY_TERMINATION_RATE * 100)}% OF THE PRICE PER RACE LEFT.

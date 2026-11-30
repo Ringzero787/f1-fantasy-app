@@ -18,6 +18,11 @@ interface RemoteConfigState {
   races: Race[];
   /** F-157: `races` came from the server, not the bundled demo calendar (which must never decide the season) */
   racesLive: boolean;
+  /**
+   * F-179: the last fetch got the races, drivers and constructors from the server. False means the
+   * screens are on bundled or older data: the store retries, and the next foreground fetches again.
+   */
+  liveComplete: boolean;
   teamColors: Record<string, { primary: string; secondary: string }>;
 
   // State
@@ -50,6 +55,7 @@ export const useRemoteConfigStore = create<RemoteConfigState>((set, get) => ({
   constructors: demoConstructors,
   races: demoRaces,
   racesLive: false,
+  liveComplete: false,
   teamColors: TEAM_COLORS,
   isLoaded: false,
   fetchedSignedIn: false,
@@ -70,10 +76,11 @@ export const useRemoteConfigStore = create<RemoteConfigState>((set, get) => ({
   // sign-in is known: waits for any fetch in flight, then for the Firebase session itself (the
   // persisted sign-in flag is true before Firebase has restored the user), then fetches again.
   // A no-op when the last fetch already ran signed in.
+  // F-179: called when the app comes back to the foreground and when the picker opens. Fetches when
+  // the data is older than REFRESH_AFTER_MS, or at once when the last fetch came back incomplete:
+  // the calendar decides the contract lengths and the lock, and the app can stay open for days.
   refresh: async () => {
-    // Only refresh if it's been more than 5 minutes
-    const last = get().lastFetched;
-    if (last && Date.now() - last < 5 * 60 * 1000) return;
+    if (!shouldRefresh(get(), Date.now())) return;
     await get().initialize();
   },
 
@@ -97,6 +104,54 @@ export const useRemoteConfigStore = create<RemoteConfigState>((set, get) => ({
 
 let inflight: Promise<void> | null = null;
 
+/** F-179: how old the server data may get before a foreground or picker refresh fetches it again */
+export const REFRESH_AFTER_MS = 5 * 60 * 1000;
+/** F-179: retries after a fetch that came back without races, drivers or constructors */
+export const RETRY_DELAYS_MS = [5_000, 30_000, 120_000];
+/** F-179: the least time between refreshes after an incomplete fetch */
+export const RETRY_FLOOR_MS = 30_000;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let retryIndex = 0;
+/** F-179: which lists and documents the store holds from the server (not the bundled or default copies) */
+const live = { drivers: false, constructors: false, config: false, appConfig: false };
+
+/** F-179: whether a refresh should fetch now. */
+export function shouldRefresh(s: Pick<RemoteConfigState, 'lastFetched' | 'liveComplete'>, nowMs: number): boolean {
+  if (!s.lastFetched) return true;
+  const age = nowMs - s.lastFetched;
+  // incomplete: fetch again soon, but not on every foreground or picker open (each is a full read)
+  return age >= (s.liveComplete ? REFRESH_AFTER_MS : RETRY_FLOOR_MS);
+}
+
+/**
+ * F-179: what the store keeps after a fetch. A list the server returned replaces the old one; an empty
+ * one (the read failed, offline or a blip) keeps what the store already had from the server, and falls
+ * back to the bundled data only when it never had any. Before this a failed refetch put the bundled
+ * calendar back (every race upcoming) while `racesLive` stayed true, and the picker offered 6 races
+ * with one left in the season.
+ */
+export function mergeLive<T>(fetched: T[], current: T[], currentLive: boolean, bundled: T[]): { list: T[]; live: boolean } {
+  if (fetched.length > 0) return { list: fetched, live: true };
+  return currentLive ? { list: current, live: true } : { list: bundled, live: false };
+}
+
+/** F-179: tests only — forget a pending retry and the backoff position. */
+export function resetRemoteConfigRetry(): void {
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
+  retryIndex = 0;
+  live.drivers = live.constructors = live.config = live.appConfig = false;
+}
+
+function scheduleRetry(get: () => RemoteConfigState): void {
+  if (retryTimer || retryIndex >= RETRY_DELAYS_MS.length) return;
+  const delay = RETRY_DELAYS_MS[retryIndex++];
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    if (!get().liveComplete) void get().initialize();
+  }, delay);
+}
+
 /**
  * F-157: the current season from store state. A selector (stable string) so components can
  * `useRemoteConfigStore(selectCurrentSeasonId)`. The bundled demo calendar is 2026 data and is never read.
@@ -118,23 +173,45 @@ async function runInitialize(set: (p: Partial<RemoteConfigState>) => void, get: 
 
     try {
       const data = await remoteConfigService.fetchAll();
+      const s = get();
+      // Server data when it came back; else what the store already had from the server; else the
+      // bundled data (F-179). The same for config/gameRules and config/app: a failed or signed-out
+      // refetch keeps the last good copy instead of resetting Moonshot and the version gate (F-130).
+      const races = mergeLive(data.races, s.races, s.racesLive, demoRaces);
+      const drivers = mergeLive(data.drivers, s.drivers, live.drivers, demoDrivers);
+      const constructors = mergeLive(data.constructors, s.constructors, live.constructors, demoConstructors);
+      live.drivers = drivers.live;
+      live.constructors = constructors.live;
+      const configOk = data.configLive !== false;
+      const appConfigOk = data.appConfigLive !== false;
+      const keepConfig = !configOk && live.config;
+      const keepAppConfig = !appConfigOk && live.appConfig;
+      live.config = configOk || live.config;
+      live.appConfig = appConfigOk || live.appConfig;
+      const complete = data.races.length > 0 && data.drivers.length > 0 && data.constructors.length > 0;
       set({
-        config: data.config,
-        appConfig: data.appConfig,
-        // Use Firestore data if available, fall back to demoData
-        drivers: data.drivers.length > 0 ? data.drivers : demoDrivers,
-        constructors: data.constructors.length > 0 ? data.constructors : demoConstructors,
-        races: data.races.length > 0 ? data.races : demoRaces,
-        racesLive: data.races.length > 0 || get().racesLive,
+        config: keepConfig ? s.config : data.config,
+        appConfig: keepAppConfig ? s.appConfig : data.appConfig,
+        drivers: drivers.list,
+        constructors: constructors.list,
+        races: races.list,
+        racesLive: races.live,
+        liveComplete: complete,
         teamColors: Object.keys(data.teamColors).length > 0 ? data.teamColors : TEAM_COLORS,
         isLoaded: true,
         isLoading: false,
         lastFetched: Date.now(),
       });
+      if (complete) retryIndex = 0;
+      else {
+        console.warn('[RemoteConfig] Incomplete load (races/drivers/constructors missing); retrying');
+        scheduleRetry(get);
+      }
       console.log('[RemoteConfig] Loaded from Firestore');
     } catch (err) {
       console.warn('[RemoteConfig] Failed to load, using defaults:', err);
-      set({ isLoaded: true, isLoading: false });
+      set({ isLoaded: true, isLoading: false, liveComplete: false });
+      scheduleRetry(get);
     }
     // a signed-in fetch that failed still counts: the recap must not wait forever offline
     set({ fetchedSignedIn: signedIn || get().fetchedSignedIn });
