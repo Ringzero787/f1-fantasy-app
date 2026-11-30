@@ -106,7 +106,7 @@ export const SHOWCASE_RESULT_ROUND = 16;
  * against: the same field, each score moved by a fixed amount so there is a climb and a drop.
  */
 const SHOWCASE_PREVIOUS_SWING = [-36, 58, -120, 22, 141, -9, 74, -63];
-// the same two managers the demo Moonshot history names (moonshot.store DEMO.activity)
+// the two managers whose POINTS calls settle in the demo Moonshot history's latest race (moonshot.store DEMO.activity, demo-r18)
 const SHOWCASE_MOONSHOTS: Record<string, number> = { 'showcase-0': 1000, 'showcase-2': -100 };
 export function showcaseRaceResult(leagueId: string, userId: string, round: number): LeagueRaceResultDoc | null {
   const members = showcaseMembers(leagueId, userId);

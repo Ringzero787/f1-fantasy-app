@@ -66,6 +66,7 @@ const toActivity = (id: string, d: Record<string, unknown>): ActivityEntry => ({
   adjustmentAmount: typeof d.adjustmentAmount === 'number' ? d.adjustmentAmount : 0,
   raceId: String(d.raceId ?? ''),
   roundNumber: typeof d.roundNumber === 'number' ? d.roundNumber : null,
+  raceName: typeof d.raceName === 'string' ? d.raceName : null,
   settledOnDriverId: typeof d.settledOnDriverId === 'string' ? d.settledOnDriverId : null,
   createdAtMs: d.createdAt && typeof (d.createdAt as { toMillis?: unknown }).toMillis === 'function' ? (d.createdAt as { toMillis: () => number }).toMillis() : null,
 });
@@ -94,8 +95,8 @@ export const moonshotService = {
     const res = (await callBoard({ leagueId, raceId })).data;
     return res.calls.map((c) => ({ ...toCall(c.id, c), userId: String(c.userId ?? ''), displayName: (c.displayName as string | null) ?? null, teamName: (c.teamName as string | null) ?? null }));
   },
-  /** The league's Moonshot history (F-107 writes it; members read it). */
-  async leagueActivity(leagueId: string, max = 30): Promise<ActivityEntry[]> {
+  /** The league's Moonshot history (F-107 writes it; members read it). F-182: 150 covers a full league's season (22 teams × 3 calls) with room to spare. */
+  async leagueActivity(leagueId: string, max = 150): Promise<ActivityEntry[]> {
     const snap = await getDocs(query(collection(db, 'leagues', leagueId, 'activity'), orderBy('createdAt', 'desc'), limit(max)));
     return snap.docs.map((d) => toActivity(d.id, d.data() as Record<string, unknown>));
   },
