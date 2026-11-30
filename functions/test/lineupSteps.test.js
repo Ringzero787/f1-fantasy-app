@@ -104,7 +104,8 @@ test('the app saves in one call, with the single moves kept for demo mode and a 
   assert.match(svc, /httpsCallable\(functions, 'applyLineupSecure'\)/);
   const ops = fs.readFileSync(path.join(__dirname, '..', 'src', 'teams', 'teamOperations.ts'), 'utf8');
   assert.match(ops, /tx\.set\(teamRef, updateData, \{ mergeFields: Object\.keys\(updateData\) \}\)/);
-  assert.match(ops, /export const applyLineupSecure = functions\.runWith\(\{ memory: '512MB' \}\)/);
+  // F-184: and one warm instance, because the Save button is the call a player makes minutes before the lock.
+  assert.match(ops, /export const applyLineupSecure = functions\.runWith\(\{ memory: '512MB', minInstances: 1 \}\)/);
 });
 
 test('edge cases the review asked for', () => {

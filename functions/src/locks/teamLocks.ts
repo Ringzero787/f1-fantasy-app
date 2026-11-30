@@ -11,7 +11,8 @@ import {
   lockSessionLabel,
 } from '../utils/lockTime';
 import { liveLockState, lockedTeamStatus, LockState } from './lockState';
-import { FillContext, autoFillTeamTx, isIncomplete, loadFillContext } from '../teams/autoFill';
+import { FillContext, autoFillTeamTx, loadFillContext } from '../teams/autoFill';
+import { sweepRaceTeams } from './lockSweep';
 import { isUsableLeagueId } from '../utils/leagueId';
 import { currentSeason, seasonId } from '../season/current';
 
@@ -53,8 +54,11 @@ async function raceWeekendIsLive(now = Date.now()): Promise<boolean> {
  *
  * Optimized: bulk-fetches league docs using db.getAll() instead of N+1 reads
  */
-export const autoLockTeams = functions.pubsub
-  .schedule('every 15 minutes')
+// F-184: 540 s (the v1 maximum) and 512 MB, from the 60 s / 256 MB defaults. The Las Vegas sweep
+// spent 19 s on auto-fill alone, and a timeout here used to mean nothing locked at all.
+export const autoLockTeams = functions
+  .runWith({ timeoutSeconds: 540, memory: '512MB' })
+  .pubsub.schedule('every 15 minutes')
   .onRun(async (context) => {
     const now = admin.firestore.Timestamp.now();
     const nowMs = now.toMillis();
@@ -134,9 +138,9 @@ export const autoLockTeams = functions.pubsub
     }
 
     // Market + form are loaded once per run, and only if some team needs it.
-    // A failed load is not retried per team: the teams still lock as-is.
-    let fillCtx: FillContext | null = null;
-    let fillCtxFailed = false;
+    // A failed load is not retried (the rejection is memoised): the teams still lock as-is.
+    let fillCtxPromise: Promise<FillContext> | null = null;
+    const getFillContext = () => (fillCtxPromise ??= loadFillContext(db));
 
     for (const raceDoc of dueRaces) {
       const race = raceDoc.data();
@@ -216,103 +220,27 @@ export const autoLockTeams = functions.pubsub
       }
       const aceWindow = aceWindowUpdate(aceW);
 
-      // Lock teams in batches
-      let batch = db.batch();
-      let lockedCount = 0;
-      let stampedCount = 0;
-      let filledCount = 0;
-      let opsInBatch = 0;
-
-      for (const teamDoc of teamsSnapshot.docs) {
-        const team = teamDoc.data();
-        const lockDeadline = leagueSettings.get(team.leagueId) || 'qualifying';
-
-        // The ace window is stamped for EVERY team the weekend covers, whatever the league's
-        // roster deadline is (F-118). The ace locks at lights out and starts scoring at the first
-        // session it doubles — both from the race schedule, neither from `lockDeadline`. Keying
-        // the window off the roster deadline meant a `lockDeadline: 'race'` league got no freeze
-        // at all: its players could watch the sprint, then the race, and move the ace throughout,
-        // which is the hole F-095 and F-098 closed for everyone else. No league is configured
-        // that way today (0 of 24 on 2026-10-09), so this was latent, not live.
-        if (lockDeadline !== 'qualifying') {
-          batch.update(teamDoc.ref, { ...aceWindow, ...unlockFailsafe });
-          stampedCount++;
-          opsInBatch++;
-          if (opsInBatch >= BATCH_OP_LIMIT) {
-            await batch.commit();
-            batch = db.batch();
-            opsInBatch = 0;
-          }
-        }
-
-        if (lockDeadline === 'qualifying') {
-          const alreadyLocked = team.isLocked === true;
-
-          // Fill forgotten seats first, in a transaction of its own so a
-          // last-minute edit is honoured and one corrupt roster cannot abort
-          // the lock run for everyone else. The lock itself follows in the batch.
-          if (!alreadyLocked && isIncomplete(team) && !fillCtxFailed) {
-            try {
-              if (!fillCtx) {
-                try {
-                  fillCtx = await loadFillContext(db);
-                } catch (err) {
-                  fillCtxFailed = true;
-                  throw err;
-                }
-              }
-              const plan = await autoFillTeamTx(db, teamDoc.ref, fillCtx, raceDoc.id);
-              if (plan) {
-                filledCount++;
-                // Values from Firestore docs go in as arguments, never in the
-                // format string: a "%s" in a race name must not forge the log line.
-                console.log('Auto-filled team %s for %s: %s / %s ($%d)',
-                  teamDoc.id, race.name, plan.filledDriverIds.join(',') || '-', plan.filledConstructorId || '-', plan.cost);
-              }
-            } catch (err) {
-              console.error('Auto-fill failed for team %s; locking it as-is', teamDoc.id, err);
-            }
-          }
-          // F-095: the ace locks LATER than the roster — at lights out, not at
-          // qualifying — and that second deadline used to live only in the app.
-          // Stamping it gives firestore.rules something tamper-proof to compare
-          // request.time against (lockStatus is a denied key, so a client cannot move
-          // its own deadline), and it is exact rather than rounded up to the next sweep.
-          // An already-locked team gets the ace window AND its unlock pushed out. Without the
-          // second half, a team locked on an earlier sweep keeps that sweep's nextUnlockTime —
-          // and if the earlier race was a stale `upcoming` doc, race + 24h is already in the
-          // past, so autoUnlockTeams frees every roster inside half an hour, mid-weekend, with
-          // nothing to re-lock them because the live race is now `in_progress`. One race per
-          // sweep stopped the two colliding; this stops them handing off a dead deadline.
-          batch.update(teamDoc.ref, alreadyLocked ? { ...aceWindow, ...unlockFailsafe } : {
-            isLocked: true,
-            'lockStatus.canModify': false,
-            'lockStatus.lockReason': `Locked for ${race.name} ${lockSessionLabel(race)}`,
-            // NOT race start: seeding nextUnlockTime with schedule.race let
-            // autoUnlockTeams free teams AT race start, hours before scoring —
-            // rosters were editable during and after the race. Phase 5 of
-            // onRaceCompleted sets the real unlock (completion + 1h); this is
-            // only a cancelled-race failsafe.
-            'lockStatus.nextUnlockTime': admin.firestore.Timestamp.fromMillis(
-              race.schedule.race.toMillis() + UNLOCK_FAILSAFE_MS
-            ),
-            ...aceWindow,
-          });
-          if (!alreadyLocked) lockedCount++;
-          stampedCount++;
-          opsInBatch++;
-
-          if (opsInBatch >= BATCH_OP_LIMIT) {
-            await batch.commit();
-            batch = db.batch();
-            opsInBatch = 0;
-          }
-        }
-      }
-
-      if (opsInBatch > 0) {
-        await batch.commit();
-      }
+      // F-184: fills run AUTOFILL_CONCURRENCY at a time and each chunk of teams is committed as
+      // soon as its fills settle, so a run cut short still keeps the teams it reached and the next
+      // sweep carries on from there. See lockSweep.ts for the per-team rules (unchanged). If any
+      // team write could not be committed this throws, AFTER writing every other team, so the
+      // lockState publish and status flip below do not happen and the next sweep retries.
+      const { lockedCount, stampedCount, filledCount } = await sweepRaceTeams({
+        raceId: raceDoc.id,
+        raceName: race.name,
+        lockReason: `Locked for ${race.name} ${lockSessionLabel(race)}`,
+        aceWindow,
+        // NOT race start: seeding nextUnlockTime with schedule.race let autoUnlockTeams free
+        // teams AT race start, hours before scoring. Phase 5 of onRaceCompleted sets the real
+        // unlock (completion + 1h); this is only a cancelled-race failsafe.
+        nextUnlockTime: unlockFailsafe['lockStatus.nextUnlockTime'],
+        teams: teamsSnapshot.docs,
+        leagueSettings,
+      }, {
+        batch: () => db.batch(),
+        getFillContext,
+        autoFill: (ref, ctx, raceId) => autoFillTeamTx(db, ref, ctx, raceId),
+      });
 
       if (stampedCount > 0) {
         console.log(`Locked ${lockedCount} teams for race ${race.name} (auto-filled ${filledCount}; ace window stamped on ${stampedCount})`);
@@ -330,6 +258,14 @@ export const autoLockTeams = functions.pubsub
       //
       // Written before the status flip, so there is no instant where the race is out of the
       // sweep's set and the rules cannot yet tell a weekend is live.
+      //
+      // F-184: still written only AFTER every team is committed, not at the start of the sweep.
+      // The team's own isLocked is the authority (the callables' liveLock check and the rules'
+      // aceFrozenByLiveWeekend are advisory gates for teams the sweep never reached), so publishing
+      // early would buy nothing for a sweep that now takes seconds, and it would gate teams the
+      // sweep has not yet filled or locked, up to LOCK_LEAD_MS before their real deadline, on a
+      // run that might still fail. Keeping the order also keeps the retry rule simple: until this
+      // write and the flip land, the race is `upcoming` and the next sweep redoes it, idempotently.
       await db.doc('config/lockState').set({
         raceId: raceDoc.id,
         lockedAt: admin.firestore.FieldValue.serverTimestamp(),

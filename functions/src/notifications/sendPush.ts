@@ -154,6 +154,9 @@ async function sendExpoPush(
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(message),
+    // F-184: a hung Expo request must not hold a sender (the reminder run sends under a time
+    // budget). The abort rejects like any other push failure, and every caller catches those.
+    signal: AbortSignal.timeout(15000),
   });
 
   if (!response.ok) {

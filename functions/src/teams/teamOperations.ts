@@ -446,8 +446,11 @@ export const removeConstructorSecure = functions.https.onCall(async (data, conte
  *
  * The rules are the single-move callables' own, as pure steps in lineupSteps.ts. 512 MB, because a
  * first-generation function's CPU scales with its memory and the cold start is mostly CPU.
+ *
+ * F-184: one warm instance (owner approved, ~$5-10/month), because the Save button is the call a
+ * player makes minutes before the lock, and a cold start there is the one users notice.
  */
-export const applyLineupSecure = functions.runWith({ memory: '512MB' }).https.onCall(async (data, context) => {
+export const applyLineupSecure = functions.runWith({ memory: '512MB', minInstances: 1 }).https.onCall(async (data, context) => {
   if (!context.auth) {
     throw new functions.https.HttpsError('unauthenticated', 'Must be authenticated');
   }
