@@ -9,11 +9,16 @@ import path from 'path';
 const read = (p: string) => fs.readFileSync(path.join(__dirname, '..', '..', p), 'utf8');
 
 describe('round report entry points', () => {
-  it('the League tab offers it for the race on screen, else the latest one, and only when there is one', () => {
+  it('the League tab hands the race on screen, else the latest one, to the SUMMARY page, which offers the report only when there is one', () => {
     const src = read('src/simple/grid/GridLeaguePanel.tsx');
     expect(src).toContain('const reportRaceId = raceId ?? options[0]?.raceId ?? null;');
-    expect(src).toMatch(/\{reportRaceId \? \(\s*<Pressable\s+onPress=\{\(\) => setReporting\(true\)\}/);
-    expect(src).toMatch(/reporting && league && reportRaceId \? <GridRoundReportSheet leagueId=\{league\.id\} raceId=\{reportRaceId\} resultIds=\{league\.raceResultIds\}/);
+    expect(src).toContain("params: reportRaceId ? { leagueId: league.id, raceId: reportRaceId } : { leagueId: league.id }");
+    const summary = read('src/simple/grid/GridLeagueSummary.tsx');
+    expect(summary).toContain('const reportRaceId = picked?.raceId ?? options[0]?.raceId ?? null;');
+    expect(summary).toMatch(/\{reportRaceId \? \(\s*<Pressable\s+onPress=\{\(\) => setReportId\(reportRaceId\)\}/);
+    // a member waiting for approval sees no league content here either (F-175)
+    expect(summary).toContain('{!league || pending ? (');
+    expect(summary).toMatch(/reportId && league && !pending \? <GridRoundReportSheet leagueId=\{league\.id\} raceId=\{reportId\} resultIds=\{league\.raceResultIds\}/);
   });
 
   it('the table and the report share one cached read, which pull to refresh and sign-out both clear', () => {
