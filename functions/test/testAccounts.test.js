@@ -4,7 +4,9 @@
 // rule is pinned from both sides.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { testAccountReason, RETURNED_AFTER_MS } = require('../lib/users/testAccounts.js');
+const fs = require('node:fs');
+const path = require('node:path');
+const { testAccountReason, RETURNED_AFTER_MS, isTestAccount } = require('../lib/users/testAccounts.js');
 
 const T0 = Date.UTC(2026, 9, 1);
 const acct = (o) => ({ email: 'miraweber.40417@gmail.com', displayName: 'Mira Weber', createdMs: T0, lastActiveMs: T0 + 3600e3, ...o });
@@ -45,4 +47,21 @@ test('unknown times or no address: never marked', () => {
   assert.equal(testAccountReason(acct({ lastActiveMs: T0 - 1 })), null);
   assert.equal(testAccountReason(acct({ email: null })), null);
   assert.equal(testAccountReason(acct({ email: '@gmail.com' })), null);
+});
+
+// F-180: the mark is the map markTestAccounts.js writes, so `=== true` never matched a marked user.
+test('isTestAccount: the written map and a literal true mark; absent, null and false do not', () => {
+  assert.equal(isTestAccount({ reason: 'tester-farm', markedAt: { toMillis: () => 0 }, by: 'F-164' }), true);
+  assert.equal(isTestAccount({ reason: 'store-reviewer' }), true);
+  assert.equal(isTestAccount(true), true);
+  for (const v of [undefined, null, false, 0, '', 'true', 1]) assert.equal(isTestAccount(v), false, String(v));
+});
+
+test('the script writes a map, and no server reader compares the mark to true', () => {
+  const script = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'markTestAccounts.js'), 'utf8');
+  assert.match(script, /update\(\{ testAccount: \{ reason: m\.reason, markedAt: FieldValue\.serverTimestamp\(\), by: 'F-164' \} \}\)/);
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+  const offenders = walk(path.join(__dirname, '..', 'src')).filter((f) => f.endsWith('.ts'))
+    .filter((f) => /testAccount\s*[!=]==?\s*true|testAccount\s*\)?\s*[!=]==?\s*true/.test(fs.readFileSync(f, 'utf8')));
+  assert.deepEqual(offenders, []);
 });

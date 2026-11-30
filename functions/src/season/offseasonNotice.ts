@@ -13,6 +13,8 @@
  * makes skip test accounts too. The owner stamps `resetNotice.emailAt` (stampSeasonNoticeEmail.js) once
  * it has gone out, and the rollover waits for both stamps.
  */
+import { isTestAccount } from '../users/testAccounts';
+
 export const NOTICE_ID = 'season-reset-2026';
 
 /** Hours the notice must have been out before the rollover may write (rollover.ts rolloverBlockers). */
@@ -51,7 +53,7 @@ export function noticeRecipients(users: Array<{ id: string; data: Doc }>, alread
   const push: Array<{ uid: string; token: string }> = [];
   let tests = 0, skipped = 0;
   for (const u of users) {
-    if (u.data.testAccount === true) { tests++; continue; }
+    if (isTestAccount(u.data.testAccount)) { tests++; continue; }
     if (alreadySent.has(u.id)) { skipped++; continue; }
     inbox.push(u.id);
     const settings = (u.data.settings && typeof u.data.settings === 'object' ? u.data.settings : {}) as Doc;
@@ -62,7 +64,7 @@ export function noticeRecipients(users: Array<{ id: string; data: Doc }>, alread
 
 /** sendGlobalBroadcast's recipients: every user but the test accounts. */
 export function broadcastRecipients(users: Array<{ id: string; data: Doc }>): { userIds: string[]; emails: string[] } {
-  const real = users.filter((u) => u.data.testAccount !== true);
+  const real = users.filter((u) => !isTestAccount(u.data.testAccount));
   return {
     userIds: real.map((u) => u.id),
     emails: real.map((u) => u.data.email).filter((e): e is string => typeof e === 'string' && e.length > 0),

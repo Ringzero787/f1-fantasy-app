@@ -11,7 +11,9 @@ const R = require('../lib/season/rollover.js');
 const tok = 'ExponentPushToken[abc]';
 const users = [
   { id: 'real', data: { email: 'a@x', pushToken: tok, settings: { notifications: true } } },
-  { id: 'tester', data: { email: 't@x', pushToken: tok, testAccount: true } },
+  // the mark as markTestAccounts.js writes it (F-180: a map, not `true`)
+  { id: 'tester', data: { email: 't@x', pushToken: tok, testAccount: { reason: 'tester-farm', markedAt: { toMillis: () => 0 }, by: 'F-164' } } },
+  { id: 'handMarked', data: { email: 'h@x', pushToken: tok, testAccount: true } },
   { id: 'quiet', data: { email: 'q@x', pushToken: tok, settings: { notifications: false } } },
   { id: 'notoken', data: { email: 'n@x', pushToken: null } },
   { id: 'fcm', data: { pushToken: 'fcm-raw-token' } },
@@ -21,7 +23,7 @@ test('test accounts get nothing; everyone else an inbox entry; push only with an
   const r = N.noticeRecipients(users);
   assert.deepEqual(r.inbox, ['real', 'quiet', 'notoken', 'fcm']);
   assert.deepEqual(r.push, [{ uid: 'real', token: tok }]);
-  assert.equal(r.tests, 1);
+  assert.equal(r.tests, 2);
 });
 
 test('a re-run skips everyone already in the ledger', () => {

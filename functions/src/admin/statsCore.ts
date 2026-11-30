@@ -2,6 +2,7 @@
 // stats document the humannpc admin App Stats page renders (the same contract QuiltWall and
 // QuestLog write to admin/projects/{app}/stats). No Firestore or Auth here, so it is unit-tested.
 import { passActive, Pass } from '../pitwall/pass';
+import { isTestAccount } from '../users/testAccounts';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 export const STATS_SCHEMA = 1;
@@ -75,7 +76,7 @@ export function activeWindows(uids: string[], lastSeen: LastSeen, now: number) {
 export function buildUndercutStats(input: UndercutStatsInput) {
   const { now, lastSeen } = input;
   // F-164: store testers and reviewers are counted once, apart, and nowhere else
-  const users = input.users.filter((u) => !u.testAccount);
+  const users = input.users.filter((u) => !isTestAccount(u.testAccount));
   const testAccounts = input.users.length - users.length;
   const created = users.map((u) => toMillis(u.createdAt));
   let paid = 0, trial = 0;

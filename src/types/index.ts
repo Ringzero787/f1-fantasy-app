@@ -21,8 +21,11 @@ export interface User {
   lastOpenAt?: unknown;
   /** F-175: set by the unsubscribe link; stops the weekly Charter emails (Rank Up, race scored) */
   charterEmailOptOut?: boolean;
-  /** F-164: a store tester or reviewer account (server-owned). F-175: sees the Charter offer before the sale opens. */
-  testAccount?: boolean;
+  /**
+   * F-164: a store tester or reviewer account (server-owned). F-175: sees the Charter offer before the sale opens.
+   * markTestAccounts.js writes a map, not `true` (F-180): read it with isTestAccount (src/utils/testAccount.ts).
+   */
+  testAccount?: true | { reason?: string; markedAt?: unknown; by?: string } | null;
 }
 
 export interface UserSettings {

@@ -11,6 +11,7 @@ import { charterEnabled } from '../charter/charter';
 import { grantCharter, type GrantCharterResult } from '../charter/charterStore';
 import { applySlotPack, isSlotPack, SLOT_PACK_CHARTER_PRODUCT } from './slotPack';
 import { IOS_BUNDLE_ID, purchaseIdFor } from './purchaseId';
+import { isTestAccount } from '../users/testAccounts';
 
 const db = admin.firestore();
 
@@ -417,7 +418,7 @@ export const validatePurchase = functions.runWith({ secrets: [amazonSharedSecret
    */
   async function applySlots(): Promise<{ applied: boolean; reason?: string; leagueId?: string; maxMembers?: number }> {
     // A store test purchase moves no money: it adds slots only for a marked test account, as for Charter.
-    if (testPurchase && (await db.doc(`users/${userId}`).get()).data()?.testAccount !== true) {
+    if (testPurchase && !isTestAccount((await db.doc(`users/${userId}`).get()).data()?.testAccount)) {
       await purchaseDoc.set({ slotsApplied: false, slotsRefused: 'test-purchase' }, { merge: true });
       return { applied: false, reason: 'test-purchase' };
     }
@@ -453,7 +454,7 @@ export const validatePurchase = functions.runWith({ secrets: [amazonSharedSecret
     // A store test purchase (Apple Sandbox, TestFlight, Play license tester) moves no money, so it
     // charters only for an account marked `testAccount` (F-164, server-owned; the App Review
     // accounts are marked) — with the sale on or off. A real purchase needs the sale flag.
-    const tester = testPurchase && (await db.doc(`users/${userId}`).get()).data()?.testAccount === true;
+    const tester = testPurchase && isTestAccount((await db.doc(`users/${userId}`).get()).data()?.testAccount);
     if (testPurchase && !tester) {
       result = { applied: false, reason: 'disabled' };
     } else if (!charterEnabled(appCfg) && !tester) {
