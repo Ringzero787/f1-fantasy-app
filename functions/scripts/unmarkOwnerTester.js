@@ -1,5 +1,6 @@
 // Removes the owner's tester mark that markOwnerTester.js set (reason owner-charter-test). A mark with any other reason is left alone.
-// Dry run by default; --apply writes. Run through the uc-script op kind with backup=users.
+// Dry run by default; --apply writes. Run through the uc-script op kind with backup=config/app;
+// never back up or roll back `users` (see lib/ownerTesterMark.js for why, and for what the mark does).
 // The logic is in lib/ownerTesterMark.js.
 const admin = require('firebase-admin');
 const path = require('path');
@@ -25,5 +26,5 @@ function initAdmin() {
 if (require.main === module) {
   initAdmin();
   const { run } = require(path.join(__dirname, 'lib', 'ownerTesterMark.js'));
-  run(admin, 'off', process.argv.includes('--apply')).then(() => process.exit(0)).catch((e) => { console.error(e.message); process.exit(1); });
+  run(admin, 'off', process.argv.includes('--apply')).then((r) => process.exit(r && r.refused ? 3 : 0)).catch((e) => { console.error(e.message); process.exit(1); });
 }
