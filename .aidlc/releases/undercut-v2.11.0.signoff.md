@@ -49,7 +49,7 @@ vc82 / build 66 were held. The owner wanted the "RD 25 / 24" header fixed before
 - The Amazon APK vc83 was installed over the earlier build on the gamer emulator and launches to the welcome screen.
 - The ADR-003 review also ran for #346, #347 (save probe script) and #348 (server warm-up).
 
-## Rebuild 2 (2026-11-30, from `fbf029c`, adds the #349 contract-choice fix): **the build to ship**
+## Rebuild 2 (2026-11-30, from `fbf029c`, adds the #349 contract-choice fix): superseded by rebuild 3
 | Artifact | sha256 |
 |---|---|
 | `undercut-2.11.0-vc84.aab` | `d92178acbd045948ab36f6e4868ba89733304fb44ab5db7c494f678dd42a4c25` |
@@ -67,11 +67,27 @@ vc82 / build 66 were held. The owner wanted the "RD 25 / 24" header fixed before
 - The owner's real save took 855 ms on the server.
 - The picker warm-up took 97 ms.
 
+## Rebuild 3 (2026-11-30, from `794759a`, adds the #352 LEAGUE tab summary): **the build to ship**
+| Artifact | sha256 |
+|---|---|
+| `undercut-2.11.0-vc85.aab` | `49a3194dccdaaa7d33f655cb306133875f0ecffa745519fdb57059daebeaa8f8` |
+| `undercut-2.11.0-vc85-amazon.apk` | `96fb58c073a52b4f81051ebf9eedbc15d97f64921164f89379d0868a85540628` |
+| `undercut-2.11.0-build69.ipa` | `e8ca6de263c057388fdbf7110e6e4feab689dce5ab4736eac61f51cafd03e031` |
+
+- The build scripts' checks passed: O=Undercut signature, Firebase key in the bundle, IPA iphoneos26.5 / Xcode 26.5.
+- The IPA was uploaded to App Store Connect (delivery a78f5393-ca92-4ead-af8d-fea7f699bb45) and has not been submitted.
+- vc84 and build 68 are superseded.
+
+**Gamer emulator, the store Amazon vc85, owner account:**
+- The LEAGUE tab shows SEASON ▾ · MANAGE · SHARE, one "SUMMARY · RD 24 · QATAR ›" row, and ranks 01–08 on one line.
+- The SUMMARY page shows ← BACK, MANAGE LEAGUE ›, "ROUND REPORT · RD 24 · QATAR" and the Moonshots season card.
+- The TEAM tab shows RD 25 / 25.
+
 ## Residual risk
 - No SBOM or cosign evidence (syft and cosign not installed), as in every earlier release.
 - iOS build 66 is also the build number of the resubmitted 2.10.0; App Store Connect accepted it under 2.11.0. `app.config.js` now records 66, so the next build is 67.
 
 ## Owner actions
-- Submit 2.11.0 (build 68) in App Store Connect; upload vc84 to Play and Amazon; Play and Amazon uploads from the Windows box Downloads.
+- Submit 2.11.0 (build 69) in App Store Connect; upload vc85 to Play and Amazon; Play and Amazon uploads from the Windows box Downloads.
 - Play Data Safety: tick "Diagnostics" (F-183). App Store privacy label: check "Other Diagnostic Data".
 - Restore credit on the aidlc engine's Anthropic API key, then re-run G13.
