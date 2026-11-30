@@ -62,3 +62,13 @@ export function contractChoices(limit: ContractLimit, preferred: number): { choi
   const choices = Array.from({ length: Math.max(0, limit.max) }, (_, i) => i + 1);
   return { choices, initial: Math.min(preferred, Math.max(1, limit.max)) };
 }
+
+/**
+ * The contract length that runs to the season's last race, for the sheet's chequered-flag mark:
+ * the races left, when that is a length the sheet can offer. Null without a live calendar, or while
+ * the finale is further away than the longest contract.
+ */
+export function finaleLength(racesLeft: number | null): number | null {
+  if (racesLeft == null || !Number.isInteger(racesLeft) || racesLeft < 1 || racesLeft > MAX_CONTRACT) return null;
+  return racesLeft;
+}
