@@ -1,8 +1,8 @@
 # Undercut 2.11.0 — release notes
 
-Android versionCode 83 · Amazon versionCode 83 · iOS build 67
+Android versionCode 84 · Amazon versionCode 84 · iOS build 68
 
-Cut 2026-11-30 from `acb27eb` (master; first cut from `101e067` as vc82 / build 66 was held for the round-header fix), the end-of-season build for the last round (Abu Dhabi, R25, locks Saturday 5 December).
+Cut 2026-11-30 from `fbf029c` (master). Earlier cuts were held: vc82 / build 66 from `101e067` for the round-header fix, then vc83 / build 67 from `acb27eb` for the contract-choice fix, the end-of-season build for the last round (Abu Dhabi, R25, locks Saturday 5 December).
 
 The build carries the app halves of:
 - F-179 live calendar refetch (#337): the picker no longer offers contracts longer than the races left.
@@ -12,6 +12,7 @@ The build carries the app halves of:
 - F-183 save warm-up (#341): the picker starts the save function when it opens; each save logs the app version; the in-app Pass buy row is hidden while Pit Wall content is free.
 - F-185 orphan-league prune (#342): a team's league link is cleared only when the server says the league is gone.
 - Round header fix (#346): the team panel read "RD 25 / 24" at Abu Dhabi because round 4 has no race document; it now counts to the season's last round. The profile RACES total counts races that run.
+- Contract choices (#349): with one race left the only contract choice no longer stretches across the sheet; choices keep the six-choice size and the length that runs to the finale shows a chequered flag.
 
 Server-only, deployed by op, not in this binary: F-184 (lock sweep and reminders at scale, `minInstances: 1` on the save function), the server halves of F-180 and F-183, the Moonshot caps for R25 (#340), the F-185 relink repair, and the warm-up that also opens the save function's database connection (save probe OP-259/260: a first full save took 2.7 s, later ones 1.25 s, swaps about 0.5 s).
 
