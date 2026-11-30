@@ -49,11 +49,29 @@ vc82 / build 66 were held. The owner wanted the "RD 25 / 24" header fixed before
 - The Amazon APK vc83 was installed over the earlier build on the gamer emulator and launches to the welcome screen.
 - The ADR-003 review also ran for #346, #347 (save probe script) and #348 (server warm-up).
 
+## Rebuild 2 (2026-11-30, from `fbf029c`, adds the #349 contract-choice fix): **the build to ship**
+| Artifact | sha256 |
+|---|---|
+| `undercut-2.11.0-vc84.aab` | `d92178acbd045948ab36f6e4868ba89733304fb44ab5db7c494f678dd42a4c25` |
+| `undercut-2.11.0-vc84-amazon.apk` | `ad1828c49284ce3f6ce19af609e9ab5073605cdf602d902e7d9fa5f1a5c70589` |
+| `undercut-2.11.0-build68.ipa` | `851f8fb0888b396bb827f248a7150886b69f4ac6ded1391812a5edce5a900527` |
+
+- The build scripts' checks passed: O=Undercut signature, Firebase key in the bundle, IPA iphoneos26.5 / Xcode 26.5.
+- The IPA was uploaded to App Store Connect (delivery c15b7454-b84a-4a23-8dae-3f67d0ff9471) and has not been submitted.
+- vc83 and build 67 are superseded.
+
+**Gamer emulator, Amazon vc84, owner account:**
+- Google sign-in works after the OP-263 secret fix.
+- The header reads "RD 25 / 25 · ABU DHABI".
+- The contract sheet shows one normal-sized "1 🏁" choice, checked on a vc84 test build of the same code.
+- The owner's real save took 855 ms on the server.
+- The picker warm-up took 97 ms.
+
 ## Residual risk
 - No SBOM or cosign evidence (syft and cosign not installed), as in every earlier release.
 - iOS build 66 is also the build number of the resubmitted 2.10.0; App Store Connect accepted it under 2.11.0. `app.config.js` now records 66, so the next build is 67.
 
 ## Owner actions
-- Submit 2.11.0 (build 67, not 66) in App Store Connect; upload vc83 (not vc82) to Play and Amazon; Play and Amazon uploads from the Windows box Downloads.
+- Submit 2.11.0 (build 68) in App Store Connect; upload vc84 to Play and Amazon; Play and Amazon uploads from the Windows box Downloads.
 - Play Data Safety: tick "Diagnostics" (F-183). App Store privacy label: check "Other Diagnostic Data".
 - Restore credit on the aidlc engine's Anthropic API key, then re-run G13.
