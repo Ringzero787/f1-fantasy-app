@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { adoptServer, clearDirty, markDirty } from '../utils/syncDirty';
+import { confirmGoneLeagues, suspectLeagueIds } from '../utils/orphanLeagues';
 import type { FantasyTeam, FantasyDriver, FantasyConstructor, Driver, Constructor, TeamSelectionState, LockStatus } from '../types';
 import { teamService, isMissingCallable, type LineupPlanInput } from '../services/team.service';
 import { isRefusal } from '../utils/callableErrors';
@@ -2173,36 +2174,42 @@ export const useTeamStore = create<TeamState>()(
             console.log('Failed to start periodic sync:', e);
           }
         }, 2000);
-        // Prune orphan league references (clear leagueId) for teams whose leagues no longer exist
-        // Runs after a delay so the league store has time to hydrate
-        // Only clears the leagueId — never deletes the team itself
+        // Prune orphan league references (clear leagueId) for teams whose leagues no longer exist.
+        // Runs after a delay so the league store has time to hydrate. Only clears the leagueId,
+        // never deletes the team.
+        // F-185: the league store missing a league is only a hint. A partly loaded or stale list
+        // used to clear a live link, the dirty sync wrote it, and the member's league total froze.
+        // Now the link is cleared only when the SERVER says the league document does not exist;
+        // an error, offline, or a permission refusal leaves it alone.
         setTimeout(() => {
-          try {
+          (async () => {
             // Lazy import to avoid circular dependency (league.store imports team.store)
             const { useLeagueStore } = require('./league.store');
             const { leagues } = useLeagueStore.getState();
             // Skip pruning if leagues haven't loaded yet (empty array could mean still loading)
             if (leagues.length === 0) return;
-            const leagueIds = new Set(leagues.map((l: { id: string }) => l.id));
+            const known = new Set<string>(leagues.map((l: { id: string }) => l.id));
+            const now = useTeamStore.getState();
+            const suspects = suspectLeagueIds([...now.userTeams, now.currentTeam], known);
+            if (suspects.length === 0) return;
+            const { doc, getDocFromServer } = require('firebase/firestore');
+            const { db } = require('../config/firebase');
+            const gone = await confirmGoneLeagues(suspects, async (id) =>
+              (await getDocFromServer(doc(db, 'leagues', id))).exists());
+            if (gone.size === 0) return;
             const { userTeams, currentTeam } = useTeamStore.getState();
-            let changed = false;
             const cleaned = userTeams.map(t => {
-              if (t.leagueId && !leagueIds.has(t.leagueId)) {
-                changed = true;
+              if (t.leagueId && gone.has(t.leagueId)) {
                 console.log(`Cleared orphan leagueId on team "${t.name}"`);
                 return markDirty({ ...t, leagueId: null, updatedAt: new Date() }, ['leagueId']);
               }
               return t;
             });
-            if (changed) {
-              const updatedCurrent = currentTeam && currentTeam.leagueId && !leagueIds.has(currentTeam.leagueId)
-                ? markDirty({ ...currentTeam, leagueId: null, updatedAt: new Date() }, ['leagueId'])
-                : currentTeam;
-              useTeamStore.setState({ userTeams: cleaned, currentTeam: updatedCurrent });
-            }
-          } catch (e) {
-            console.log('Failed to prune orphan league refs:', e);
-          }
+            const updatedCurrent = currentTeam && currentTeam.leagueId && gone.has(currentTeam.leagueId)
+              ? markDirty({ ...currentTeam, leagueId: null, updatedAt: new Date() }, ['leagueId'])
+              : currentTeam;
+            useTeamStore.setState({ userTeams: cleaned, currentTeam: updatedCurrent });
+          })().catch((e) => console.log('Failed to prune orphan league refs:', e));
         }, 3000);
       },
     }

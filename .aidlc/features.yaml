@@ -2350,3 +2350,14 @@ features:
       - cold-start
       - pitwall
       - pass
+  - id: F-185
+    name: "UC: relink detached league team"
+    summary: "One-off repair script: relinks a team whose leagueId was cleared while its owner stayed an approved league member (snapshot evidence required, ambiguity skipped), then re-sets that league's member totals and ranks"
+    status: in_progress
+    spec: .aidlc/specs/F-185.md
+    created_at: 2026-11-30
+    keywords:
+      - league
+      - repair
+      - standings
+      - relink
