@@ -25,6 +25,7 @@ import { PITWALL_CONTENT_OPEN } from '../../pitwall/gates';
 import { approvalCap, charterFlagOn, charterOfferVisible, charterTester, isChartered } from './charter';
 import { joinByCodeAndAttach } from './joinLeague';
 import { CharterCreateOption, CharterRequestRow, CharterRequestSheet, CharterSquare } from './GridCharter';
+import { approvedCount, leagueCapacity, leagueSizeValue, managedLeague } from './ownerLeague';
 
 export type ManagerStep = 'none' | 'join' | 'create' | 'done';
 const MIN_CODE = 6;
@@ -34,10 +35,12 @@ interface Props {
   initialStep?: 'none' | 'join' | 'create';
   /** Invite code from a join deep link */
   joinCode?: string;
+  /** The league to manage (F-181: the LEAGUE tab's owner card and header pass it) */
+  leagueId?: string;
 }
 
 // League Manager (TRANSITION.md §4): none → join | create → manage.
-export function GridLeagueManager({ initialStep = 'none', joinCode }: Props) {
+export function GridLeagueManager({ initialStep = 'none', joinCode, leagueId: routeLeagueId }: Props) {
   const { colors, family, spacing, scaled, mono } = useSimpleTheme();
   const insets = useSafeAreaInsets();
   const user = useAuthStore((s) => s.user);
@@ -62,10 +65,9 @@ export function GridLeagueManager({ initialStep = 'none', joinCode }: Props) {
   const expandLeagueCapacity = useLeagueStore((s) => s.expandLeagueCapacity);
   const [expanding, setExpanding] = useState(false);
 
-  const leagueId = team?.leagueId ?? null;
-  const league = leagueId ? leagues.find((l) => l.id === leagueId) ?? null : leagues[0] ?? null;
+  const league = managedLeague(leagues, routeLeagueId, team?.leagueId);
   const isOwner = !!league && league.ownerId === userId;
-  const memberCount = league ? Math.max(members.filter((m) => m.leagueId === league.id).length, league.memberCount || 0) : 0;
+  const memberCount = league ? approvedCount(members, league) : 0;
 
   const [step, setStep] = useState<ManagerStep>(initialStep);
   const [code, setCode] = useState(joinCode?.toUpperCase() ?? '');
@@ -228,9 +230,10 @@ export function GridLeagueManager({ initialStep = 'none', joinCode }: Props) {
     ]);
   }, [league, expand]);
 
-  const detachTeam = useCallback(async () => {
+  // Only the team that is in this league leaves it: a league opened by id (F-181) may not be the team's.
+  const detachTeam = useCallback(async (id: string) => {
     const cur = useTeamStore.getState().currentTeam;
-    if (cur) { useTeamStore.getState().setCurrentTeam(markDirty({ ...cur, leagueId: null, updatedAt: new Date() }, ['leagueId'])); await syncToFirebase(); }
+    if (cur && (cur.leagueId ?? null) === id) { useTeamStore.getState().setCurrentTeam(markDirty({ ...cur, leagueId: null, updatedAt: new Date() }, ['leagueId'])); await syncToFirebase(); }
   }, [syncToFirebase]);
 
   const leaveOrDelete = useCallback(() => {
@@ -239,7 +242,7 @@ export function GridLeagueManager({ initialStep = 'none', joinCode }: Props) {
       Alert.alert('Delete league?', `"${league.name}" and its standings go away for everyone. This can't be undone.`, [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete', style: 'destructive', onPress: async () => {
-          try { await deleteLeague(league.id, userId); await detachTeam(); setStep('none'); }
+          try { await deleteLeague(league.id, userId); await detachTeam(league.id); setStep('none'); }
           catch (e) { Alert.alert('Error', e instanceof Error ? e.message : 'Failed to delete the league.'); }
         } },
       ]);
@@ -247,7 +250,7 @@ export function GridLeagueManager({ initialStep = 'none', joinCode }: Props) {
       Alert.alert('Leave league?', `Your team switches to solo play. Points and roster are kept; you can rejoin with a code.`, [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Leave', style: 'destructive', onPress: async () => {
-          try { await leaveLeague(league.id, userId); await detachTeam(); setStep('none'); }
+          try { await leaveLeague(league.id, userId); await detachTeam(league.id); setStep('none'); }
           catch (e) { Alert.alert('Error', e instanceof Error ? e.message : 'Failed to leave the league.'); }
         } },
       ]);
@@ -372,7 +375,7 @@ export function GridLeagueManager({ initialStep = 'none', joinCode }: Props) {
                 <Pressable onPress={buySlots} disabled={isPurchasingSlots} accessibilityRole="button" accessibilityLabel={`Add ${SLOTS_PER_PACK} member slots for ${slotPrice}`} style={({ pressed }) => [rowStyle, { opacity: pressed || isPurchasingSlots ? 0.7 : 1 }]}>
                   <MonoLabel>LEAGUE SIZE</MonoLabel>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                    <Text style={rowValue}>{`+${SLOTS_PER_PACK} · ${slotPrice}`}</Text>
+                    <Text style={rowValue}>{leagueSizeValue(memberCount, leagueCapacity(league, Date.now()), SLOTS_PER_PACK, slotPrice)}</Text>
                     <Text style={{ color: colors.text.muted, fontSize: scaled(14) }}>›</Text>
                   </View>
                 </Pressable>

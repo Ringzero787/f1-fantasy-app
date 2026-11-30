@@ -26,6 +26,7 @@ import { PRODUCT_IDS } from '../../config/products';
 import { PITWALL_CONTENT_OPEN } from '../../pitwall/gates';
 import { isAmazonBuild } from '../../utils/storeDetection';
 import { approvalCap, charterFlagOn, charterOfferVisible, charterTester, isChartered, rankUpLabel, rankUpsReceived, shouldShowUnlock, weekId, CHARTER_RED } from './charter';
+import { approvedCount, leagueCapacity, ownerCardLabel, ownerCardVisible } from './ownerLeague';
 import { CharterMemberLine, CharterOfferCard, CharterOnCard, CharterRequestRow, CharterRequestSheet, CharterSquare, CharterUnlockSheet, shareCharter } from './GridCharter';
 
 /** Leagues whose unlock sheet was shown this session, in case the "seen" write did not land. */
@@ -198,8 +199,8 @@ export const GridLeaguePanel = React.memo(function GridLeaguePanel() {
   }, []);
 
   const goProfile = useCallback(() => router.push('/(simple)/profile' as never), []);
-  const goManager = useCallback((step?: 'create' | 'join') => {
-    router.push({ pathname: '/(simple)/league-manager', params: step ? { step } : {} } as never);
+  const goManager = useCallback((step?: 'create' | 'join', id?: string) => {
+    router.push({ pathname: '/(simple)/league-manager', params: step ? { step } : id ? { leagueId: id } : {} } as never);
   }, []);
 
   /**
@@ -219,8 +220,8 @@ export const GridLeaguePanel = React.memo(function GridLeaguePanel() {
   const header = (
     <ScreenHeader
       statusLeft={league ? league.name.toUpperCase() : 'LEAGUE'}
-      statusLeftAfter={chartered ? <CharterSquare /> : undefined}
-      onStatusLeftPress={league ? () => goManager() : undefined}
+      statusLeftAfter={league ? <>{chartered ? <CharterSquare /> : null}<MonoLabel color={colors.text.muted}>›</MonoLabel></> : undefined}
+      onStatusLeftPress={league ? () => goManager(undefined, league.id) : undefined}
       statusRight={league ? playersCaption(rows.length || league.memberCount) : 'NOT JOINED'}
       statusRightAccent={false}
       title={league ? 'Standings' : 'No league'}
@@ -275,8 +276,23 @@ export const GridLeaguePanel = React.memo(function GridLeaguePanel() {
     );
   }
 
+  // F-181: the owner's visible way to league size (slot packs) and Charter, on the manager screen.
+  const showOwnerCard = ownerCardVisible({ isOwner, demo: isDemoMode, pending });
+  const ownerCount = approvedCount(members, league);
+  const ownerCap = leagueCapacity(league, now);
   const charterBlock = (
     <>
+      {showOwnerCard ? (
+        <Pressable
+          onPress={() => goManager(undefined, league.id)}
+          accessibilityRole="button"
+          accessibilityLabel={`Manage ${league.name}, ${ownerCount} of ${ownerCap} players`}
+          accessibilityHint="League size, invites and requests"
+          style={({ pressed }) => ({ marginTop: 12, paddingVertical: scaled(12), paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.borderStrong, opacity: pressed ? 0.7 : 1 })}
+        >
+          <MonoLabel color={colors.text.primary}>{ownerCardLabel(ownerCount, ownerCap)}</MonoLabel>
+        </Pressable>
+      ) : null}
       {isOwner && requestCount > 0 ? <View style={{ marginTop: 12 }}><CharterRequestRow count={requestCount} onPress={() => setRequestsOpen(true)} /></View> : null}
       {isOwner && chartered ? <View style={{ marginTop: 12 }}><CharterOnCard leagueName={league.name} onShare={onShareCharter} /></View> : null}
       {isOwner && !chartered && offerVisible && charterPrice ? <View style={{ marginTop: 12 }}><CharterOfferCard leagueName={league.name} price={charterPrice} onUnlock={unlock} busy={charterBusy} /></View> : null}
