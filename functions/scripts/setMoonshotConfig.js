@@ -5,7 +5,11 @@
 // points"), the call follows the car when a substitute drives (settlement code, F-110), and live
 // timing ON from Brazil 2026 (round 22) by the owner's decision of 2026-11-02 (ADR-001 note of that
 // date; F-111/F-129): the sweep carries the paid feed's token since F-128, and the written
-// confirmation the 2026-10-07 note asked for was set aside by the owner. Everything else keeps
+// confirmation the 2026-10-07 note asked for was set aside by the owner. For the season's last race
+// (Abu Dhabi R25), the owner's decision of 2026-11-30: one POINTS call wins at most 300 points (was
+// 1000, which could decide the season on a single call) and the continuous price floor is 0.1×, not
+// 0.25× (a floor above the fair price paid near-certain calls a positive expected return).
+// Everything else keeps
 // the F-106 defaults (functions/src/moonshot/config.ts). Dry run prints the block that would be
 // written beside what is live; `--apply` writes it with merge, so keys this script does not name
 // are left as they are.
@@ -45,7 +49,8 @@ function initAdmin() {
 const DESIRED = {
   enabled: true,
   unlockRound: 13,
-  pricing: { mode: 'continuous' },
+  pricing: { mode: 'continuous', minMultiplier: 0.1 },
+  maxSingleRewardPoints: 300,
   dnsRule: 'LOSS',
   dnfRule: 'LOSS',
   dsqRule: 'LOSS',
