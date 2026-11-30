@@ -637,7 +637,7 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
                   // maxWidth: one or two choices late in the season keep the size of the six-choice row
                   // instead of stretching into one wide block.
                   <Pressable key={n} onPress={() => setContract(n)} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={finale ? `${n} race${n === 1 ? '' : 's'}, to the end of the season` : `${n} race${n === 1 ? '' : 's'}`} style={{ flex: 1, maxWidth: scaled(76), paddingVertical: scaled(14), borderRadius: 12, alignItems: 'center', borderWidth: 1, borderColor: on ? colors.text.primary : colors.borderStrong, backgroundColor: on ? colors.text.primary : 'transparent' }}>
-                    <Text style={[mono(14), { color: on ? colors.text.inverse : colors.text.muted }]}>{finale ? `${n} \u{1F3C1}` : n}</Text>
+                    <Text numberOfLines={1} adjustsFontSizeToFit style={[mono(14), { color: on ? colors.text.inverse : colors.text.muted }]}>{finale ? `${n} \u{1F3C1}` : n}</Text>
                   </Pressable>
                 );
               })}
