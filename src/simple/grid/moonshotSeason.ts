@@ -41,11 +41,18 @@ interface RaceRef { id: string; name?: string; round?: number; seasonId?: string
 const rankHit = (a: ActivityEntry, b: ActivityEntry): number =>
   (a.modelProbability ?? 1) - (b.modelProbability ?? 1) || b.adjustmentAmount - a.adjustmentAmount || a.id.localeCompare(b.id);
 
+/** "2027" after "2026"; numeric when both are years, else by text. */
+const compareSeason = (a: string, b: string): number => {
+  const x = Number(a), y = Number(b);
+  return Number.isFinite(x) && Number.isFinite(y) ? x - y : a.localeCompare(b);
+};
+
 /**
  * `activity` is the league's history, newest first or not. Entries of a kind this build does not
- * know are left out. `races` (the season calendar) fills a missing round or name and, when it
- * knows the seasons, keeps only the season of the newest race, so last season's calls do not sit
- * under this season's heading.
+ * know are left out. `races` (the season calendar) fills a missing round or name. The newest
+ * season (by seasonId from the calendar, else the race id's `_2027` suffix) is the only one kept,
+ * so last season's calls do not sit under this season's heading; a race whose season cannot be
+ * told stays. Seasons are compared before rounds: 2027 RD 13 is newer than 2026 RD 24.
  */
 export function seasonMoonshotSummary(activity: ActivityEntry[], races: RaceRef[] = []): SeasonMoonshots {
   const byId = new Map(races.map((r) => [r.id, r]));
@@ -69,9 +76,11 @@ export function seasonMoonshotSummary(activity: ActivityEntry[], races: RaceRef[
     const amount = Number.isFinite(e.adjustmentAmount) ? e.adjustmentAmount : 0;
     if (e.stakeCurrency === 'CASH') { g.cashCalls++; g.netCash += amount; } else { g.pointsCalls++; g.netPoints += amount; }
   }
-  let list = [...groups.values()].sort((a, b) => (b.round ?? -1) - (a.round ?? -1) || b.latestMs - a.latestMs || a.raceId.localeCompare(b.raceId));
-  const season = list.length ? byId.get(list[0].raceId)?.seasonId : undefined;
-  if (season) list = list.filter((g) => { const s = byId.get(g.raceId)?.seasonId; return !s || s === season; });
+  const seasonOf = (raceId: string): string | null => byId.get(raceId)?.seasonId || /_(\d{4})$/.exec(raceId)?.[1] || null;
+  const newest = [...groups.keys()].map(seasonOf).reduce<string | null>((m, s) => (s && (!m || compareSeason(s, m) > 0) ? s : m), null);
+  const list = [...groups.values()]
+    .filter((g) => { const s = seasonOf(g.raceId); return !newest || !s || s === newest; })
+    .sort((a, b) => (b.round ?? -1) - (a.round ?? -1) || b.latestMs - a.latestMs || a.raceId.localeCompare(b.raceId));
   const perRace: RaceMoonshots[] = list.map(({ latestMs: _latest, ...g }) => g);
   const sum = (k: 'calls' | 'hits' | 'misses' | 'voids' | 'pointsCalls' | 'cashCalls' | 'netPoints' | 'netCash') => perRace.reduce((n, g) => n + g[k], 0);
   return {
@@ -114,3 +123,21 @@ export const boardCountLine = (count: number): string => `🚀 ${count} MOONSHOT
 /** "TOP: +1,000 POINTS · LATE BRAKERS" */
 export const boardTopLine = (top: Pick<BoardCall, 'potentialReward' | 'stakeCurrency'>, team: string): string =>
   `TOP: ${signed(top.potentialReward)} ${currencyWord(top.stakeCurrency)} · ${team.toUpperCase()}`;
+
+/**
+ * What the LEAGUE tab's Moonshot feed gets (F-182): nothing while Moonshot is off; otherwise the
+ * season card shows whether or not a race is open to call (after the last race there is no next
+ * race, and that is when the summary matters). The board only while the next race is open, and
+ * the history only when it was read for this league (a league switch or failed read shows none).
+ */
+export function moonshotFeedInputs<B extends { raceId: string }>(i: {
+  enabled: boolean; availability: string; nextRaceId: string | null; leagueId: string | null;
+  board: B[]; activity: ActivityEntry[]; activityFor: string | null;
+}): { show: boolean; board: B[]; activity: ActivityEntry[] } {
+  if (!i.enabled || !i.leagueId) return { show: false, board: [], activity: [] };
+  return {
+    show: true,
+    board: i.availability === 'open' && i.nextRaceId ? i.board.filter((b) => b.raceId === i.nextRaceId) : [],
+    activity: i.activityFor === i.leagueId ? i.activity : [],
+  };
+}

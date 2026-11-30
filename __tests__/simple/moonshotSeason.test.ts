@@ -1,4 +1,4 @@
-import { boardCountLine, boardSummary, boardTopLine, netLine, raceHeading, raceSummaryLine, seasonMoonshotSummary } from '../../src/simple/grid/moonshotSeason';
+import { boardCountLine, boardSummary, boardTopLine, moonshotFeedInputs, netLine, raceHeading, raceSummaryLine, seasonMoonshotSummary } from '../../src/simple/grid/moonshotSeason';
 import { parseMoonshotConfig, stakeLimits, stakeOptions, usesForbiddenTerm, MOONSHOT_COPY, type ActivityEntry } from '../../src/simple/grid/moonshot';
 
 let seq = 0;
@@ -74,6 +74,21 @@ describe('seasonMoonshotSummary', () => {
     expect(s.calls).toBe(2);
   });
 
+  it('a new season\'s early round beats last season\'s late round, and the old season is dropped', () => {
+    // no calendar entry for either: the season comes from the race id
+    const s = seasonMoonshotSummary([
+      entry({ raceId: 'abu_dhabi_2026', roundNumber: 24, raceName: 'Abu Dhabi Grand Prix', createdAtMs: 100 }),
+      hit({ raceId: 'monaco_2027', roundNumber: 13, raceName: 'Monaco Grand Prix', createdAtMs: 900 }),
+      entry({ raceId: 'spain_2027', roundNumber: 12, raceName: 'Spain Grand Prix', createdAtMs: 800 }),
+    ]);
+    expect(s.races.map((r) => r.raceId)).toEqual(['monaco_2027', 'spain_2027']);
+    // the calendar's seasonId decides when it knows the race
+    const c = seasonMoonshotSummary([
+      entry({ raceId: 'r24', roundNumber: 24 }), hit({ raceId: 'r13', roundNumber: 13 }),
+    ], [{ id: 'r24', seasonId: '2026' }, { id: 'r13', seasonId: '2027' }]);
+    expect(c.races.map((r) => r.raceId)).toEqual(['r13']);
+  });
+
   it('is empty for no activity', () => {
     expect(seasonMoonshotSummary([])).toMatchObject({ races: [], calls: 0, netPoints: 0, netCash: 0 });
     expect(raceHeading({ raceId: 'mystery_2026', round: null, raceName: null })).toBe('MYSTERY_2026');
@@ -118,5 +133,25 @@ describe('stake cap (maxSingleRewardPoints)', () => {
   });
   it('the new copy keeps to the design\'s words', () => {
     for (const key of ['maxReward', 'noStakeFits'] as const) expect(usesForbiddenTerm(MOONSHOT_COPY[key])).toBeNull();
+  });
+});
+
+describe('moonshotFeedInputs (LEAGUE tab gate)', () => {
+  const board = [{ raceId: 'abu_dhabi_2026', id: 'b1' }, { raceId: 'qatar_2026', id: 'b2' }];
+  const activity = [hit()];
+  const base = { enabled: true, availability: 'open', nextRaceId: 'abu_dhabi_2026', leagueId: 'L1', board, activity, activityFor: 'L1' };
+  it('shows nothing while Moonshot is off or there is no league', () => {
+    expect(moonshotFeedInputs({ ...base, enabled: false })).toEqual({ show: false, board: [], activity: [] });
+    expect(moonshotFeedInputs({ ...base, leagueId: null }).show).toBe(false);
+  });
+  it('shows only the next race\'s board while it is open', () => {
+    expect(moonshotFeedInputs(base)).toEqual({ show: true, board: [board[0]], activity });
+  });
+  it('after the season (no next race, Moonshot locked) the season card still shows', () => {
+    expect(moonshotFeedInputs({ ...base, availability: 'locked', nextRaceId: null })).toEqual({ show: true, board: [], activity });
+  });
+  it('never shows another league\'s history', () => {
+    expect(moonshotFeedInputs({ ...base, activityFor: 'L2' }).activity).toEqual([]);
+    expect(moonshotFeedInputs({ ...base, activityFor: null }).activity).toEqual([]);
   });
 });
