@@ -42,6 +42,7 @@ export default function SimpleLayout() {
       <Stack.Screen name="picker" />
       <Stack.Screen name="profile" />
       <Stack.Screen name="league-manager" />
+      <Stack.Screen name="league-summary" />
       <Stack.Screen name="member/[userId]" />
       <Stack.Screen name="league-search" />
     </Stack>

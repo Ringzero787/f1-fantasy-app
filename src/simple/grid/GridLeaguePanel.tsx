@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, FlatList, Pressable, RefreshControl, Alert, Platform } from 'react-native';
+import { View, Text, FlatList, Pressable, RefreshControl, Alert } from 'react-native';
 import { router } from 'expo-router';
 import { useSimpleTheme } from '../hooks/useSimpleTheme';
 import { useSimpleTeam } from '../hooks/useSimpleTeam';
@@ -7,28 +7,22 @@ import { useAuthStore } from '../../store/auth.store';
 import { useLeagueStore } from '../../store/league.store';
 import { GridAvatar, MonoLabel, ScreenHeader } from './GridBits';
 import { rankStandings, playersCaption, type StandingsRow, type StandingsSort } from './standings';
-import { raceOptions, raceResultRows, shortRaceName, teamLineWithWins, type LeagueRaceResultDoc } from './raceLeaderboard';
-import { GridMoonshotFeed } from './GridMoonshotFeed';
-import { moonshotFeedInputs } from './moonshotSeason';
+import { raceOptions, raceResultRows, teamLineWithWins, type LeagueRaceResultDoc } from './raceLeaderboard';
 import { useMoonshotStore } from '../../store/moonshot.store';
 import { useLockoutStatus } from '../../hooks/useLockoutStatus';
 import { moonshotAvailability } from './moonshot';
 import { useMoonshotConfig } from '../hooks/useMoonshotConfig';
 import { GridRaceSelectSheet } from './GridRaceSelectSheet';
-import { GridRoundReportSheet } from './GridRoundReport';
 import { clearRoundReportCache, readLeagueRaceResult } from '../hooks/useRoundReport';
 import { standingsText } from './shareStandings';
 import { shareText } from './shareText';
 import { SHOWCASE_RESULT_ROUND, showcaseRaceResult } from './showcaseData';
 import { useRemoteConfigStore } from '../../store/remoteConfig.store';
-import { usePurchaseStore } from '../../store/purchase.store';
 import { leagueService } from '../../services/league.service';
-import { PRODUCT_IDS } from '../../config/products';
-import { PITWALL_CONTENT_OPEN } from '../../pitwall/gates';
-import { isAmazonBuild } from '../../utils/storeDetection';
-import { approvalCap, charterFlagOn, charterOfferVisible, charterTester, isChartered, rankUpLabel, rankUpsReceived, shouldShowUnlock, weekId, CHARTER_RED } from './charter';
-import { approvedCount, ownerCardLabel, ownerCardVisible } from './ownerLeague';
-import { CharterMemberLine, CharterOfferCard, CharterOnCard, CharterRequestRow, CharterRequestSheet, CharterSquare, CharterUnlockSheet, shareCharter } from './GridCharter';
+import { approvalCap, isChartered, rankUpLabel, rankUpsReceived, shouldShowUnlock, weekId, CHARTER_RED } from './charter';
+import { approvedCount } from './ownerLeague';
+import { manageLinkVisible, summaryRowLabel } from './leagueSummary';
+import { CharterRequestRow, CharterRequestSheet, CharterSquare, CharterUnlockSheet } from './GridCharter';
 
 /** Leagues whose unlock sheet was shown this session, in case the "seen" write did not land. */
 const unlockShownThisSession = new Set<string>();
@@ -53,9 +47,6 @@ export const GridLeaguePanel = React.memo(function GridLeaguePanel() {
   const moonshotCfg = useMoonshotConfig();
   const lockout = useLockoutStatus();
   const moonshotAvail = moonshotAvailability(moonshotCfg, lockout.nextRace?.round);
-  const board = useMoonshotStore((s) => s.board);
-  const activity = useMoonshotStore((s) => s.activity);
-  const activityFor = useMoonshotStore((s) => s.activityFor);
   const loadBoard = useMoonshotStore((s) => s.loadBoard);
   const loadActivity = useMoonshotStore((s) => s.loadActivity);
   // F-182: the season's history shows whenever Moonshot is on, not only while a race is open to
@@ -67,25 +58,12 @@ export const GridLeaguePanel = React.memo(function GridLeaguePanel() {
     loadActivity(leagueId);
     if (moonshotAvail === 'open' && lockout.nextRace) loadBoard(leagueId, lockout.nextRace.id);
   }, [moonshotOn, moonshotAvail, leagueId, lockout.nextRace?.id, loadActivity, loadBoard]); // eslint-disable-line react-hooks/exhaustive-deps
-  // F-182: a race picked in the Moonshot season card opens its round report
-  const [feedReportId, setFeedReportId] = useState<string | null>(null);
-  const feedIn = moonshotFeedInputs({ enabled: moonshotOn, availability: moonshotAvail, nextRaceId: lockout.nextRace?.id ?? null, leagueId, board, activity, activityFor });
-  const feed = feedIn.show ? (
-    <GridMoonshotFeed board={feedIn.board} activity={feedIn.activity} cfg={moonshotCfg}
-      teamOf={(uid) => { const m = members.find((x) => x.userId === uid); return m?.teamName || m?.displayName || 'Team'; }}
-      raceLabel={lockout.nextRace ? `RD ${lockout.nextRace.round} · ${shortRaceName(lockout.nextRace.name).toUpperCase()}` : null}
-      onOpenRace={setFeedReportId} />
-  ) : null;
   const [refreshing, setRefreshing] = useState(false);
   // F-062: one race's leaderboard instead of the season table. null = season / last race.
   const [raceId, setRaceId] = useState<string | null>(null);
   const [raceResult, setRaceResult] = useState<LeagueRaceResultDoc | null>(null);
   const [raceLoading, setRaceLoading] = useState(false);
   const [picking, setPicking] = useState(false);
-  // F-120: the round report for the race on screen, or the latest one while the season table is showing.
-  const [reporting, setReporting] = useState(false);
-  // F-182: the standings report replaces a report opened from the Moonshot card, so closing it does not bring that one back
-  useEffect(() => { if (reporting) setFeedReportId(null); }, [reporting]);
   const races = useRemoteConfigStore((s) => s.races);
 
   // The user's league: the active team's, else their first.
@@ -98,10 +76,6 @@ export const GridLeaguePanel = React.memo(function GridLeaguePanel() {
   const pendingLeagueIds = useLeagueStore((s) => s.pendingLeagueIds);
   const pending = !!league && pendingLeagueIds.includes(league.id);
   const requestCount = useLeagueStore((s) => (league ? s.pendingCountsByLeague[league.id] ?? 0 : 0));
-  const charterFlag = useRemoteConfigStore((s) => charterFlagOn(s.appConfig?.charter));
-  const charterPrice = usePurchaseStore((s) => s.storePrices[PRODUCT_IDS.PITWALL_CHARTER]);
-  const charterBusy = usePurchaseStore((s) => s.isPurchasing);
-  const offerVisible = charterOfferVisible({ flagOn: charterFlag, contentOpen: PITWALL_CONTENT_OPEN, amazon: isAmazonBuild, demo: isDemoMode, price: charterPrice, tester: charterTester(Platform.OS, user?.testAccount) });
   const [requestsOpen, setRequestsOpen] = useState(false);
   // null = not loaded or the read failed: no Rank Up control shows rather than a wrong one
   const [gifts, setGifts] = useState<Array<{ fromUid: string; toUid: string }> | null>(null);
@@ -124,12 +98,6 @@ export const GridLeaguePanel = React.memo(function GridLeaguePanel() {
     setUnlockDismissed(league.id);
     leagueService.markCharterUnlockSeen(league.id, userId).catch(() => {});
   }, [league, userId]);
-  const unlock = useCallback(() => {
-    if (league && isOwner && offerVisible) void usePurchaseStore.getState().purchaseCharter(league.id);
-  }, [league, isOwner, offerVisible]);
-  const onShareCharter = useCallback(async () => {
-    if (league) await shareCharter(league, user?.displayName ?? league.ownerName);
-  }, [league, user?.displayName]);
   const giveRankUp = useCallback((toUid: string, label: string) => {
     if (!league) return;
     Alert.alert(`Rank up ${label}?`, `One a week. It lifts ${league.name} in search; nobody's points change.`, [
@@ -289,28 +257,13 @@ export const GridLeaguePanel = React.memo(function GridLeaguePanel() {
     );
   }
 
-  // F-181: the owner's visible way to league size (slot packs) and Charter, on the manager screen.
-  const showOwnerCard = ownerCardVisible({ isOwner, demo: isDemoMode, pending });
+  // Owner request 2026-11-30: the tab is the standings plus one SUMMARY row; the round report,
+  // Moonshots and Charter cards are on the SUMMARY page. The owner keeps MANAGE next to SHARE, and
+  // join requests (something to act on) stay here.
+  const showManage = manageLinkVisible({ isOwner, demo: isDemoMode, pending });
   const ownerCount = approvedCount(members, league);
   const ownerCap = approvalCap(league, now);
-  const charterBlock = (
-    <>
-      {showOwnerCard ? (
-        <Pressable
-          onPress={() => goManager(undefined, league.id)}
-          accessibilityRole="button"
-          accessibilityLabel={`Manage ${league.name}, ${ownerCount} of ${ownerCap} players`}
-          accessibilityHint="League size, invites and requests"
-          style={({ pressed }) => ({ marginTop: 12, paddingVertical: scaled(12), paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.borderStrong, opacity: pressed ? 0.7 : 1 })}
-        >
-          <MonoLabel color={colors.text.primary}>{ownerCardLabel(ownerCount, ownerCap)}</MonoLabel>
-        </Pressable>
-      ) : null}
-      {isOwner && requestCount > 0 ? <View style={{ marginTop: 12 }}><CharterRequestRow count={requestCount} onPress={() => setRequestsOpen(true)} /></View> : null}
-      {isOwner && chartered ? <View style={{ marginTop: 12 }}><CharterOnCard leagueName={league.name} onShare={onShareCharter} /></View> : null}
-      {isOwner && !chartered && offerVisible && charterPrice ? <View style={{ marginTop: 12 }}><CharterOfferCard leagueName={league.name} price={charterPrice} onUnlock={unlock} busy={charterBusy} /></View> : null}
-    </>
-  );
+  const requestsBlock = isOwner && requestCount > 0 ? <View style={{ marginTop: 12 }}><CharterRequestRow count={requestCount} onPress={() => setRequestsOpen(true)} /></View> : null;
 
   return (
     <View style={{ flex: 1 }}>
@@ -321,6 +274,11 @@ export const GridLeaguePanel = React.memo(function GridLeaguePanel() {
           <Pressable onPress={() => setPicking(true)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Showing ${selectorLabel}. Choose season, last race or a race`}>
             <MonoLabel color={colors.text.primary}>{`${selectorLabel} ▾`}</MonoLabel>
           </Pressable>
+          {showManage ? (
+            <Pressable onPress={() => goManager(undefined, league.id)} hitSlop={{ top: 18, bottom: 18, left: 10, right: 10 }} accessibilityRole="button" accessibilityLabel={`Manage ${league.name}, ${ownerCount} of ${ownerCap} players`} accessibilityHint="League size, invites and requests">
+              <MonoLabel color={colors.text.primary}>MANAGE</MonoLabel>
+            </Pressable>
+          ) : null}
           {rows.length ? (
             <Pressable
               onPress={onShare}
@@ -335,34 +293,28 @@ export const GridLeaguePanel = React.memo(function GridLeaguePanel() {
           ) : null}
         </View>
       </View>
-      {chartered && !isOwner ? <View style={{ marginHorizontal: spacing.xl, marginTop: 8 }}><CharterMemberLine ownerName={league.ownerName || 'The owner'} /></View> : null}
       {raceId && raceResult?.estimated ? (
         <Text style={[mono(10, 'medium'), { color: colors.text.muted, marginHorizontal: spacing.xl, marginTop: 8 }]}>RACE-DAY POINTS ONLY · NOT COUNTED AS A WIN</Text>
       ) : null}
-      {/* F-120: its own row, not a third link in the header: that row has no room, and this is the thing to tap after a race */}
-      {reportRaceId ? (
-        <Pressable
-          onPress={() => setReporting(true)}
-          accessibilityRole="button"
-          accessibilityLabel={`Round report${reportLabel ? `, ${reportLabel}` : ''}`}
-          accessibilityHint="How everyone in the league did in this race"
-          style={({ pressed }) => ({ marginHorizontal: spacing.xl, marginTop: 10, paddingVertical: scaled(12), paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.card, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12, rowGap: 6, opacity: pressed ? 0.7 : 1 })}
-        >
-          {/* a wrapping row: when the two do not fit side by side the second drops under the first, instead of squeezing the first to a column of letters */}
-          <MonoLabel color={colors.text.primary} style={{ flexShrink: 1 }}>{`ROUND REPORT${reportLabel ? ` · ${reportLabel}` : ''}`}</MonoLabel>
-          <MonoLabel color={colors.primary} style={{ marginLeft: 'auto' }}>HOW THE LEAGUE DID →</MonoLabel>
-        </Pressable>
-      ) : null}
+      {/* One row to the league's SUMMARY page: the round report, Moonshots for the season, Charter, and MANAGE LEAGUE for the owner */}
+      <Pressable
+        onPress={() => router.push({ pathname: '/(simple)/league-summary', params: reportRaceId ? { leagueId: league.id, raceId: reportRaceId } : { leagueId: league.id } } as never)}
+        accessibilityRole="button"
+        accessibilityLabel={`League summary${reportLabel ? `, ${reportLabel}` : ''}`}
+        accessibilityHint="The round report, Moonshots for the season and league details"
+        style={({ pressed }) => ({ marginHorizontal: spacing.xl, marginTop: 10, paddingVertical: scaled(12), paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.card, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', columnGap: 12, opacity: pressed ? 0.7 : 1 })}
+      >
+        <MonoLabel color={colors.text.primary} style={{ flexShrink: 1 }}>{summaryRowLabel('SUMMARY', reportLabel)}</MonoLabel>
+        <MonoLabel color={colors.primary}>›</MonoLabel>
+      </Pressable>
       {picking ? <GridRaceSelectSheet options={selectorOptions} value={selectorValue} onPick={onPick} onClose={() => setPicking(false)} /> : null}
       {requestsOpen ? (
         <CharterRequestSheet leagueId={league.id} leagueName={league.name} approved={ownerCount} cap={ownerCap} chartered={chartered}
           onClose={() => setRequestsOpen(false)} onChanged={() => { if (userId) loadUserLeagues(userId); loadLeagueMembers(league.id, true).catch(() => {}); }} />
       ) : null}
       {showUnlock ? <CharterUnlockSheet ownerName={league.ownerName || 'The owner'} leagueName={league.name} onClose={closeUnlock} /> : null}
-      {reporting && league && reportRaceId ? <GridRoundReportSheet leagueId={league.id} raceId={reportRaceId} resultIds={league.raceResultIds} leagueName={league.name} inviteCode={league.inviteCode} onClose={() => setReporting(false)} /> : null}
-      {feedReportId && league && !reporting ? <GridRoundReportSheet leagueId={league.id} raceId={feedReportId} resultIds={league.raceResultIds} leagueName={league.name} inviteCode={league.inviteCode} onClose={() => setFeedReportId(null)} /> : null}
       <FlatList
-        ListHeaderComponent={<>{charterBlock}{feed}</>}
+        ListHeaderComponent={requestsBlock}
         data={rows}
         keyExtractor={(r) => r.userId}
         contentContainerStyle={{ paddingHorizontal: spacing.xl, paddingBottom: 12 }}
@@ -377,7 +329,7 @@ export const GridLeaguePanel = React.memo(function GridLeaguePanel() {
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: scaled(18), borderBottomWidth: 1, borderBottomColor: colors.borderLight, opacity: pressed ? 0.7 : 1 })}
           >
             <View style={{ width: scaled(44), gap: 3 }}>
-              <Text style={{ fontFamily: family.ui.black, fontSize: scaled(30), lineHeight: scaled(30), letterSpacing: -scaled(30) * 0.05, color: item.isMe ? colors.primary : colors.text.primary }}>{item.rankLabel}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ fontFamily: family.ui.black, fontSize: scaled(30), lineHeight: scaled(30), letterSpacing: -scaled(30) * 0.05, color: item.isMe ? colors.primary : colors.text.primary }}>{item.rankLabel}</Text>
               <Text style={[mono(10), { color: item.movementDir === 'up' ? colors.positive : item.movementDir === 'down' ? colors.primary : colors.text.muted }]}>{item.movement}</Text>
             </View>
             <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
