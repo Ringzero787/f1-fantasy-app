@@ -91,7 +91,7 @@ async function main(block, apply) {
   console.log(`== wrote config/app.moonshot (enabled=${block.enabled}, pricing.mode=${block.pricing.mode}, dns=${block.dnsRule}, dnf=${block.dnfRule}, liveTiming=${block.liveTiming}, minMultiplier=${block.pricing.minMultiplier}, maxMultiplier=${block.pricing.maxMultiplier}, maxSingleRewardPoints=${block.maxSingleRewardPoints})`);
 }
 
-module.exports = { DESIRED, blockFor };
+module.exports = { DESIRED };
 
 if (require.main === module) {
   // flags are checked before anything connects: a typo refuses without reaching production

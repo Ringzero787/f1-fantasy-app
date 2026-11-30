@@ -192,8 +192,8 @@ test('the callables are exported', () => {
 });
 
 test('setMoonshotConfig DESIRED: 300-point single cap, 6x top multiplier and 0.1 floor survive mergeConfig; other pricing defaults kept', () => {
-  const { blockFor } = require('../scripts/setMoonshotConfig.js');
-  const cfg = mergeConfig(blockFor([]));
+  const { DESIRED } = require('../scripts/setMoonshotConfig.js');
+  const cfg = mergeConfig(JSON.parse(JSON.stringify(DESIRED)));
   assert.equal(cfg.maxSingleRewardPoints, 300);
   assert.equal(cfg.pricing.minMultiplier, 0.1);
   // 6x top multiplier: the smallest POINTS stake (50) always fits under the 300 cap
