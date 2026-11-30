@@ -2305,7 +2305,9 @@ features:
   - id: F-179
     name: "UC: live calendar refetch"
     summary: "The app fetches the races, drivers and constructors again when it returns to the foreground or the picker opens and the data is stale or incomplete, retries a failed startup fetch, never puts the bundled calendar back over live data, and the contract picker never takes lengths from the bundled calendar"
-    status: in_progress
+    status: shipped
+    version_shipped: 2.11.0
+    shipped_at: 2026-11-30
     spec: .aidlc/specs/F-179.md
     created_at: 2026-11-30
     keywords:
@@ -2316,7 +2318,9 @@ features:
   - id: F-180
     name: "UC: test-account flag is a map"
     summary: "markTestAccounts.js writes users/{uid}.testAccount as a map {reason, markedAt, by}, but readers compared it to true, so marked testers had their sandbox slot-pack and Charter purchases refused, never saw the Android Charter pre-sale offer and were not left out of the off-season notice and broadcasts; one isTestAccount helper per side (server and app) now reads it"
-    status: in_progress
+    status: shipped
+    version_shipped: 2.11.0
+    shipped_at: 2026-11-30
     spec: .aidlc/specs/F-180.md
     created_at: 2026-11-30
     keywords:
@@ -2328,7 +2332,9 @@ features:
   - id: F-181
     name: "UC: owner league card"
     summary: "League owners get a visible way from the LEAGUE tab to league size and Charter: an owner-only LEAGUE · n/max PLAYERS · MANAGE card above the standings and a › on the header league name, both opening the manager for that league; the manager's LEAGUE SIZE row shows n/max next to the slot pack price"
-    status: in_progress
+    status: shipped
+    version_shipped: 2.11.0
+    shipped_at: 2026-11-30
     spec: .aidlc/specs/F-181.md
     created_at: 2026-11-30
     keywords:
@@ -2340,7 +2346,9 @@ features:
   - id: F-183
     name: "UC: save warm-up and app version"
     summary: "The picker warms applyLineupSecure when it opens (a { warmup: true } call that returns before any read, at most once every five minutes per session), each save sends a validated app version and platform for the server log line, and the profile hides the in-app Pit Wall Pass buy row while Pit Wall content is open"
-    status: in_progress
+    status: shipped
+    version_shipped: 2.11.0
+    shipped_at: 2026-11-30
     spec: .aidlc/specs/F-183.md
     created_at: 2026-11-30
     keywords:
@@ -2353,7 +2361,9 @@ features:
   - id: F-185
     name: "UC: relink detached league team"
     summary: "One-off repair script: relinks a team whose leagueId was cleared while its owner stayed an approved league member (snapshot evidence required, ambiguity skipped), then re-sets that league's member totals and ranks"
-    status: in_progress
+    status: shipped
+    version_shipped: 2.11.0
+    shipped_at: 2026-11-30
     spec: .aidlc/specs/F-185.md
     created_at: 2026-11-30
     keywords:
@@ -2376,7 +2386,9 @@ features:
   - id: F-182
     name: "UC: Moonshot season summary"
     summary: "The LEAGUE tab's Moonshot history is summed per race (latest race expanded with its call of the round, earlier races one line each, each opening its round report) and still shows after the last race; the pre-race board collapses to a count and the top call; the Moonshot sheet greys POINTS stakes whose reward passes maxSingleRewardPoints"
-    status: in_progress
+    status: shipped
+    version_shipped: 2.11.0
+    shipped_at: 2026-11-30
     spec: .aidlc/specs/F-182.md
     created_at: 2026-11-30
     keywords:
