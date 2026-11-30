@@ -26,7 +26,7 @@ import { PRODUCT_IDS } from '../../config/products';
 import { PITWALL_CONTENT_OPEN } from '../../pitwall/gates';
 import { isAmazonBuild } from '../../utils/storeDetection';
 import { approvalCap, charterFlagOn, charterOfferVisible, charterTester, isChartered, rankUpLabel, rankUpsReceived, shouldShowUnlock, weekId, CHARTER_RED } from './charter';
-import { approvedCount, leagueCapacity, ownerCardLabel, ownerCardVisible } from './ownerLeague';
+import { approvedCount, ownerCardLabel, ownerCardVisible } from './ownerLeague';
 import { CharterMemberLine, CharterOfferCard, CharterOnCard, CharterRequestRow, CharterRequestSheet, CharterSquare, CharterUnlockSheet, shareCharter } from './GridCharter';
 
 /** Leagues whose unlock sheet was shown this session, in case the "seen" write did not land. */
@@ -279,7 +279,7 @@ export const GridLeaguePanel = React.memo(function GridLeaguePanel() {
   // F-181: the owner's visible way to league size (slot packs) and Charter, on the manager screen.
   const showOwnerCard = ownerCardVisible({ isOwner, demo: isDemoMode, pending });
   const ownerCount = approvedCount(members, league);
-  const ownerCap = leagueCapacity(league, now);
+  const ownerCap = approvalCap(league, now);
   const charterBlock = (
     <>
       {showOwnerCard ? (
@@ -342,7 +342,7 @@ export const GridLeaguePanel = React.memo(function GridLeaguePanel() {
       ) : null}
       {picking ? <GridRaceSelectSheet options={selectorOptions} value={selectorValue} onPick={onPick} onClose={() => setPicking(false)} /> : null}
       {requestsOpen ? (
-        <CharterRequestSheet leagueId={league.id} leagueName={league.name} approved={Math.max(members.filter((m) => m.leagueId === league.id).length, league.memberCount || 0)} cap={approvalCap(league, now)} chartered={chartered}
+        <CharterRequestSheet leagueId={league.id} leagueName={league.name} approved={ownerCount} cap={ownerCap} chartered={chartered}
           onClose={() => setRequestsOpen(false)} onChanged={() => { if (userId) loadUserLeagues(userId); loadLeagueMembers(league.id, true).catch(() => {}); }} />
       ) : null}
       {showUnlock ? <CharterUnlockSheet ownerName={league.ownerName || 'The owner'} leagueName={league.name} onClose={closeUnlock} /> : null}

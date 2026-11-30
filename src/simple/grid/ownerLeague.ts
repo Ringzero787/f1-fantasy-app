@@ -4,16 +4,15 @@
  * the manager's LEAGUE SIZE row.
  */
 import type { League } from '../../types';
-import { approvalCap } from './charter';
 
 /** Approved members: the members loaded for the league, or the league's stored count if that is higher. */
 export function approvedCount(members: ReadonlyArray<{ leagueId: string }>, league: Pick<League, 'id' | 'memberCount'>): number {
   return Math.max(members.filter((m) => m.leagueId === league.id).length, league.memberCount || 0);
 }
 
-/** The league's effective size: the cap the owner approves against (22 + paid slots while chartered, else maxMembers). */
-export function leagueCapacity(league: Parameters<typeof approvalCap>[0], now: number): number {
-  return approvalCap(league, now);
+/** Leaving or deleting a league clears the team's league only when the team is in that league. */
+export function shouldDetachTeam(teamLeagueId: string | null | undefined, leftLeagueId: string): boolean {
+  return (teamLeagueId ?? null) === leftLeagueId;
 }
 
 /** The owner card shows for the league's owner, signed in (not demo), once approved into it. */

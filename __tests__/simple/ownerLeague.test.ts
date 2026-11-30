@@ -1,7 +1,8 @@
 /**
  * F-181: the owner card on the LEAGUE tab and the manager's LEAGUE SIZE row.
  */
-import { approvedCount, leagueCapacity, leagueSizeValue, managedLeague, ownerCardLabel, ownerCardVisible } from '../../src/simple/grid/ownerLeague';
+import { approvedCount, leagueSizeValue, managedLeague, ownerCardLabel, ownerCardVisible, shouldDetachTeam } from '../../src/simple/grid/ownerLeague';
+import { approvalCap } from '../../src/simple/grid/charter';
 
 const NOW = Date.UTC(2026, 10, 30, 12);
 const LATER = NOW + 30 * 86400000;
@@ -23,11 +24,21 @@ describe('counts', () => {
     expect(approvedCount([...members, { leagueId: 'L1' }, { leagueId: 'L1' }, { leagueId: 'L1' }], league)).toBe(5);
     expect(approvedCount([], { id: 'L1', memberCount: 0 })).toBe(0);
   });
-  it('capacity is maxMembers, or 22 + paid slots while chartered', () => {
-    expect(leagueCapacity({ maxMembers: 25 }, NOW)).toBe(25);
-    expect(leagueCapacity({ maxMembers: 0 }, NOW)).toBe(22);
+  it('capacity (approvalCap) is maxMembers, or min(maxMembers, 22 + paid slots) while chartered', () => {
+    expect(approvalCap({ maxMembers: 25 }, NOW)).toBe(25);
+    expect(approvalCap({ maxMembers: 0 }, NOW)).toBe(22);
     const chartered = { chartered: true, charter: { season: '2026', expiresAt: LATER, buyerId: 'o', source: 'play' as const, ref: 'r', purchasedAt: 0 } };
-    expect(leagueCapacity({ maxMembers: 50, paidSlots: 3, ...chartered }, NOW)).toBe(25);
+    expect(approvalCap({ maxMembers: 50, paidSlots: 3, ...chartered }, NOW)).toBe(25);
+    expect(approvalCap({ maxMembers: 24, paidSlots: 3, ...chartered }, NOW)).toBe(24);
+  });
+});
+
+describe('shouldDetachTeam', () => {
+  it('detaches only the team that is in the league being left', () => {
+    expect(shouldDetachTeam('L1', 'L1')).toBe(true);
+    expect(shouldDetachTeam('L2', 'L1')).toBe(false);
+    expect(shouldDetachTeam(null, 'L1')).toBe(false);
+    expect(shouldDetachTeam(undefined, 'L1')).toBe(false);
   });
 });
 
