@@ -35,11 +35,25 @@ New code confirmed in both the Android and iOS bundles: `MAX REWARD` (F-182), `g
 
 Dependencies: the release worktree ran a fresh `npm ci` from the lockfiles (the shared node_modules was behind: sharp 0.34.5 vs ^0.35.5, overrides missing).
 
+## Rebuild (2026-11-30, from `acb27eb`, adds #346 round-header fix)
+vc82 / build 66 were held. The owner wanted the "RD 25 / 24" header fixed before the last race. The store artifacts are now:
+
+| Artifact | sha256 |
+|---|---|
+| `undercut-2.11.0-vc83.aab` | `8d5f42c18a52eabe52cbab93c8921d95408e330d940f2dc34bcb204b27a2031e` |
+| `undercut-2.11.0-vc83-amazon.apk` | `893a4647d534b515e4ef25d1e9636017978bb6e0591562d24ba33a9cd45578ce` |
+| `undercut-2.11.0-build67.ipa` | `da0167be2fbdaa94b972e37ff9ffa0a57bd75fa3f879a07b53ef4d7a3088ebf8` |
+
+- The build scripts' own checks passed: signature O=Undercut, Firebase key in the bundle, IPA iphoneos26.5 with Xcode 26.5.
+- The IPA was uploaded to App Store Connect (delivery 78fb1278-48d8-4021-ab44-5373d297f47c) and has not been submitted.
+- The Amazon APK vc83 was installed over the earlier build on the gamer emulator and launches to the welcome screen.
+- The ADR-003 review also ran for #346, #347 (save probe script) and #348 (server warm-up).
+
 ## Residual risk
 - No SBOM or cosign evidence (syft and cosign not installed), as in every earlier release.
 - iOS build 66 is also the build number of the resubmitted 2.10.0; App Store Connect accepted it under 2.11.0. `app.config.js` now records 66, so the next build is 67.
 
 ## Owner actions
-- Submit 2.11.0 (build 66) in App Store Connect; Play and Amazon uploads from the Windows box Downloads.
+- Submit 2.11.0 (build 67, not 66) in App Store Connect; upload vc83 (not vc82) to Play and Amazon; Play and Amazon uploads from the Windows box Downloads.
 - Play Data Safety: tick "Diagnostics" (F-183). App Store privacy label: check "Other Diagnostic Data".
 - Restore credit on the aidlc engine's Anthropic API key, then re-run G13.
