@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { adoptServer, clearDirty, markDirty } from '../utils/syncDirty';
+import { confirmGoneLeagues, suspectLeagueIds } from '../utils/orphanLeagues';
 import type { FantasyTeam, FantasyDriver, FantasyConstructor, Driver, Constructor, TeamSelectionState, LockStatus } from '../types';
 import { teamService, isMissingCallable, type LineupPlanInput } from '../services/team.service';
 import { isRefusal } from '../utils/callableErrors';
@@ -2187,24 +2188,14 @@ export const useTeamStore = create<TeamState>()(
             const { leagues } = useLeagueStore.getState();
             // Skip pruning if leagues haven't loaded yet (empty array could mean still loading)
             if (leagues.length === 0) return;
-            const known = new Set(leagues.map((l: { id: string }) => l.id));
-            const suspects = Array.from(new Set(
-              useTeamStore.getState().userTeams
-                .map(t => t.leagueId)
-                .filter((id): id is string => !!id && !known.has(id))
-            ));
+            const known = new Set<string>(leagues.map((l: { id: string }) => l.id));
+            const now = useTeamStore.getState();
+            const suspects = suspectLeagueIds([...now.userTeams, now.currentTeam], known);
             if (suspects.length === 0) return;
             const { doc, getDocFromServer } = require('firebase/firestore');
             const { db } = require('../config/firebase');
-            const gone = new Set<string>();
-            for (const id of suspects) {
-              try {
-                const snap = await getDocFromServer(doc(db, 'leagues', id));
-                if (!snap.exists()) gone.add(id);
-              } catch {
-                // unknown: keep the link
-              }
-            }
+            const gone = await confirmGoneLeagues(suspects, async (id) =>
+              (await getDocFromServer(doc(db, 'leagues', id))).exists());
             if (gone.size === 0) return;
             const { userTeams, currentTeam } = useTeamStore.getState();
             const cleaned = userTeams.map(t => {
