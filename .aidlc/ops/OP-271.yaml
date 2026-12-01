@@ -1,0 +1,47 @@
+id: OP-271
+title: Rebuild Pedal To The Metal rounds R20-R24 scored while a team was unlinked
+kind: uc-script
+status: applied
+params:
+  script: rebuildUnlinkedLeagueRounds.js
+  backup: leagues/D5932uRNEvM56RtUvbmd/raceResults,leagues/D5932uRNEvM56RtUvbmd/members
+created_at: 2026-12-01T22:35:01.377Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-01T22:35:06.558Z
+    head_sha: f89845bed8204fefaf3101a84691cd3afc61f3e5
+    command: node scripts/ops/run-script.js undercut 'rebuildUnlinkedLeagueRounds.js'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-271/dry-run-2026-12-01T22-35-06-558Z.log
+    log_sha256: 196413e2df3f71cccba95e8de89a2eec2582f00e8a7d70c9c4ca4d52bdc07ca1
+    lines: 34
+  - step: backup
+    at: 2026-12-01T22:39:07.947Z
+    head_sha: f89845bed8204fefaf3101a84691cd3afc61f3e5
+    command: node scripts/ops/firestore-backup.js --out=/mnt/smb/f1-app/aidlc-ops/'OP-271'/backup.json 'leagues/D5932uRNEvM56RtUvbmd/raceResults,leagues/D5932uRNEvM56RtUvbmd/members'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-271/backup-2026-12-01T22-39-07-947Z.log
+    log_sha256: ddf2f314c78f2755f3a69f4ca1d6c7ee812750300de075427ee47f5cf17dd622
+    lines: 1
+  - step: gates
+    at: 2026-12-01T22:39:08.883Z
+    head_sha: f89845bed8204fefaf3101a84691cd3afc61f3e5
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-01T22:39:08.885Z
+    head_sha: f89845bed8204fefaf3101a84691cd3afc61f3e5
+    command: node scripts/ops/run-script.js undercut 'rebuildUnlinkedLeagueRounds.js' --apply
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-271/apply-2026-12-01T22-39-08-885Z.log
+    log_sha256: f6f554931d61ae437eac1a56b47b4f252a711a5adda5aaf3b4d686c34b7e7f59
+    lines: 38
+  - step: gates
+    at: 2026-12-01T22:39:31.751Z
+    head_sha: f89845bed8204fefaf3101a84691cd3afc61f3e5
+    exit: 0
+    gates:
+      G15: skip
