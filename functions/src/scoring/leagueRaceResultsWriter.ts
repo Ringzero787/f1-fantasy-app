@@ -20,28 +20,30 @@ export interface RaceMeta {
   name?: string | null;
 }
 
-/**
- * @param leagueTeams the league's team docs (already read by Phase 4)
- * @param members the league's member docs (already read by Phase 4)
- * @param racePhasePointsByUser fallback for teams with no snapshot (scored before F-029 deployed mid-weekend)
- */
-export async function writeLeagueRaceResult(
-  db: FirebaseFirestore.Firestore,
-  leagueId: string,
-  race: RaceMeta,
-  leagueTeams: FirebaseFirestore.QueryDocumentSnapshot[],
-  members: FirebaseFirestore.QueryDocumentSnapshot[],
-  racePhasePointsByUser: Map<string, number>,
-): Promise<void> {
-  const season = race.season == null ? null : String(race.season);
-  const snapRefs = leagueTeams.map((t) => t.ref.collection('raceSnapshots').doc(race.raceId));
-  const snaps = snapRefs.length > 0 ? await db.getAll(...snapRefs) : [];
+/** Minimal document shapes, so the rebuild script and tests can pass plain objects. */
+interface DocLike { id?: string; data(): any; exists?: boolean }
 
+function snapDataAt(snaps: Array<DocLike | undefined>, i: number): never | null {
+  const s = snaps[i];
+  return s && s.exists ? (s.data() as never) : null;
+}
+
+/**
+ * The league's leaderboard for one race, from its teams, each team's snapshot for that race (same
+ * order, missing ones absent or `exists: false`) and its members. Pure: the writer below and
+ * functions/scripts/rebuildUnlinkedLeagueRounds.js both use it.
+ */
+export function computeLeagueRaceResult(
+  teams: DocLike[],
+  snaps: Array<DocLike | undefined>,
+  members: Array<DocLike & { id: string }>,
+  racePhasePointsByUser: Map<string, number>,
+): ReturnType<typeof rankRaceEntries> {
   const pointsByUser = new Map<string, number>();
   const moonshotByUser = new Map<string, number>();
   const teamNameByUser = new Map<string, string>();
   const usersWithSnapshot = new Set<string>();
-  leagueTeams.forEach((teamDoc, i) => {
+  teams.forEach((teamDoc, i) => {
     const team = teamDoc.data();
     const userId = team.userId as string | undefined;
     if (!userId) return;
@@ -62,11 +64,11 @@ export async function writeLeagueRaceResult(
   }
 
   // F-120: what each manager's fielded roster was worth at lock, for points per dollar in the round report
-  const rosterValueByUser = rosterValuesByUser(leagueTeams.map((teamDoc, i) => ({ userId: teamDoc.data().userId as string | undefined, snapshot: snaps[i] && snaps[i].exists ? (snaps[i].data() as never) : null })));
+  const rosterValueByUser = rosterValuesByUser(teams.map((teamDoc, i) => ({ userId: teamDoc.data().userId as string | undefined, snapshot: snapDataAt(snaps, i) })));
 
   // Only approved members appear; a member with no team this weekend scores 0.
   const approved = members.filter((m) => m.data().status !== 'pending');
-  const result = rankRaceEntries(approved.map((m) => ({
+  return rankRaceEntries(approved.map((m) => ({
     userId: m.id,
     points: pointsByUser.get(m.id) ?? 0,
     moonshotPoints: moonshotByUser.get(m.id) ?? 0,
@@ -74,6 +76,26 @@ export async function writeLeagueRaceResult(
     teamName: cleanName(teamNameByUser.get(m.id)),
     rosterValue: rosterValueByUser.get(m.id) ?? null,
   })));
+}
+
+/**
+ * @param leagueTeams the league's team docs (already read by Phase 4)
+ * @param members the league's member docs (already read by Phase 4)
+ * @param racePhasePointsByUser fallback for teams with no snapshot (scored before F-029 deployed mid-weekend)
+ */
+export async function writeLeagueRaceResult(
+  db: FirebaseFirestore.Firestore,
+  leagueId: string,
+  race: RaceMeta,
+  leagueTeams: FirebaseFirestore.QueryDocumentSnapshot[],
+  members: FirebaseFirestore.QueryDocumentSnapshot[],
+  racePhasePointsByUser: Map<string, number>,
+): Promise<void> {
+  const season = race.season == null ? null : String(race.season);
+  const snapRefs = leagueTeams.map((t) => t.ref.collection('raceSnapshots').doc(race.raceId));
+  const snaps = snapRefs.length > 0 ? await db.getAll(...snapRefs) : [];
+
+  const result = computeLeagueRaceResult(leagueTeams, snaps, members, racePhasePointsByUser);
 
   const leagueRef = db.collection('leagues').doc(leagueId);
   // One atomic commit: the result, and its id on the league doc the app already reads
