@@ -1,0 +1,48 @@
+id: OP-270
+title: Moonshot model for Abu Dhabi R25 from MODELS_16
+kind: uc-moonshot-model-seed
+status: applied
+params:
+  race: abu_dhabi_2026
+  doc: /mnt/smb/share/tracklimits/MODELS_16.md
+  source: ben_model_R25
+created_at: 2026-12-01T16:57:11.167Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-01T16:57:13.376Z
+    head_sha: 30ed0ecd6dc87a10087551f134185d490c00616e
+    command: cd functions && npm run build >/dev/null && node scripts/seedMoonshotModel.js --doc='/mnt/smb/share/tracklimits/MODELS_16.md' --race='abu_dhabi_2026' --source='ben_model_R25'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-270/dry-run-2026-12-01T16-57-13-376Z.log
+    log_sha256: 71f6d3386140a9f5f62476c477974da164e197de33dbbb56c5c026e2c32fbcd2
+    lines: 26
+  - step: backup
+    at: 2026-12-01T16:58:57.517Z
+    head_sha: 30ed0ecd6dc87a10087551f134185d490c00616e
+    command: node scripts/ops/firestore-backup.js --out=/mnt/smb/f1-app/aidlc-ops/'OP-270'/backup.json moonshotModels/'abu_dhabi_2026'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-270/backup-2026-12-01T16-58-57-517Z.log
+    log_sha256: fff49d99ee18277a3e622d914e7c347ff6cb9f4c405d9dd2a0d6803ceb9df203
+    lines: 1
+  - step: gates
+    at: 2026-12-01T16:58:58.344Z
+    head_sha: 30ed0ecd6dc87a10087551f134185d490c00616e
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-01T16:58:58.345Z
+    head_sha: 30ed0ecd6dc87a10087551f134185d490c00616e
+    command: cd functions && node scripts/seedMoonshotModel.js --doc='/mnt/smb/share/tracklimits/MODELS_16.md' --race='abu_dhabi_2026' --source='ben_model_R25' --write
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-270/apply-2026-12-01T16-58-58-345Z.log
+    log_sha256: 8421d7073cd3dd49ea597d365c4787c3724463178242ccd674d973eda1989cc7
+    lines: 26
+  - step: gates
+    at: 2026-12-01T16:58:59.287Z
+    head_sha: 30ed0ecd6dc87a10087551f134185d490c00616e
+    exit: 0
+    gates:
+      G15: skip
