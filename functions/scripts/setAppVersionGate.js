@@ -39,8 +39,14 @@
 //
 // AppUpdateGate shows updateMessage on the dismissible "new
 // version" banner too (current >= minVersion but < latestVersion), so the message carries no
-// version number and no "to keep playing": it has to read right on both screens, and whenever
-// latestVersion is later moved above the floor, rewrite it here. latestVersion is not touched. Dry
+// version number and no "to keep playing": it has to read right on both screens.
+//
+// latestVersion IS the banner (owner, 2026-12-02): every device below it sees a one-time, dismissible
+// "Update available" card at launch. It was a stale 2.1.7 until then, so nobody saw it. Moved to
+// 2.11.0 before the Abu Dhabi finale because builds before 2.11.0 still carry the start-up prune
+// that cleared a live team's league link (F-185). It has the same store precondition as the floor,
+// for a softer reason: a banner for a version a store does not have yet sends those users to a page
+// with nothing to update. refuseIfBannerIsAhead checks it before anything connects. Dry
 // run prints what is live beside what would be written; `--apply` merges only the keys below (the
 // --minVersion flag moves the floor; updateMessage from DESIRED is still written), so the Moonshot
 // block and everything else in config/app survive. scripts/versionGate.test.js holds the floor to
@@ -82,10 +88,10 @@ function initAdmin() {
 // vacuously by mentioning the floor near it. Amazon has no API, so it is always a question for the
 // owner; update every entry whenever a release goes live, and the date with it.
 const KNOWN_LIVE = {
-  asOf: '2026-10-09',
-  play: '2.5.1',       // vc70
-  appStore: '2.5.0',   // 2.5.1 staged, not submitted
-  amazon: '2.4.3',     // vc68 — the oldest, and the one that bounds the floor
+  asOf: '2026-12-02',
+  play: '2.11.0',      // vc85, production
+  appStore: '2.11.0',  // build 69
+  amazon: '2.11.0',    // vc85, confirmed live by the owner
 };
 
 const STORES = ['play', 'appStore', 'amazon'];
@@ -126,6 +132,26 @@ function refuseIfItWouldLockAnyoneOut(floor) {
   }
 }
 
+/**
+ * Refuse a banner for a version some store does not serve yet, or one below the floor (a floor
+ * above the banner means the banner never shows). Checked before anything connects.
+ */
+function refuseIfBannerIsAhead(latest, floor) {
+  const parse = (v) => v.split('.').map((n) => parseInt(n, 10));
+  const lte = (a, b) => { for (let i = 0; i < 3; i++) { if (a[i] !== b[i]) return a[i] < b[i]; } return true; };
+  const oldest = oldestLive();
+  if (!lte(parse(latest), oldest)) {
+    console.error(
+      `Refusing to write latestVersion ${latest}: the oldest live store is ${oldest.join('.')}, as of ${KNOWN_LIVE.asOf}.\n`
+      + 'The banner would send those users to a store with nothing to update. Nothing was written.');
+    process.exit(2);
+  }
+  if (!lte(parse(floor), parse(latest))) {
+    console.error(`Refusing to write latestVersion ${latest}: it is below minVersion ${floor}. Nothing was written.`);
+    process.exit(2);
+  }
+}
+
 const LIVE_DECLARATION_MAX_AGE_DAYS = 45;
 
 /**
@@ -152,11 +178,15 @@ function refuseIfLiveSetIsStale() {
 /** The gate. Keys absent here keep whatever is live. */
 const DESIRED = {
   minVersion: '2.3.2',
+  // the soft banner; see the header. Never above the oldest live store (refuseIfBannerIsAhead).
+  latestVersion: '2.11.0',
   // The Fire OS mitigation lives HERE, not in the app. AppUpdateGate.openStore has no Amazon
   // branch, so on a Fire tablet the button opens Google Play and does nothing useful — and an
   // app-side fix cannot reach a build that is already installed below the floor, which is
   // exactly who sees this screen. This text is read from Firestore, so it reaches them.
-  updateMessage: 'A new Undercut build is out, with Moonshot and more. Update from the store you installed from — Google Play, the Amazon Appstore or the App Store. On a Fire tablet, open the Amazon Appstore and search for Undercut: the button below cannot take you there.',
+  // Builds before 2.9.0 (F-157) open Google Play from this button even on a Fire tablet, and those
+  // are exactly the devices that see it, so the Fire hint stays.
+  updateMessage: 'A new Undercut build is out for the season finale, with a quicker team save and fixes for league tables. Update from the store you installed from: Google Play, the Amazon Appstore or the App Store. On a Fire tablet, open the Amazon Appstore and search for Undercut if the button below does not take you there.',
 };
 
 const VERSION = /^\d+\.\d+\.\d+$/;
@@ -197,6 +227,7 @@ if (require.main === module) {
   const argv = process.argv.slice(2);
   const block = blockFor(argv.filter((a) => a !== '--apply'));
   refuseIfItWouldLockAnyoneOut(block.minVersion);
+  refuseIfBannerIsAhead(block.latestVersion, block.minVersion);
   if (argv.includes('--apply')) refuseIfLiveSetIsStale();
   initAdmin();
   main(block, argv.includes('--apply')).then(() => process.exit(0)).catch((e) => { console.error(e.message); process.exit(1); });

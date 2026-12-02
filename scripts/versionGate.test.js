@@ -66,3 +66,15 @@ test('setAppVersionGate.js: the script itself refuses a floor that locks a store
   assert.doesNotMatch(bad.err, /SA_KEY must point at/,
     'the lockout refusal must happen before initAdmin, so it cannot be skipped by a missing key');
 });
+
+test('setAppVersionGate.js: the banner version is live in every store and not below the floor', () => {
+  const gate = require('../functions/scripts/setAppVersionGate.js');
+  const src = read('functions/scripts/setAppVersionGate.js');
+  const latest = src.match(/latestVersion:\s*'(\d+\.\d+\.\d+)'/);
+  assert.ok(latest, 'DESIRED.latestVersion must be MAJOR.MINOR.PATCH');
+  const floor = src.match(/minVersion:\s*'(\d+\.\d+\.\d+)'/)[1];
+  assert.ok(lte(semver(latest[1]), gate.oldestLive()), `banner ${latest[1]} is above the oldest live store`);
+  assert.ok(lte(semver(floor), semver(latest[1])), `banner ${latest[1]} is below the floor ${floor}`);
+  const shipping = read('app.config.js').match(/^\s*version:\s*"(\d+\.\d+\.\d+)"/m)[1];
+  assert.ok(lte(semver(latest[1]), semver(shipping)), `banner ${latest[1]} is above the shipping version ${shipping}`);
+});
