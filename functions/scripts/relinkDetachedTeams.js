@@ -135,7 +135,9 @@ async function main() {
   const leagueExists = new Map();
   const memberships = [];
   for (const m of (await db.collectionGroup('members').get()).docs) {
-    if (m.data().status !== 'approved') continue;
+    // approved = not pending, as everywhere else (charter/membership isApproved): member docs from
+    // before join approval have no status at all, and skipping them hid their teams from this scan
+    if (m.data().status === 'pending') continue;
     const leagueRef = m.ref.parent.parent;
     if (!leagueRef || leagueRef.parent.id !== 'leagues' || !isUsableLeagueId(leagueRef.id)) continue;
     if (!leagueExists.has(leagueRef.id)) leagueExists.set(leagueRef.id, (await leagueRef.get()).exists);
