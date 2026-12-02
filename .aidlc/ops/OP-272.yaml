@@ -1,0 +1,48 @@
+id: OP-272
+title: Show the 2.11.0 update banner (config/app.latestVersion)
+kind: uc-script
+status: applied
+params:
+  script: setAppVersionGate.js
+  backup: config/app
+created_at: 2026-12-02T00:20:22.734Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-02T00:20:25.687Z
+    head_sha: f8788b4161295cb4e7fe5b134f5d511957c94a18
+    command: node scripts/ops/run-script.js undercut 'setAppVersionGate.js'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-272/dry-run-2026-12-02T00-20-25-687Z.log
+    log_sha256: adcee84e8d33b3cd84fc02cee29bc4591eebfc9eed01f1f8d8ca4751abf53101
+    lines: 13
+  - step: backup
+    at: 2026-12-02T01:17:37.061Z
+    head_sha: f8788b4161295cb4e7fe5b134f5d511957c94a18
+    command: node scripts/ops/firestore-backup.js --out=/mnt/smb/f1-app/aidlc-ops/'OP-272'/backup.json 'config/app'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-272/backup-2026-12-02T01-17-37-061Z.log
+    log_sha256: 6cec2ef504dafdd01c9268db2dbe31055b6565b2bb743b2571c5c1911dc35062
+    lines: 1
+  - step: gates
+    at: 2026-12-02T01:17:37.874Z
+    head_sha: f8788b4161295cb4e7fe5b134f5d511957c94a18
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-02T01:17:37.875Z
+    head_sha: f8788b4161295cb4e7fe5b134f5d511957c94a18
+    command: node scripts/ops/run-script.js undercut 'setAppVersionGate.js' --apply
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-272/apply-2026-12-02T01-17-37-875Z.log
+    log_sha256: 59455cdca1bbeca5a9186789f9192a26124a465431024459d3e34af9c4e39c1a
+    lines: 13
+  - step: gates
+    at: 2026-12-02T01:17:38.507Z
+    head_sha: f8788b4161295cb4e7fe5b134f5d511957c94a18
+    exit: 0
+    gates:
+      G15: skip
+feature: F-185
