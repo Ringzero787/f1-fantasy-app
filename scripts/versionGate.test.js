@@ -66,3 +66,36 @@ test('setAppVersionGate.js: the script itself refuses a floor that locks a store
   assert.doesNotMatch(bad.err, /SA_KEY must point at/,
     'the lockout refusal must happen before initAdmin, so it cannot be skipped by a missing key');
 });
+
+test('setAppVersionGate.js: the banner version is live in every store and not below the floor', () => {
+  const gate = require('../functions/scripts/setAppVersionGate.js');
+  const src = read('functions/scripts/setAppVersionGate.js');
+  const latest = src.match(/latestVersion:\s*'(\d+\.\d+\.\d+)'/);
+  assert.ok(latest, 'DESIRED.latestVersion must be MAJOR.MINOR.PATCH');
+  const floor = src.match(/minVersion:\s*'(\d+\.\d+\.\d+)'/)[1];
+  assert.ok(lte(semver(latest[1]), gate.oldestLive()), `banner ${latest[1]} is above the oldest live store`);
+  assert.ok(lte(semver(floor), semver(latest[1])), `banner ${latest[1]} is below the floor ${floor}`);
+  const shipping = read('app.config.js').match(/^\s*version:\s*"(\d+\.\d+\.\d+)"/m)[1];
+  assert.ok(lte(semver(latest[1]), semver(shipping)), `banner ${latest[1]} is above the shipping version ${shipping}`);
+});
+
+test('setAppVersionGate.js: the script itself refuses a banner ahead of a store or below the floor', () => {
+  const gate = require('../functions/scripts/setAppVersionGate.js');
+  const above = [...gate.oldestLive()];
+  above[2] += 1;
+  const run = (...args) => {
+    const r = require('node:child_process').spawnSync(process.execPath,
+      [path.join(ROOT, 'functions/scripts/setAppVersionGate.js'), ...args],
+      { encoding: 'utf8', env: { ...process.env, SA_KEY: '' } });
+    return { code: r.status, err: (r.stderr || '') + (r.stdout || '') };
+  };
+  const ahead = run(`--latestVersion=${above.join('.')}`);
+  assert.equal(ahead.code, 2);
+  assert.match(ahead.err, /Refusing to write latestVersion .*oldest live store/);
+  assert.doesNotMatch(ahead.err, /SA_KEY must point at/, 'the refusal must come before initAdmin');
+  const below = run('--minVersion=2.3.2', '--latestVersion=2.3.1');
+  assert.equal(below.code, 2);
+  assert.match(below.err, /Refusing to write latestVersion 2\.3\.1: it is below minVersion 2\.3\.2/);
+  // a valid banner gets past both refusals and stops only at the missing key
+  assert.match(run().err, /SA_KEY must point at/);
+});
