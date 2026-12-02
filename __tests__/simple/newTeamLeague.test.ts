@@ -4,7 +4,7 @@
  */
 import fs from 'fs';
 import path from 'path';
-import { leagueForNewTeam, normaliseLeagueCode } from '../../src/simple/grid/newTeamLeague';
+import { chooseNewTeamLeague, leagueForNewTeam, normaliseLeagueCode, type ChooseDeps } from '../../src/simple/grid/newTeamLeague';
 
 describe('leagueForNewTeam', () => {
   it('picks the one league the player is in that none of their teams plays in', () => {
@@ -28,20 +28,61 @@ describe('leagueForNewTeam', () => {
   });
 });
 
-describe('createTeam wiring', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'src/simple/hooks/useSimpleTeam.ts'), 'utf8');
-
-  it('creates the team in the chosen league, never with a hard-coded null', () => {
-    expect(src).not.toMatch(/createTeamStore\(user\.id, null,/);
-    expect(src).toContain('await createTeamStore(user.id, leagueId, name);');
+describe('chooseNewTeamLeague', () => {
+  const deps = (over: Partial<ChooseDeps> = {}): ChooseDeps => ({
+    code: undefined,
+    demo: false,
+    teamLeagueIds: [],
+    loadLeagues: async () => ({ ok: true, leagues: [{ id: 'L1', inviteCode: 'AAA-0001' }], pendingLeagueIds: [] }),
+    joinByCode: jest.fn(async () => 'J1'),
+    findByCode: jest.fn(async () => null),
+    ...over,
   });
 
-  it('uses the code when given (joining first) and the fresh league list otherwise', () => {
-    expect(src).toContain('const code = normaliseLeagueCode(leagueCode);');
-    expect(src).toContain('await leagues.joinLeagueByCode(code, user.id,');
-    expect(src).toContain('await leagues.loadUserLeagues(user.id)');
-    expect(src).toMatch(/leagueId = leagueForNewTeam\(fresh\.leagues\.map/);
-    // joining comes before the team exists, so a wrong code creates nothing
-    expect(src.indexOf('joinLeagueByCode(')).toBeLessThan(src.indexOf('await createTeamStore('));
+  it('without a code: the one open league from a fresh read; nothing when the read failed', async () => {
+    expect(await chooseNewTeamLeague(deps())).toBe('L1');
+    expect(await chooseNewTeamLeague(deps({ loadLeagues: async () => ({ ok: false, leagues: [{ id: 'L1' }], pendingLeagueIds: [] }) }))).toBeNull();
+    expect(await chooseNewTeamLeague(deps({ teamLeagueIds: ['L1'] }))).toBeNull(); // second team, league taken
+  });
+
+  it('demo mode links nothing, with or without a code, and joins nothing', async () => {
+    const d = deps({ demo: true, code: 'ZZZ-9999' });
+    expect(await chooseNewTeamLeague(d)).toBeNull();
+    expect(d.joinByCode).not.toHaveBeenCalled();
+  });
+
+  it('a code for a league already in the fresh list is used without joining', async () => {
+    const d = deps({ code: 'aaa-0001' });
+    expect(await chooseNewTeamLeague(d)).toBe('L1');
+    expect(d.joinByCode).not.toHaveBeenCalled();
+  });
+
+  it('any other code is joined first, and the joined league (even pending approval) is used', async () => {
+    const d = deps({ code: 'BBB-0002' });
+    expect(await chooseNewTeamLeague(d)).toBe('J1');
+    expect(d.joinByCode).toHaveBeenCalledWith('BBB-0002');
+  });
+
+  it('a wrong code throws before any team exists', async () => {
+    await expect(chooseNewTeamLeague(deps({ code: 'BAD-0000', joinByCode: async () => { throw new Error('Invalid invite code'); } }))).rejects.toThrow('Invalid invite code');
+  });
+
+  it('"already a member" on a stale list falls back to the league the code belongs to', async () => {
+    const d = deps({ code: 'CCC-0003', joinByCode: async () => { throw new Error('Already a member of this league'); }, findByCode: async () => ({ id: 'C1' }) });
+    expect(await chooseNewTeamLeague(d)).toBe('C1');
+  });
+
+  it('a code for a league one of their teams already plays in is refused', async () => {
+    await expect(chooseNewTeamLeague(deps({ code: 'AAA-0001', teamLeagueIds: ['L1'] }))).rejects.toThrow('You already have a team in that league');
+  });
+});
+
+describe('createTeam wiring', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'src/simple/hooks/useSimpleTeam.ts'), 'utf8');
+  it('creates the team in the chosen league, never with a hard-coded null', () => {
+    expect(src).not.toMatch(/createTeamStore\(user\.id, null,/);
+    expect(src).toContain('const leagueId = await chooseNewTeamLeague({');
+    expect(src).toContain('await createTeamStore(user.id, leagueId, name);');
+    expect(src).toContain('return { ok: !s.error, leagues: s.leagues, pendingLeagueIds: s.pendingLeagueIds };');
   });
 });

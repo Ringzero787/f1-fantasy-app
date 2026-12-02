@@ -25,3 +25,50 @@ export function leagueForNewTeam(
   const open = [...new Set(leagueIds)].filter((id) => !taken.has(id) && !pending.has(id));
   return open.length === 1 ? open[0] : null;
 }
+
+export interface LeagueRef { id: string; inviteCode?: string | null }
+
+export interface ChooseDeps {
+  /** a LEAGUE CODE as typed, or nothing */
+  code: string | undefined | null;
+  demo: boolean;
+  /** leagueId of each team the player already has */
+  teamLeagueIds: Array<string | null | undefined>;
+  /** a fresh read of the player's leagues; ok is false when the read failed (the list is then stale) */
+  loadLeagues: () => Promise<{ ok: boolean; leagues: LeagueRef[]; pendingLeagueIds: string[] }>;
+  /** joins by code and returns the league joined (approved or waiting on approval) */
+  joinByCode: (code: string) => Promise<string | null>;
+  /** the league a code belongs to, for a player the server already counts as a member */
+  findByCode: (code: string) => Promise<LeagueRef | null>;
+}
+
+const ALREADY_MEMBER = /already a member/i;
+
+/**
+ * The league a new team is created in, or null (F-187). Throws, before any team exists, on a wrong
+ * code or a code for a league one of the player's teams already plays in.
+ *
+ * A typed code is the player's own choice, so its league is used even while the owner has still to
+ * approve them (the same as joining from LEAGUE with a team); without a code nothing is guessed:
+ * only a fresh, successful read with exactly one open approved league links. Demo mode links nothing.
+ */
+export async function chooseNewTeamLeague(d: ChooseDeps): Promise<string | null> {
+  if (d.demo) return null;
+  const code = normaliseLeagueCode(d.code);
+  const fresh = await d.loadLeagues();
+  if (!code) return fresh.ok ? leagueForNewTeam(fresh.leagues.map((l) => l.id), fresh.pendingLeagueIds, d.teamLeagueIds) : null;
+
+  let leagueId = fresh.leagues.find((l) => (l.inviteCode ?? '').toUpperCase() === code)?.id ?? null;
+  if (!leagueId) {
+    try {
+      leagueId = await d.joinByCode(code);
+    } catch (e) {
+      // the list was stale or did not load, but the server already has them in that league
+      if (!(e instanceof Error && ALREADY_MEMBER.test(e.message))) throw e;
+      leagueId = (await d.findByCode(code))?.id ?? null;
+      if (!leagueId) throw e;
+    }
+  }
+  if (leagueId && d.teamLeagueIds.includes(leagueId)) throw new Error('You already have a team in that league');
+  return leagueId;
+}

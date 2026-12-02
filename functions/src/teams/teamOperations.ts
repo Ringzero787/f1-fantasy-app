@@ -2,6 +2,7 @@ import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
 import { projectTeam } from './projectTeam';
 import { isUsableLeagueId } from '../utils/leagueId';
+import { mayCreateTeamInLeague } from './teamLeagueAccess';
 import { LockState, creationLock, liveLockState, lockedTeamStatus, stampedForWeekend } from '../locks/lockState';
 import { pickDueRace } from '../utils/lockTime';
 import { START_BUDGET, UNLOCKED_LOCK_STATUS } from '../season/rollover';
@@ -123,6 +124,17 @@ export const createTeamSecure = functions.https.onCall(async (data, context) => 
   // Enforce one team per league per user (1:1). Solo teams (no leagueId) are exempt.
   if (leagueId && existingTeams.docs.some((d) => d.data().leagueId === leagueId)) {
     throw new functions.https.HttpsError('already-exists', 'You already have a team in this league');
+  }
+
+  // F-187: only a league the caller owns or has a member doc in (pending included)
+  if (leagueId) {
+    const [leagueSnap, memberSnap] = await Promise.all([
+      db.collection('leagues').doc(leagueId).get(),
+      db.collection('leagues').doc(leagueId).collection('members').doc(userId).get(),
+    ]);
+    if (!mayCreateTeamInLeague(userId, { exists: leagueSnap.exists, ownerId: leagueSnap.data()?.ownerId }, { exists: memberSnap.exists })) {
+      throw new functions.https.HttpsError('permission-denied', 'Join that league before creating a team in it');
+    }
   }
 
   // F-118: a weekend already under way (`config/lockState`) means this team is created LOCKED.
