@@ -23,10 +23,16 @@ describe('teamSeasonPoints', () => {
 
   it('every screen that shows a season total uses it', () => {
     const read = (p: string) => fs.readFileSync(path.join(__dirname, '..', '..', p), 'utf8');
-    for (const p of ['src/simple/grid/GridTeamPanel.tsx', 'src/simple/grid/GridProfileScreen.tsx', 'src/simple/grid/GridWeekendRecap.tsx', 'src/simple/grid/GridMemberTeam.tsx']) {
+    for (const p of ['src/simple/grid/GridTeamPanel.tsx', 'src/simple/grid/GridWeekendRecap.tsx', 'src/simple/grid/GridMemberTeam.tsx']) {
       const src = read(p);
       expect(src).toContain('teamSeasonPoints(');
       expect(src).not.toMatch(/totalPoints \?\? 0\) \+ \(team[!?]?\.lockedPoints/);
     }
+  });
+
+  it('the profile AVG / RACE stays race-only, like BEST beside it', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'src/simple/grid/GridProfileScreen.tsx'), 'utf8');
+    expect(src).toContain('const seasonPoints = (team?.totalPoints ?? 0) + (team?.lockedPoints ?? 0);');
+    expect(src).not.toContain('teamSeasonPoints');
   });
 });

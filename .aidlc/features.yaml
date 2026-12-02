@@ -2422,7 +2422,7 @@ features:
       - code
   - id: F-188
     name: "UC: SEASON PTS includes Moonshot points"
-    summary: "The Team screen's SEASON PTS (and its share text, the profile, the weekend recap and another player's team) summed totalPoints and lockedPoints only, leaving out the team's separate moonshotPoints column that the league table counts; one teamSeasonPoints helper now mirrors the server's memberSeasonTotal"
+    summary: "The Team screen's SEASON PTS (and its share text, the weekend recap and another player's team) summed totalPoints and lockedPoints only, leaving out the team's separate moonshotPoints column that the league table counts; one teamSeasonPoints helper now mirrors the server's memberSeasonTotal"
     status: planned
     spec: .aidlc/specs/F-188.md
     created_at: 2026-12-02

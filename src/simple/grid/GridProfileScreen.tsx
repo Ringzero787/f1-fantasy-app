@@ -30,7 +30,6 @@ import { profileStatusLine } from './standings';
 import { SHOWCASE_ENABLED } from './showcaseData';
 import { teamRaceHistory, historyStats, scoredRaceCount } from './raceHistory';
 import { S_DISPLAY_SCALES as DISPLAY_SCALES } from '../theme/simpleTheme';
-import { teamSeasonPoints } from './seasonPoints';
 
 const PRIVACY_URL = 'https://f1-app-18077.web.app/privacy.html';
 
@@ -74,7 +73,9 @@ export function GridProfileScreen() {
   const leagueId = team?.leagueId ?? null;
   const league = leagueId ? leagues.find((l) => l.id === leagueId) ?? null : null;
   const me = league ? members.find((m) => m.leagueId === league.id && m.userId === user?.id) : undefined;
-  const seasonPoints = team ? teamSeasonPoints(team) : 0;
+  // F-188: race points only. This feeds AVG / RACE, a per-race figure shown beside BEST (race-only
+  // too); Moonshot results are not race scoring and could push the average above BEST.
+  const seasonPoints = (team?.totalPoints ?? 0) + (team?.lockedPoints ?? 0);
   const history = useMemo(() => teamRaceHistory(team as never, raceResults as never, races), [team, raceResults, races]);
   const stats = useMemo(() => historyStats(history, seasonPoints, scoredRaceCount(team?.scoredRaces), team?.bestRacePoints ?? null), [history, seasonPoints, team]);
   // F-157: the current season (pinned, else the calendar), not the season of the highest round on file
