@@ -63,6 +63,20 @@ describe('chooseNewTeamLeague', () => {
     expect(d.joinByCode).toHaveBeenCalledWith('BBB-0002');
   });
 
+  it('a code with a failed league read still joins, and never links from the stale list', async () => {
+    const d = deps({ code: 'AAA-0001', loadLeagues: async () => ({ ok: false, leagues: [], pendingLeagueIds: [] }) });
+    expect(await chooseNewTeamLeague(d)).toBe('J1');
+    expect(d.joinByCode).toHaveBeenCalledWith('AAA-0001');
+  });
+
+  it('the fallback matches the wording the join actually throws', async () => {
+    const svc = fs.readFileSync(path.join(__dirname, '..', '..', 'src/services/league.service.ts'), 'utf8');
+    const thrown = svc.match(/throw new Error\('(Already a member[^']*)'\)/);
+    expect(thrown).not.toBeNull();
+    const d = deps({ code: 'CCC-0003', joinByCode: async () => { throw new Error(thrown![1]); }, findByCode: async () => ({ id: 'C1' }) });
+    expect(await chooseNewTeamLeague(d)).toBe('C1');
+  });
+
   it('a wrong code throws before any team exists', async () => {
     await expect(chooseNewTeamLeague(deps({ code: 'BAD-0000', joinByCode: async () => { throw new Error('Invalid invite code'); } }))).rejects.toThrow('Invalid invite code');
   });
