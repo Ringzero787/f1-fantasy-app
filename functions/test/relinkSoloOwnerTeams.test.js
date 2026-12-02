@@ -57,3 +57,52 @@ test('a linked team and a non-owner are left alone', () => {
   assert.deepEqual(links, []);
   assert.deepEqual(skipped, []);
 });
+
+test('an owner whose own member doc is pending or missing, or who has a linked second team, is listed', () => {
+  const leagues = new Map([
+    ['P1', { ownerId: 'p1', members: [{ userId: 'p1', status: 'pending' }] }],
+    ['P2', { ownerId: 'p2', members: [] }],
+    ['P3', solo('p3')],
+  ]);
+  const teams = [
+    { id: 'tp1', userId: 'p1', leagueId: null },
+    { id: 'tp2', userId: 'p2', leagueId: null },
+    { id: 'tp3a', userId: 'p3', leagueId: 'P3' }, { id: 'tp3b', userId: 'p3', leagueId: null },
+  ];
+  const { links, skipped } = planSoloLinks(teams, leagues, new Map(), new Set());
+  assert.deepEqual(links, []);
+  assert.deepEqual(skipped.map((s) => [s.userId, s.reason]), [
+    ['p1', "owner's own member doc is missing or pending"],
+    ['p2', "owner's own member doc is missing or pending"],
+    ['p3', 'owner has 2 teams'],
+  ]);
+});
+
+test('the apply transaction refuses any change since planning', () => {
+  const { linkStillValid } = require('../scripts/relinkSoloOwnerTeams.js');
+  const r = { teamId: 't1', userId: 'u1', leagueId: 'L1' };
+  const planned = { team: { totalPoints: 10, lockedPoints: 5 }, member: { totalPoints: 0, rank: 1 }, includeTest: false };
+  const now = () => ({
+    team: { leagueId: null, totalPoints: 10, lockedPoints: 5 },
+    league: { ownerId: 'u1' },
+    members: [{ userId: 'u1', totalPoints: 0, rank: 1 }],
+    userTeams: 1,
+    snapshots: [{ leagueId: null }],
+    user: {},
+  });
+  assert.equal(linkStillValid(r, planned, now()), null);
+  const cases = [
+    [(n) => { n.team = null; }, 'team missing or now linked'],
+    [(n) => { n.team.leagueId = 'X'; }, 'team missing or now linked'],
+    [(n) => { n.league.ownerId = 'other'; }, 'league missing or owner changed'],
+    [(n) => { n.members.push({ userId: 'x', status: 'pending' }); }, 'league membership changed'],
+    [(n) => { n.members[0].status = 'pending'; }, 'league membership changed'],
+    [(n) => { n.userTeams = 2; }, 'owner team count changed'],
+    [(n) => { n.snapshots.push({ leagueId: 'L1' }); }, 'a snapshot now records a league'],
+    [(n) => { n.user = { testAccount: { reason: 'x' } }; }, 'owner is now a test account'],
+    [(n) => { n.team.moonshotPoints = 25; }, 'team moonshotPoints changed'],
+    [(n) => { n.team.totalPoints = 11; }, 'team totalPoints changed'],
+    [(n) => { n.members[0].totalPoints = 7; }, 'member totalPoints changed'],
+  ];
+  for (const [mut, why] of cases) { const n = now(); mut(n); assert.equal(linkStillValid(r, planned, n), why); }
+});

@@ -15,7 +15,9 @@
  *   - the owner is an approved member of exactly one league, which they own;
  *   - that league exists and its only member doc is the owner's;
  *   - the owner is not marked as a test account (users/{uid}.testAccount), unless --include-test.
- * Anything else is listed and skipped. The team's own points are not touched.
+ * Anything else is listed and skipped. The team's own points are not touched. The apply transaction
+ * re-reads all of it (bar the owner's memberships in other leagues, a planning-time check) and the
+ * team's and member's points, and refuses on any change.
  *
  * Then the league's member totalPoints/moonshotPoints are re-set from the linked team with
  * memberSeasonTotal/moonshotShare and ranks recomputed (the same write as relinkDetachedTeams).
@@ -28,7 +30,7 @@
  * Needs `npm run build` first. The dry run prints the exact backup paths for the op.
  */
 const admin = require('firebase-admin');
-const { memberTotals } = require('./relinkDetachedTeams.js');
+const { isApprovedMember } = require('./relinkDetachedTeams.js');
 
 const EXPECTED_PROJECT = 'f1-app-18077';
 const APPLY = process.argv.includes('--apply');
@@ -88,9 +90,14 @@ function planSoloLinks(teams, leagues, snapshotLeagues, testUsers, includeTest =
     teamsByUser.get(t.userId).push(t);
   }
   const memberOf = new Map();
+  const ownerOf = new Map();
   for (const [leagueId, l] of leagues) {
+    if (l.ownerId) {
+      if (!ownerOf.has(l.ownerId)) ownerOf.set(l.ownerId, []);
+      ownerOf.get(l.ownerId).push(leagueId);
+    }
     for (const m of l.members) {
-      if (m.status === 'pending') continue; // approved = not pending; older member docs have no status
+      if (!isApprovedMember(m)) continue;
       if (!memberOf.has(m.userId)) memberOf.set(m.userId, []);
       memberOf.get(m.userId).push(leagueId);
     }
@@ -101,11 +108,13 @@ function planSoloLinks(teams, leagues, snapshotLeagues, testUsers, includeTest =
   for (const [userId, own] of teamsByUser) {
     const detached = own.filter((t) => !t.leagueId);
     if (!detached.length) continue;
-    const inLeagues = memberOf.get(userId) || [];
-    const owned = inLeagues.filter((id) => leagues.get(id).ownerId === userId);
+    const owned = ownerOf.get(userId) || [];
     if (!owned.length) continue; // not a league owner: not this repair's case
+    const inLeagues = memberOf.get(userId) || [];
     const skip = (reason) => skipped.push({ userId, teamId: detached[0].id, leagueId: owned[0], reason });
     if (own.length !== 1) { skip(`owner has ${own.length} teams`); continue; }
+    if (owned.length !== 1) { skip(`owner owns ${owned.length} leagues`); continue; }
+    if (!inLeagues.includes(owned[0])) { skip("owner's own member doc is missing or pending"); continue; }
     if (inLeagues.length !== 1) { skip(`owner is in ${inLeagues.length} leagues`); continue; }
     const league = leagues.get(owned[0]);
     if (league.members.length !== 1) { skip(`league has ${league.members.length} member docs`); continue; }
@@ -117,6 +126,24 @@ function planSoloLinks(teams, leagues, snapshotLeagues, testUsers, includeTest =
 }
 
 const short = (id) => `${String(id).slice(0, 6)}…`;
+
+/**
+ * Everything the transaction re-reads, checked against the plan: any difference refuses the link.
+ * Pure so the test can hold it. The owner's memberships in OTHER leagues are not re-read (that needs a
+ * collection-group query); they are checked at planning time only.
+ */
+function linkStillValid(r, planned, now) {
+  const { team, league, members, userTeams, snapshots, user } = now;
+  if (!team || team.leagueId) return 'team missing or now linked';
+  if (!league || league.ownerId !== r.userId) return 'league missing or owner changed';
+  if (members.length !== 1 || members[0].userId !== r.userId || !isApprovedMember(members[0])) return 'league membership changed';
+  if (userTeams !== 1) return 'owner team count changed';
+  if (snapshots.some((x) => x.leagueId)) return 'a snapshot now records a league';
+  if (user?.testAccount && !planned.includeTest) return 'owner is now a test account';
+  for (const k of ['totalPoints', 'lockedPoints', 'moonshotPoints']) if ((team[k] ?? 0) !== (planned.team[k] ?? 0)) return `team ${k} changed`;
+  for (const k of ['totalPoints', 'moonshotPoints', 'rank']) if ((members[0][k] ?? null) !== (planned.member[k] ?? null)) return `member ${k} changed`;
+  return null;
+}
 
 async function main() {
   const { memberSeasonTotal, moonshotShare, rankWrites } = require('../lib/scoring/standingsFields.js');
@@ -156,38 +183,50 @@ async function main() {
 
   for (const r of links) {
     const team = { id: r.teamId, ...teamById.get(r.teamId).data() };
-    const tot = memberTotals([team], memberSeasonTotal, moonshotShare).get(r.userId);
-    const memberRef = db.collection('leagues').doc(r.leagueId).collection('members').doc(r.userId);
+    const tot = { totalPoints: memberSeasonTotal(team), moonshotPoints: moonshotShare(team) };
+    const leagueRef = db.collection('leagues').doc(r.leagueId);
+    const memberRef = leagueRef.collection('members').doc(r.userId);
     const member = (await memberRef.get()).data() || {};
     const rank = rankWrites([{ id: r.userId, totalPoints: tot.totalPoints, lastRacePoints: member.lastRacePoints, rank: member.rank, previousRankRaceId: member.previousRankRaceId }])[0];
-    const memberData = { totalPoints: tot.totalPoints, moonshotPoints: tot.moonshotPoints, ...(rank && member.rank !== rank.data.rank ? rank.data : {}) };
-    console.log(`  link team ${short(r.teamId)} (user ${short(r.userId)}${testUsers.has(r.userId) ? ', test' : ''}) → league ${short(r.leagueId)}; member totalPoints ${member.totalPoints ?? 0} → ${tot.totalPoints}, moonshotPoints ${member.moonshotPoints ?? 0} → ${tot.moonshotPoints}, rank ${member.rank ?? '-'} → ${memberData.rank ?? member.rank ?? '-'}`);
+    const memberData = { ...tot, ...(rank && member.rank !== rank.data.rank ? rank.data : {}) };
+    const rankAfter = memberData.rank ?? member.rank ?? null;
+    console.log(`  link team ${short(r.teamId)} (user ${short(r.userId)}${testUsers.has(r.userId) ? ', test' : ''}) → league ${short(r.leagueId)}; member totalPoints ${member.totalPoints ?? 0} → ${tot.totalPoints}, moonshotPoints ${member.moonshotPoints ?? 0} → ${tot.moonshotPoints}, rank ${member.rank ?? '-'} → ${rankAfter ?? '-'}`);
     if (!APPLY) continue;
     await db.runTransaction(async (tx) => {
-      const leagueRef = db.collection('leagues').doc(r.leagueId);
-      const [t, l, ms, userTeams] = await Promise.all([
-        tx.get(db.collection('fantasyTeams').doc(r.teamId)),
+      const teamRef = db.collection('fantasyTeams').doc(r.teamId);
+      const [t, l, ms, userTeams, snaps, u] = await Promise.all([
+        tx.get(teamRef),
         tx.get(leagueRef),
         tx.get(leagueRef.collection('members')),
         tx.get(db.collection('fantasyTeams').where('userId', '==', r.userId)),
+        tx.get(teamRef.collection('raceSnapshots')),
+        tx.get(db.collection('users').doc(r.userId)),
       ]);
-      const changed = !t.exists || t.data().leagueId || !l.exists || l.data().ownerId !== r.userId
-        || ms.size !== 1 || ms.docs[0].id !== r.userId || ms.docs[0].data().status === 'pending' || userTeams.size !== 1
-        || t.data().totalPoints !== team.totalPoints || t.data().lockedPoints !== team.lockedPoints;
-      if (changed) throw new Error(`team ${short(r.teamId)} or league ${short(r.leagueId)} changed since planning; re-run the dry run`);
-      tx.update(t.ref, { leagueId: r.leagueId });
+      const why = linkStillValid(r, { team, member, includeTest: INCLUDE_TEST }, {
+        team: t.exists ? t.data() : null,
+        league: l.exists ? l.data() : null,
+        members: ms.docs.map((m) => ({ userId: m.id, ...m.data() })),
+        userTeams: userTeams.size,
+        snapshots: snaps.docs.map((x) => x.data()),
+        user: u.exists ? u.data() : null,
+      });
+      if (why) throw new Error(`team ${short(r.teamId)} / league ${short(r.leagueId)}: ${why} since planning; re-run the dry run`);
+      tx.update(teamRef, { leagueId: r.leagueId });
       tx.set(memberRef, memberData, { merge: true });
     });
     const [t2, m2] = await Promise.all([db.collection('fantasyTeams').doc(r.teamId).get(), memberRef.get()]);
-    if (t2.data().leagueId !== r.leagueId || m2.data().totalPoints !== tot.totalPoints) throw new Error(`read-back mismatch for team ${short(r.teamId)}; stop and restore from the backup`);
-    console.log(`    read back OK: leagueId set, member totalPoints ${m2.data().totalPoints}`);
+    const back = m2.data() || {};
+    if (t2.data().leagueId !== r.leagueId || back.totalPoints !== tot.totalPoints || (back.moonshotPoints ?? 0) !== tot.moonshotPoints || (back.rank ?? null) !== rankAfter) {
+      throw new Error(`read-back mismatch for team ${short(r.teamId)}; stop and restore from the backup`);
+    }
+    console.log(`    read back OK: leagueId set, member totalPoints ${back.totalPoints}, moonshotPoints ${back.moonshotPoints ?? 0}, rank ${back.rank ?? '-'}`);
   }
   const backup = [...links.map((r) => `fantasyTeams/${r.teamId}`), ...links.map((r) => `leagues/${r.leagueId}/members`)];
   console.log(`${links.length} team(s) ${APPLY ? 'linked' : 'to link'}; backup paths: ${backup.join(',')}`);
   if (!APPLY) console.log('DRY RUN — nothing written. Re-run with --apply.');
 }
 
-module.exports = { planSoloLinks };
+module.exports = { planSoloLinks, linkStillValid };
 
 if (require.main === module) {
   requireFreshBuild();

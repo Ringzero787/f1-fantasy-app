@@ -124,6 +124,12 @@ function memberTotals(leagueTeams, memberSeasonTotal, moonshotShare) {
 
 const short = (id) => `${String(id).slice(0, 6)}…`;
 
+/**
+ * Approved = not pending, as on the server (charter/membership isApproved): member docs from before
+ * join approval have no status at all, and requiring 'approved' hid their teams from this scan.
+ */
+const isApprovedMember = (m) => !!m && m.status !== 'pending';
+
 async function main() {
   const { memberSeasonTotal, moonshotShare, rankWrites } = require('../lib/scoring/standingsFields.js');
   const { isUsableLeagueId } = require('../lib/utils/leagueId.js');
@@ -135,9 +141,7 @@ async function main() {
   const leagueExists = new Map();
   const memberships = [];
   for (const m of (await db.collectionGroup('members').get()).docs) {
-    // approved = not pending, as everywhere else (charter/membership isApproved): member docs from
-    // before join approval have no status at all, and skipping them hid their teams from this scan
-    if (m.data().status === 'pending') continue;
+    if (!isApprovedMember(m.data())) continue;
     const leagueRef = m.ref.parent.parent;
     if (!leagueRef || leagueRef.parent.id !== 'leagues' || !isUsableLeagueId(leagueRef.id)) continue;
     if (!leagueExists.has(leagueRef.id)) leagueExists.set(leagueRef.id, (await leagueRef.get()).exists);
@@ -211,7 +215,7 @@ async function main() {
   if (!APPLY) console.log('DRY RUN — nothing written. Re-run with --apply.');
 }
 
-module.exports = { planRelinks, memberTotals };
+module.exports = { planRelinks, memberTotals, isApprovedMember };
 
 if (require.main === module) {
   requireFreshBuild();

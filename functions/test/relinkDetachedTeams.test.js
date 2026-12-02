@@ -49,3 +49,11 @@ test('member totals use the scoring definition and sum a user\'s teams', () => {
   assert.deepEqual(t.get('u1'), { totalPoints: 4991, moonshotPoints: 0 });
   assert.deepEqual(t.get('u2'), { totalPoints: -14, moonshotPoints: -30 });
 });
+
+test('a member doc with no status counts as approved; only pending does not', () => {
+  const { isApprovedMember } = require('../scripts/relinkDetachedTeams.js');
+  assert.equal(isApprovedMember({}), true);
+  assert.equal(isApprovedMember({ status: 'approved' }), true);
+  assert.equal(isApprovedMember({ status: 'pending' }), false);
+  assert.equal(isApprovedMember(undefined), false);
+});
