@@ -44,6 +44,7 @@ import { usePitWallStore } from '../../store/pitwall.store';
 import { aceAdvice, aceAdviceLine, aceVerdictFor, projectionsAreForRound } from '../../pitwall/aceAdvice';
 import { SHOWCASE_ENABLED } from './showcaseData';
 import { usePrefsStore } from '../../store/prefs.store';
+import { teamSeasonPoints } from './seasonPoints';
 
 interface Props {
   refreshing: boolean;
@@ -251,7 +252,7 @@ export const GridTeamPanel = React.memo(function GridTeamPanel({ refreshing, onR
     const message = teamText({
       teamName: team.name || 'My team',
       caption: roundStatus,
-      seasonPoints: (team.totalPoints ?? 0) + (team.lockedPoints ?? 0),
+      seasonPoints: teamSeasonPoints(team),
       lastRace: lastPoints ?? null,
       rank: myMember?.rank ?? null,
       leagueSize,
@@ -431,7 +432,7 @@ export const GridTeamPanel = React.memo(function GridTeamPanel({ refreshing, onR
                 adjustsFontSizeToFit
                 style={{ fontFamily: family.ui.black, fontSize: scaled(56), lineHeight: scaled(56) * 0.95, letterSpacing: -scaled(56) * 0.05, color: colors.text.primary, includeFontPadding: false }}
               >
-                {((team!.totalPoints ?? 0) + (team!.lockedPoints ?? 0)).toLocaleString()}
+                {teamSeasonPoints(team!).toLocaleString()}
               </Text>
             </View>
             <View style={{ flexDirection: 'row', gap: 18, alignItems: 'flex-end' }}>
