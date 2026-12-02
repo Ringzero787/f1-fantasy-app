@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
 import { useTeamStore } from '../../store/team.store';
 import { useAuthStore } from '../../store/auth.store';
+import { useLeagueStore } from '../../store/league.store';
+import { leagueForNewTeam, normaliseLeagueCode } from '../grid/newTeamLeague';
 import { BUDGET, TEAM_SIZE } from '../../config/constants';
 import type { FantasyTeam } from '../../types';
 
@@ -94,10 +96,29 @@ export function useSimpleTeam() {
     },
 
     // Team creation
+    // F-187: the new team joins a league. With a LEAGUE CODE, that league (joined first, so a wrong
+    // code creates nothing); without one, the one league the player is in that none of their teams
+    // plays in. The league list is read fresh: a stale list only means no link, as before.
     createTeam: async (name: string, leagueCode?: string) => {
       if (!user) throw new Error('Not authenticated');
       if (userTeams.length >= MAX_TEAMS) throw new Error('Maximum 2 teams');
-      const newTeam = await createTeamStore(user.id, null, name);
+      const leagues = useLeagueStore.getState();
+      const code = normaliseLeagueCode(leagueCode);
+      let leagueId: string | null = null;
+      if (code) {
+        const known = leagues.leagues.find((l) => (l.inviteCode ?? '').toUpperCase() === code);
+        if (known) leagueId = known.id;
+        else {
+          await leagues.joinLeagueByCode(code, user.id, user.displayName ?? 'Player');
+          leagueId = useLeagueStore.getState().currentLeague?.id ?? null;
+        }
+        if (leagueId && userTeams.some((t) => t.leagueId === leagueId)) throw new Error('You already have a team in that league');
+      } else if (!useAuthStore.getState().isDemoMode) {
+        await leagues.loadUserLeagues(user.id).catch(() => {});
+        const fresh = useLeagueStore.getState();
+        leagueId = leagueForNewTeam(fresh.leagues.map((l) => l.id), fresh.pendingLeagueIds, userTeams.map((t) => t.leagueId));
+      }
+      const newTeam = await createTeamStore(user.id, leagueId, name);
       await syncToFirebase();
       return newTeam;
     },
