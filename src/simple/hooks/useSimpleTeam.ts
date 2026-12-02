@@ -1,6 +1,9 @@
 import { useMemo } from 'react';
 import { useTeamStore } from '../../store/team.store';
 import { useAuthStore } from '../../store/auth.store';
+import { useLeagueStore } from '../../store/league.store';
+import { chooseNewTeamLeague } from '../grid/newTeamLeague';
+import { leagueService } from '../../services/league.service';
 import { BUDGET, TEAM_SIZE } from '../../config/constants';
 import type { FantasyTeam } from '../../types';
 
@@ -94,10 +97,29 @@ export function useSimpleTeam() {
     },
 
     // Team creation
+    // F-187: the new team joins a league: the LEAGUE CODE's (joined first, so a wrong code creates
+    // nothing), else the one league the player is in that none of their teams plays in.
     createTeam: async (name: string, leagueCode?: string) => {
       if (!user) throw new Error('Not authenticated');
       if (userTeams.length >= MAX_TEAMS) throw new Error('Maximum 2 teams');
-      const newTeam = await createTeamStore(user.id, null, name);
+      const leagueStore = useLeagueStore.getState();
+      const leagueId = await chooseNewTeamLeague({
+        code: leagueCode,
+        demo: useAuthStore.getState().isDemoMode,
+        teamLeagueIds: userTeams.map((t) => t.leagueId),
+        loadLeagues: async () => {
+          // loadUserLeagues never rejects: a failed read sets error and keeps the old list
+          await leagueStore.loadUserLeagues(user.id);
+          const s = useLeagueStore.getState();
+          return { ok: !s.error, leagues: s.leagues, pendingLeagueIds: s.pendingLeagueIds };
+        },
+        joinByCode: async (code) => {
+          await useLeagueStore.getState().joinLeagueByCode(code, user.id, user.displayName ?? 'Player');
+          return useLeagueStore.getState().currentLeague?.id ?? null;
+        },
+        findByCode: (code) => leagueService.getLeagueByCode(code),
+      });
+      const newTeam = await createTeamStore(user.id, leagueId, name);
       await syncToFirebase();
       return newTeam;
     },

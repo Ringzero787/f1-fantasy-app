@@ -1,4 +1,4 @@
-next_id: 187
+next_id: 188
 features:
   - id: F-001
     name: Pre-AIDLC baseline
@@ -2408,3 +2408,15 @@ features:
       - league
       - owners
       - teams
+  - id: F-187
+    name: "UC: new team joins the player's league"
+    summary: "Creating a team in the simple UI puts it in a league: the one named by the LEAGUE CODE field (joined first, so a wrong code creates nothing), else the one league the player is an approved member of that none of their teams plays in; two or more candidates, or only a pending one, links nothing. Fixes the league-before-team gap F-186 repaired"
+    status: planned
+    spec: .aidlc/specs/F-187.md
+    created_at: 2026-12-02
+    keywords:
+      - team
+      - league
+      - link
+      - create
+      - code
