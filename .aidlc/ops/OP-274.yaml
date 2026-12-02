@@ -1,0 +1,39 @@
+id: OP-274
+title: Deploy createTeamSecure membership check (F-187)
+kind: functions-deploy
+status: applied
+params:
+  only: functions:createTeamSecure
+created_at: 2026-12-02T02:01:03.757Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-02T02:01:04.096Z
+    head_sha: c7b463bc40bad5d5ec8d0e1117f8265c708a249a
+    command: git --no-pager diff --stat '4b825dc642cb6eb9a060e54bf8d69288fbee4904' HEAD -- functions/src functions/package.json firebase.json && npm --prefix functions run build
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-274/dry-run-2026-12-02T02-01-04-096Z.log
+    log_sha256: 85691aab23dcec70f5488e54ad2b384bbc0533d4707c9fe45731f5f3e3f4dc03
+    lines: 106
+  - step: gates
+    at: 2026-12-02T02:45:30.664Z
+    head_sha: c7b463bc40bad5d5ec8d0e1117f8265c708a249a
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-02T02:45:30.668Z
+    head_sha: c7b463bc40bad5d5ec8d0e1117f8265c708a249a
+    command: bash scripts/ops/firebase-deploy.sh --only 'functions:createTeamSecure' --project 'f1-app-18077'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-274/apply-2026-12-02T02-45-30-668Z.log
+    log_sha256: 391a165b02558522b7ab5444f9c02e9b48cedc8f1f62a226b20627abbb13e4cc
+    lines: 31
+  - step: gates
+    at: 2026-12-02T02:46:59.898Z
+    head_sha: c7b463bc40bad5d5ec8d0e1117f8265c708a249a
+    exit: 0
+    gates:
+      G15: skip
+feature: F-187
