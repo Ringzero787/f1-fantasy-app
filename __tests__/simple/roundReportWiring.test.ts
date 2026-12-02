@@ -43,7 +43,7 @@ describe('round report entry points', () => {
     expect((src.match(/label=\{`NEXT · \$\{nextTeam\.name\.toUpperCase\(\)\}`\}/g) ?? []).length).toBe(2);
     // the recap's places are the round's and the season's (F-130); the report's is the round's
     expect(src).toContain('const roundText = roundLine(standing);');
-    expect(src).toContain('const seasonText = seasonLine(standing, team ? (team.totalPoints ?? 0) + (team.lockedPoints ?? 0) : null);');
+    expect(src).toContain('const seasonText = seasonLine(standing, team ? teamSeasonPoints(team) : null);');
     expect(read('src/simple/grid/weekendRecap.ts')).toContain('`SEASON P${s.seasonRank}');
     expect(read('src/simple/grid/GridRoundReport.tsx')).toContain('YOUR ROUND');
   });

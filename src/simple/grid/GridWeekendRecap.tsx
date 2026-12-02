@@ -12,6 +12,7 @@ import { useRemoteConfigStore } from '../../store/remoteConfig.store';
 import { useMoonshotConfig } from '../hooks/useMoonshotConfig';
 import { outcomeTone, recapMoonshotLines } from './moonshot';
 import { FALLBACK_NOTE, adjustmentLine, fieldedLine, roundLine, seasonLine, splitZeroPicks, zeroLine, type RecapPick } from './weekendRecap';
+import { teamSeasonPoints } from './seasonPoints';
 
 /**
  * One-time post-weekend recap shown after a race the user's team was scored
@@ -85,8 +86,8 @@ export function GridWeekendRecap() {
   const toneColor = { positive: colors.positive, muted: colors.text.muted, primary: colors.primary } as const;
   const shotTone = toneColor[outcomeTone(shot?.outcome)];
   const roundText = roundLine(standing);
-  // the Team screen's SEASON PTS: banked and active points together
-  const seasonText = seasonLine(standing, team ? (team.totalPoints ?? 0) + (team.lockedPoints ?? 0) : null);
+  // the Team screen's SEASON PTS: active, banked and Moonshot points, as the league table has them
+  const seasonText = seasonLine(standing, team ? teamSeasonPoints(team) : null);
   const notes = [zeroLine(zeros), adjustmentLine(roster), fieldedLine(roster), roster.fromRecord ? null : FALLBACK_NOTE].filter((n): n is string => !!n);
   const badges = (p: RecapPick) => [p.isConstructor ? 'TEAM' : null, p.isAce ? 'ACE ×2' : null, p.isReserve ? 'AUTO' : null].filter((b): b is string => !!b);
   const spokenPick = (p: RecapPick) => `${p.name}${p.isConstructor ? ', constructor' : ''}${p.isAce ? ', your Ace, doubled' : ''}${p.isReserve ? ', auto-filled' : ''}: ${sign(p.points)} points`;

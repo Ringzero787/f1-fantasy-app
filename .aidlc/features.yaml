@@ -1,4 +1,4 @@
-next_id: 188
+next_id: 189
 features:
   - id: F-001
     name: Pre-AIDLC baseline
@@ -2420,3 +2420,14 @@ features:
       - link
       - create
       - code
+  - id: F-188
+    name: "UC: SEASON PTS includes Moonshot points"
+    summary: "The Team screen's SEASON PTS (and its share text, the weekend recap and another player's team) summed totalPoints and lockedPoints only, leaving out the team's separate moonshotPoints column that the league table counts; one teamSeasonPoints helper now mirrors the server's memberSeasonTotal"
+    status: planned
+    spec: .aidlc/specs/F-188.md
+    created_at: 2026-12-02
+    keywords:
+      - season
+      - points
+      - moonshot
+      - total

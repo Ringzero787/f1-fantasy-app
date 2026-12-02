@@ -14,6 +14,7 @@ import { GridTile } from './GridTile';
 import { GridTileSheet, sheetTargetFor, type SheetTarget } from './GridTileSheet';
 import { computeTiles, rosterRacePoints, openSlotCount, lineupStatus, rosterConstructor } from './tileState';
 import type { FantasyTeam, LeagueMember } from '../../types';
+import { teamSeasonPoints } from './seasonPoints';
 
 interface Props {
   member: LeagueMember;
@@ -91,7 +92,7 @@ export function GridMemberTeam({ member, leagueId }: Props) {
             <View style={{ gap: 2, flexShrink: 1 }}>
               <MonoLabel>SEASON PTS</MonoLabel>
               <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: family.ui.black, fontSize: scaled(56), lineHeight: scaled(56) * 0.95, letterSpacing: -scaled(56) * 0.05, color: colors.text.primary, includeFontPadding: false }}>
-                {((team.totalPoints ?? 0) + (team.lockedPoints ?? 0)).toLocaleString()}
+                {teamSeasonPoints(team).toLocaleString()}
               </Text>
             </View>
             <View style={{ flexDirection: 'row', gap: 18, alignItems: 'flex-end' }}>
