@@ -1,4 +1,4 @@
-next_id: 186
+next_id: 187
 features:
   - id: F-001
     name: Pre-AIDLC baseline
@@ -2396,3 +2396,15 @@ features:
       - history
       - season
       - league
+  - id: F-186
+    name: "UC: link solo league owners' teams"
+    summary: "One-off repair script: links a league owner's only team to the one-member league they own when the team was never linked (league created before the team), then re-sets that member's totals; test accounts and any ambiguity skipped. Also counts status-less legacy member docs as approved in the F-185 relink"
+    status: planned
+    spec: .aidlc/specs/F-186.md
+    created_at: 2026-12-02
+    keywords:
+      - link
+      - solo
+      - league
+      - owners
+      - teams
