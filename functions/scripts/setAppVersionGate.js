@@ -41,8 +41,8 @@
 // version" banner too (current >= minVersion but < latestVersion), so the message carries no
 // version number and no "to keep playing": it has to read right on both screens.
 //
-// latestVersion IS the banner (owner, 2026-12-02): every device below it sees a one-time, dismissible
-// "Update available" card at launch. It was a stale 2.1.7 until then, so nobody saw it. Moved to
+// latestVersion IS the banner (owner, 2026-12-02): every device below it sees a dismissible "Update
+// available" card at launch; dismissal is not saved, so it returns on each cold start until they update. It was a stale 2.1.7 until then, so nobody saw it. Moved to
 // 2.11.0 before the Abu Dhabi finale because builds before 2.11.0 still carry the start-up prune
 // that cleared a live team's league link (F-185). It has the same store precondition as the floor,
 // for a softer reason: a banner for a version a store does not have yet sends those users to a page
@@ -56,6 +56,7 @@
 //   node scripts/setAppVersionGate.js                        # dry run: show live vs desired
 //   node scripts/setAppVersionGate.js --apply                # write DESIRED
 //   node scripts/setAppVersionGate.js --minVersion=2.3.2 --apply   # a lower floor on a hand run
+//   node scripts/setAppVersionGate.js --latestVersion=2.11.0        # a different banner on a hand run
 //
 // The uc-script op kind passes only --apply, so through `aidlc op` the flag is not reachable:
 // to move the floor in production, edit DESIRED here, commit, and raise a new uc-script op.
@@ -96,10 +97,12 @@ const KNOWN_LIVE = {
 
 const STORES = ['play', 'appStore', 'amazon'];
 
+const parse = (v) => v.split('.').map((n) => parseInt(n, 10));
+/** a <= b, both as [major, minor, patch] */
+const lte = (a, b) => { for (let i = 0; i < 3; i++) { if (a[i] !== b[i]) return a[i] < b[i]; } return true; };
+
 /** The oldest version live in any store, as [major, minor, patch]. */
 function oldestLive() {
-  const parse = (v) => v.split('.').map((n) => parseInt(n, 10));
-  const lte = (a, b) => { for (let i = 0; i < 3; i++) { if (a[i] !== b[i]) return a[i] < b[i]; } return true; };
   return STORES.map((k) => {
     const v = KNOWN_LIVE[k];
     if (!/^\d+\.\d+\.\d+$/.test(v || '')) {
@@ -117,8 +120,6 @@ function oldestLive() {
  * --minVersion flag too, not just DESIRED.
  */
 function refuseIfItWouldLockAnyoneOut(floor) {
-  const parse = (v) => v.split('.').map((n) => parseInt(n, 10));
-  const lte = (a, b) => { for (let i = 0; i < 3; i++) { if (a[i] !== b[i]) return a[i] < b[i]; } return true; };
   const oldest = oldestLive();
   if (!lte(parse(floor), oldest)) {
     const which = STORES.filter((k) => KNOWN_LIVE[k] === oldest.join('.'));
@@ -137,8 +138,6 @@ function refuseIfItWouldLockAnyoneOut(floor) {
  * above the banner means the banner never shows). Checked before anything connects.
  */
 function refuseIfBannerIsAhead(latest, floor) {
-  const parse = (v) => v.split('.').map((n) => parseInt(n, 10));
-  const lte = (a, b) => { for (let i = 0; i < 3; i++) { if (a[i] !== b[i]) return a[i] < b[i]; } return true; };
   const oldest = oldestLive();
   if (!lte(parse(latest), oldest)) {
     console.error(
@@ -197,9 +196,9 @@ function blockFor(argv) {
   for (const a of argv) {
     const m = a.match(/^--([^=]+)(?:=(.*))?$/);
     if (m && m[1] === 'apply') { console.error('--apply takes no value. Nothing was written.'); process.exit(2); }
-    if (!m || m[1] !== 'minVersion') { console.error(`"${a}" is not a flag this script understands. Nothing was written.`); process.exit(2); }
-    if (!VERSION.test(m[2] || '')) { console.error('--minVersion must be MAJOR.MINOR.PATCH'); process.exit(2); }
-    block.minVersion = m[2];
+    if (!m || (m[1] !== 'minVersion' && m[1] !== 'latestVersion')) { console.error(`"${a}" is not a flag this script understands. Nothing was written.`); process.exit(2); }
+    if (!VERSION.test(m[2] || '')) { console.error(`--${m[1]} must be MAJOR.MINOR.PATCH`); process.exit(2); }
+    block[m[1]] = m[2];
   }
   return block;
 }
