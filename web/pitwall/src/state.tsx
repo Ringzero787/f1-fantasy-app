@@ -4,7 +4,7 @@ import type { Lineup, Payload } from './data/types';
 import type { MarketPrices, RealTeam } from './data/team';
 import { NO_PASS, type PassState } from './data/access';
 import { coverage, type Coverage } from './data/coverage';
-import { ACE_MAX_PRICE, CONTRACT_LENGTH, aceFrozen, planSave, type Plan } from './data/team';
+import { ACE_MAX_PRICE, CONTRACT_LENGTH, MAX_IN_A_ROW, aceFrozen, planSave, priorStreak, type Plan } from './data/team';
 import { EMPTY_PREFS, markRead as markReadPrefs, rate as ratePrefs, type Rating, type WirePrefs } from './data/wire';
 import type { PageName } from './lib/router';
 
@@ -46,6 +46,8 @@ export interface DoneCall { key: string; kind: Rec['kind']; title: string; out: 
 export interface RealContext { team: RealTeam; /** every team this user owns, for the switcher */ teams: RealTeam[]; market: MarketPrices; completedRaces: number }
 
 interface Store {
+  /** F-189: a signed-in reader whose team read answered "none" (not loading, not failed) */
+  noTeam: boolean;
   payload: Payload;
   /** which parts of the payload carry real data, so a page can say "not published yet" instead of showing a zero */
   has: Coverage;
@@ -104,7 +106,7 @@ export const useStore = (): Store => {
   return s;
 };
 
-export function StoreProvider({ payload, lineup, real, pass = NO_PASS, checkoutFn, selectTeam, saver: saverIn, wire: wireIn, onWire, go, displayName = null, renameTeam, renameUser, children }: { payload: Payload; lineup: Lineup; real: RealContext | null; pass?: PassState; checkoutFn?: () => Promise<string>; selectTeam?: (id: string) => void; saver?: (lineup: Lineup, onStatus: (s: string | null) => void, expect?: { bankAfter: number }) => Promise<Lineup>; wire?: WirePrefs; onWire?: (prefs: WirePrefs) => void; go: (p: PageName) => void; displayName?: string | null; renameTeam?: (name: string) => Promise<void>; renameUser?: (name: string) => Promise<void>; children: ReactNode }) {
+export function StoreProvider({ noTeam = false, payload, lineup, real, pass = NO_PASS, checkoutFn, selectTeam, saver: saverIn, wire: wireIn, onWire, go, displayName = null, renameTeam, renameUser, children }: { noTeam?: boolean; payload: Payload; lineup: Lineup; real: RealContext | null; pass?: PassState; checkoutFn?: () => Promise<string>; selectTeam?: (id: string) => void; saver?: (lineup: Lineup, onStatus: (s: string | null) => void, expect?: { bankAfter: number }) => Promise<Lineup>; wire?: WirePrefs; onWire?: (prefs: WirePrefs) => void; go: (p: PageName) => void; displayName?: string | null; renameTeam?: (name: string) => Promise<void>; renameUser?: (name: string) => Promise<void>; children: ReactNode }) {
   const [saving, setSaving] = useState<string | null>(null);
   const [checkout, setCheckout] = useState<string | null>(null);
   const [ui, setUi] = useState<UIState>(() => ({
@@ -139,6 +141,8 @@ export function StoreProvider({ payload, lineup, real, pass = NO_PASS, checkoutF
     if (!real || !plan) return purseOf(payload, ui.lineup);
     const unavailable = new Set<string>();
     for (const [id, until] of Object.entries(real.team.driverLockouts ?? {})) if (typeof until === 'number' && until > real.completedRaces) unavailable.add(id);
+    // F-169/F-189: sold this window after six in a row — the server refuses the re-buy
+    for (const id of Object.keys(real.team.driverStreaks ?? {})) if (priorStreak(real.team.driverStreaks, id, real.completedRaces) >= MAX_IN_A_ROW) unavailable.add(id);
     // A blocked plan stopped partway through its steps, so its running total is not a bank anyone
     // has: fall back to the last one the game agreed with.
     return { room: plan.blocked ? real.team.budget : plan.bankAfter, unavailable };
@@ -170,7 +174,7 @@ export function StoreProvider({ payload, lineup, real, pass = NO_PASS, checkoutF
   const markRead = useCallback((key: string) => changeWire((w) => markReadPrefs(w, key, Date.now())), [changeWire]);
   const rateNews = useCallback((key: string, rating: Rating) => changeWire((w) => ratePrefs(w, key, rating)), [changeWire]);
   const store = useMemo<Store>(() => ({
-    payload, has, wire, purse, plan, markRead, rateNews, ui, go, real, saving, pass, checkout,
+    noTeam, payload, has, wire, purse, plan, markRead, rateNews, ui, go, real, saving, pass, checkout,
     startCheckout: async () => {
       if (!checkoutFn) { toast('Checkout is not available in this preview.'); return; }
       setCheckout('starting');
@@ -275,7 +279,7 @@ export function StoreProvider({ payload, lineup, real, pass = NO_PASS, checkoutF
     }),
     toast,
     selectTeam: (id: string) => { selectTeam?.(id); patch(() => ({ slot: null })); },
-  }), [payload, has, wire, purse, plan, markRead, rateNews, ui, go, patch, toast, real, saver, saving, pass, checkout, checkoutFn, selectTeam, displayName, renameTeam, renameUser]);
+  }), [noTeam, payload, has, wire, purse, plan, markRead, rateNews, ui, go, patch, toast, real, saver, saving, pass, checkout, checkoutFn, selectTeam, displayName, renameTeam, renameUser]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

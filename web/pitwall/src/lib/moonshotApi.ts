@@ -7,6 +7,20 @@ import { callable, firestore } from './firebase';
 import { SEASON } from './env';
 import { toCall, toLiveDoc, type BoardCall, type LivePositionsDoc, type MoonshotCall, type MoonshotMenu, type MoonshotModelDoc, type MoonshotQuote, type PredictionType, type StakeCurrency } from '../data/moonshot';
 
+/**
+ * F-189: the reward cap the server checks every POINTS stake against (`config/app.moonshot`, which
+ * any signed-in reader may read). Unreadable: no cap shown — the server still refuses, as before.
+ */
+export async function loadRewardCap(): Promise<number> {
+  try {
+    const { m, db } = await firestore();
+    const v = (await m.getDoc(m.doc(db, 'config', 'app'))).data()?.moonshot?.maxSingleRewardPoints;
+    return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 1000;   // functions/src/moonshot/config.ts DEFAULT_CONFIG
+  } catch {
+    return Number.POSITIVE_INFINITY;
+  }
+}
+
 export interface CurrentRace { raceId: string; round: number; name: string; status: string }
 
 /** The round being run, else the next one — the same choice loadAccount makes; the id is what the callables need. */

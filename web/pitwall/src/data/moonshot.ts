@@ -105,6 +105,19 @@ export const currencyWord = (c: StakeCurrency): string => (c === 'POINTS' ? 'poi
 export const outcomeLine = (stake: number, potentialReward: number): string => `Hit ${signed(potentialReward)} · Miss ${signed(-stake)}`;
 
 /** The three stake levels with the design's labels; a fourth level or more is unlabelled. */
+/**
+ * F-182/F-189: which stakes the server would accept for this prediction. A POINTS stake whose
+ * reward (Math.round(stake × multiplier), the server's rounding in eligibility.ts) passes
+ * `maxSingleRewardPoints` is refused there, so it is shown greyed instead. CASH has no cap; an
+ * unknown multiplier (EXACT FINISH is priced by the quote) disables nothing. Mirrors the app's
+ * src/simple/grid/moonshot.ts stakeLimits.
+ */
+export function stakeLimits<T extends { amount: number }>(stakes: T[], currency: StakeCurrency, multiplier: number | null | undefined, cap: number): { stakes: Array<T & { disabled: boolean }>; anyDisabled: boolean; noneFit: boolean } {
+  const capped = currency === 'POINTS' && typeof multiplier === 'number' && Number.isFinite(multiplier) && Number.isFinite(cap);
+  const out = stakes.map((s) => ({ ...s, disabled: capped && Math.round(s.amount * (multiplier as number)) > cap }));
+  return { stakes: out, anyDisabled: out.some((s) => s.disabled), noneFit: out.length > 0 && out.every((s) => s.disabled) };
+}
+
 export function stakeOptions(levels: number[]): Array<{ amount: number; label: string }> {
   const labels = ['Cautious', 'Bold', 'All-in'];
   return levels.map((amount, i) => ({ amount, label: levels.length <= 3 && i < labels.length ? labels[i] : '' }));

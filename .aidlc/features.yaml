@@ -1,4 +1,4 @@
-next_id: 189
+next_id: 190
 features:
   - id: F-001
     name: Pre-AIDLC baseline
@@ -2431,3 +2431,15 @@ features:
       - points
       - moonshot
       - total
+  - id: F-189
+    name: "UC: Pit Wall Lineup Lab catches up with the game"
+    summary: "The portal Lineup Lab saves in one all-or-nothing applyLineupSecure call (warmed on open) instead of four callables; buys ask for the F-169 contract the server gives (season end, six in a row) and show it; lockout errors read as lockouts; Moonshot stakes over the reward cap are greyed; a signed-in player with no team sees a labelled example; the app's constructor ace is shown; saves are logged to transactions"
+    status: planned
+    spec: .aidlc/specs/F-189.md
+    created_at: 2026-12-05
+    keywords:
+      - pitwall
+      - lineup
+      - lab
+      - contract
+      - save

@@ -6,11 +6,12 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '../state';
 import { useMoonshot } from '../lib/moonshotStore';
+import { loadRewardCap } from '../lib/moonshotApi';
 import { Locked } from './Locked';
 import { AsTable, Empty, Lbl, Pill, Row } from './bits';
 import {
   callOpen, chancePct, coveredPositions, currencyWord, declarationLine, distributionBars, liveChip, liveState, moonshotErrorText, multiplierLabel, outcomeLine, predictionLabel,
-  predictionSentence, quoteFresh, sameTerms, settledLine, signed, stakeOptions, statsLines, type MoonshotMenu, type MoonshotQuote, type PredictionType, type StakeCurrency,
+  predictionSentence, quoteFresh, sameTerms, settledLine, signed, stakeLimits, stakeOptions, statsLines, type MoonshotMenu, type MoonshotQuote, type PredictionType, type StakeCurrency,
 } from '../data/moonshot';
 
 type Step = 'currency' | 'prediction' | 'stake' | 'confirm';
@@ -38,6 +39,9 @@ export function MoonshotPanel({ driverId, driverName }: { driverId: string; driv
   const [prediction, setPrediction] = useState<PredictionType | null>(null);
   const [target, setTarget] = useState<number | null>(null);
   const [stake, setStake] = useState<number | null>(null);
+  // F-189: the reward cap, read once per panel; Infinity until read (nothing greyed, the server decides)
+  const [cap, setCap] = useState<number>(Number.POSITIVE_INFINITY);
+  useEffect(() => { let live = true; void loadRewardCap().then((c) => { if (live) setCap(c); }); return () => { live = false; }; }, []);
   const [quote, setQuote] = useState<MoonshotQuote | 'loading' | null>(null);
   const [busy, setBusy] = useState(false);
   const [termsChanged, setTermsChanged] = useState(false);
@@ -170,12 +174,21 @@ export function MoonshotPanel({ driverId, driverName }: { driverId: string; driv
     <>
       {head}{doubleDown}
       <div className="th"><Lbl>Choose your risk</Lbl><span className="mut">{driverName} — {predictionLabel(prediction!, target)}{chosen ? ` · ${chancePct(chosen.probability)} · ${chosen.band} ${multiplierLabel(chosen.multiplier)}` : ''}</span></div>
-      {stakeOptions(menu.stakes[currency]).map((s) => (
-        <Row key={s.amount} cols="1fr auto" onClick={() => pickStake(s.amount)} selected={stake === s.amount} label={`${s.amount} ${currencyWord(currency)}${s.label ? `, ${s.label}` : ''}`}>
-          <span><b>{s.amount.toLocaleString()} {currencyWord(currency)}</b>{s.label ? <><br /><span className="mut">{s.label}</span></> : null}</span>
-          <span className="num">{quote === 'loading' && stake === s.amount ? '…' : ''}</span>
-        </Row>
-      ))}
+      {(() => {
+        // F-182/F-189: a POINTS stake whose reward would pass the cap is greyed, as in the app
+        const limits = stakeLimits(stakeOptions(menu.stakes[currency]), currency, exact ? null : chosen?.multiplier, cap);
+        return <>
+          {limits.stakes.map((s) => s.disabled ? (
+            <Row key={s.amount} cols="1fr auto"><span className="mut" aria-disabled="true"><b>{s.amount.toLocaleString()} {currencyWord(currency)}</b><br />Over the {cap.toLocaleString()}-point reward cap</span><span /></Row>
+          ) : (
+            <Row key={s.amount} cols="1fr auto" onClick={() => pickStake(s.amount)} selected={stake === s.amount} label={`${s.amount} ${currencyWord(currency)}${s.label ? `, ${s.label}` : ''}`}>
+              <span><b>{s.amount.toLocaleString()} {currencyWord(currency)}</b>{s.label ? <><br /><span className="mut">{s.label}</span></> : null}</span>
+              <span className="num">{quote === 'loading' && stake === s.amount ? '…' : ''}</span>
+            </Row>
+          ))}
+          {limits.anyDisabled ? <span className="mut">{limits.noneFit ? `No stake fits: one Moonshot can win at most ${cap.toLocaleString()} points. Try an easier prediction or cash.` : `One Moonshot can win at most ${cap.toLocaleString()} points.`}</span> : null}
+        </>;
+      })()}
       {refusal}
       <div className="srow">{back('prediction')}</div>
       {depth}

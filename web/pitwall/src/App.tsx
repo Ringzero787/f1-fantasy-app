@@ -37,7 +37,7 @@ import { Boundary } from './ui/Boundary';
 
 const PAGE: Record<PageName, () => ReactElement> = { BRIEFING: Briefing, BOARD: Board, CIRCUIT: Circuit, 'PACE LAB': PaceLab, MARKET: Market, 'LINEUP LAB': LineupLab, SEASON: Season, WIRE: Wire };
 
-function Portal({ account, real, pass, published, league, reloadReal, reloadAccount, selectTeam, checkoutFn, wire, onWire, onSignOut, displayName, onDisplayName }: { account: Account | null; reloadAccount?: () => Promise<void>; displayName?: string | null; onDisplayName?: (name: string) => void; real: RealContext | null; pass?: PassState; published?: Payload | null; league?: LeagueDoc | null; reloadReal?: () => Promise<RealContext | null>; selectTeam?: (id: string) => void; checkoutFn?: () => Promise<string>; wire?: WirePrefs; onWire?: (prefs: WirePrefs) => void; onSignOut?: () => void }) {
+function Portal({ noTeam = false, account, real, pass, published, league, reloadReal, reloadAccount, selectTeam, checkoutFn, wire, onWire, onSignOut, displayName, onDisplayName }: { noTeam?: boolean; account: Account | null; reloadAccount?: () => Promise<void>; displayName?: string | null; onDisplayName?: (name: string) => void; real: RealContext | null; pass?: PassState; published?: Payload | null; league?: LeagueDoc | null; reloadReal?: () => Promise<RealContext | null>; selectTeam?: (id: string) => void; checkoutFn?: () => Promise<string>; wire?: WirePrefs; onWire?: (prefs: WirePrefs) => void; onSignOut?: () => void }) {
   const [page, go] = usePage();
   // The published payload when the worker has put one out and the rules let this user read it;
   // the browser-generated example set otherwise, which labels itself on every page.
@@ -58,8 +58,10 @@ function Portal({ account, real, pass, published, league, reloadReal, reloadAcco
     // agreed to the new number, so nothing is written.
     if (expect && Math.round(plan.bankAfter) !== Math.round(expect.bankAfter)) throw new Error('Prices moved since this was shown. Look again before swapping.');
     if (!plan.changed && ace.to === null) return target;
+    const uid = auth().currentUser?.uid;
+    if (!uid) throw new Error('You are signed out. Sign in again and retry.');
     try {
-      await executePlan(fresh.team.id, plan, ace.to, (p) => onStatus(p.step ? `Saving ${p.done + 1} of ${p.total}…` : null));
+      await executePlan(fresh.team, uid, plan, ace.to, (p) => onStatus(p.step ? (p.total > 1 ? `Saving ${p.done + 1} of ${p.total}…` : 'Saving…') : null));
     } catch (e) {
       await reloadReal();
       throw new Error(saveErrorText(e));
@@ -72,7 +74,7 @@ function Portal({ account, real, pass, published, league, reloadReal, reloadAcco
   const renameTeam = real && reloadReal ? async (name: string) => { try { await renameTeamApi(real.team.id, name); } catch (e) { throw new Error(renameErrorText(e)); } await reloadReal(); await reloadAccount?.(); } : undefined;
   const renameUser = onDisplayName ? async (name: string) => { try { await renameUserApi(name); } catch (e) { throw new Error(renameErrorText(e)); } onDisplayName(name); } : undefined;
   return (
-    <StoreProvider key={real?.team.id ?? 'example'} payload={payload} lineup={lineup} real={real} pass={pass} checkoutFn={checkoutFn} selectTeam={selectTeam} saver={saver} wire={wire} onWire={onWire} go={go} displayName={displayName ?? null} renameTeam={renameTeam} renameUser={renameUser}>
+    <StoreProvider key={real?.team.id ?? 'example'} noTeam={noTeam} payload={payload} lineup={lineup} real={real} pass={pass} checkoutFn={checkoutFn} selectTeam={selectTeam} saver={saver} wire={wire} onWire={onWire} go={go} displayName={displayName ?? null} renameTeam={renameTeam} renameUser={renameUser}>
       <MoonshotProvider team={real?.team ?? null}>
       <Wrap>
         <ContextBar page={page} account={account} onSignOut={onSignOut} />
@@ -134,6 +136,8 @@ export function App() {
   const [displayName, setDisplayName] = useState<string | null>(null);
   // F-155: undefined until checked; null = in season
   const [offseason, setOffseason] = useState<OffSeason | null | undefined>(undefined);
+  // F-189: the team read has answered "none" — not still loading, not failed
+  const [noTeam, setNoTeam] = useState(false);
   // after a rename the shell's bar re-reads the team document; a sign-out mid-flight drops the result
   const reloadAccount = useCallback(async () => { const uid = uidRef.current; if (!uid) return; const a = await loadAccount(uid).catch(() => EMPTY_ACCOUNT); if (uidRef.current === uid) setAccount(a); }, []);
 
@@ -165,6 +169,7 @@ export function App() {
       // A sign-out and sign-in while this was in flight must not show one account another's team.
       if (uidRef.current !== uid) return null;
       const teams = snapGenRef.current !== gen && snapTeamsRef.current ? snapTeamsRef.current : fetched;
+      setNoTeam(teams.length === 0);
       if (teams.length === 0) { setReal(null); loadedRef.current = true; return null; }
       // Keep the chosen team across a reload; fall back to the first when it is gone.
       const next: RealContext = { team: teams.find((t) => t.id === teamIdRef.current) ?? teams[0], teams, market, completedRaces: market.completedRaces };
@@ -248,6 +253,7 @@ export function App() {
   const onWire = useCallback((prefs: WirePrefs) => { if (uid) void saveWirePrefs(uid, prefs); }, [uid]);
 
   useEffect(() => {
+    setNoTeam(false);
     if (!uid) { setReal(null); teamIdRef.current = null; return; }
     let live = true;
     loadAccount(uid).then((a) => { if (live) { setAccount(a); if (a.displayName) setDisplayName(a.displayName); } }).catch(() => { if (live) setAccount(EMPTY_ACCOUNT); });
@@ -352,7 +358,7 @@ export function App() {
       </main>
     );
   }
-  return <Portal account={account} real={real} pass={pass} published={current} league={league} reloadReal={reloadReal} reloadAccount={reloadAccount} selectTeam={selectTeam} checkoutFn={checkoutFn} wire={wirePrefs} onWire={onWire} onSignOut={() => void signOut(auth())} displayName={displayName} onDisplayName={setDisplayName} />;
+  return <Portal noTeam={noTeam} account={account} real={real} pass={pass} published={current} league={league} reloadReal={reloadReal} reloadAccount={reloadAccount} selectTeam={selectTeam} checkoutFn={checkoutFn} wire={wirePrefs} onWire={onWire} onSignOut={() => void signOut(auth())} displayName={displayName} onDisplayName={setDisplayName} />;
 }
 
 const EXPIRED = 'That sign-in link has expired or was already used. Sign in below, or open Pit Wall from the app again.';
