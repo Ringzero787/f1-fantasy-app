@@ -179,7 +179,7 @@ export function MoonshotPanel({ driverId, driverName }: { driverId: string; driv
         const limits = stakeLimits(stakeOptions(menu.stakes[currency]), currency, exact ? null : chosen?.multiplier, cap);
         return <>
           {limits.stakes.map((s) => s.disabled ? (
-            <Row key={s.amount} cols="1fr auto"><span className="mut"><b>{s.amount.toLocaleString()} {currencyWord(currency)}</b><br />Over the {cap.toLocaleString()}-point reward cap</span><span /></Row>
+            <Row key={s.amount} cols="1fr auto"><span className="mut" aria-disabled="true"><b>{s.amount.toLocaleString()} {currencyWord(currency)}</b><br />Over the {cap.toLocaleString()}-point reward cap</span><span /></Row>
           ) : (
             <Row key={s.amount} cols="1fr auto" onClick={() => pickStake(s.amount)} selected={stake === s.amount} label={`${s.amount} ${currencyWord(currency)}${s.label ? `, ${s.label}` : ''}`}>
               <span><b>{s.amount.toLocaleString()} {currencyWord(currency)}</b>{s.label ? <><br /><span className="mut">{s.label}</span></> : null}</span>

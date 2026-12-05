@@ -74,8 +74,11 @@ export function RealRoster() {
 export function SavePreview({ plan, aceTo, onCancel, onConfirm }: { plan: Plan; aceTo: string | null; onCancel: () => void; onConfirm: () => void }) {
   const { real } = useStore();
   const aceName = aceTo ? real?.market.drivers[aceTo]?.name ?? aceTo : null;
-  // F-189: the two aces are exclusive, so a driver ace replaces the app's constructor ace
-  const ctorAce = aceTo && real?.team.aceConstructorId ? real.market.constructors[real.team.aceConstructorId]?.name ?? real.team.aceConstructorId : null;
+  // F-189: the ace write clears the app's constructor ace (they are exclusive) — say so, unless this
+  // save sells that constructor anyway
+  const heldAce = real?.team.aceConstructorId ?? null;
+  const sold = !!heldAce && plan.steps.some((s) => s.op === 'removeConstructor' && s.id === heldAce);
+  const ctorAce = aceTo !== null && heldAce && !sold ? real?.market.constructors[heldAce]?.name ?? heldAce : null;
   return (
     <div className="cmp" role="dialog" aria-label="Confirm lineup save">
       <span className="lbl">Save lineup</span>
@@ -87,7 +90,7 @@ export function SavePreview({ plan, aceTo, onCancel, onConfirm }: { plan: Plan; 
           <span className={`num ${'returns' in s ? 'pos' : ''}`}>{'returns' in s ? `+${money(s.returns)}` : `−${money(s.cost)}`}</span>
         </div>
       ))}
-      {aceTo !== null ? <div className="cmpr" style={{ gridTemplateColumns: '1fr auto' }}><span><b>{aceTo ? `Ace on ${aceName}` : 'Clear the ace'}</b>{ctorAce ? <><br /><span className="warn">Replaces your constructor ace on {ctorAce}</span></> : null}</span><span className="mut">2× points</span></div> : null}
+      {aceTo !== null ? <div className="cmpr" style={{ gridTemplateColumns: '1fr auto' }}><span><b>{aceTo ? `Ace on ${aceName}` : 'Clear the ace'}</b>{ctorAce ? <><br /><span className="warn">{aceTo ? 'Replaces' : 'Also clears'} your constructor ace on {ctorAce}</span></> : null}</span><span className="mut">2× points</span></div> : null}
       <div className="cmpr" style={{ gridTemplateColumns: '1fr auto' }}><span className="lbl">Bank after</span><span className="num">{money(plan.bankAfter)}</span></div>
       <p className="mut" style={{ margin: 0, fontSize: 11 }}>Fees and prices shown are estimates that match the server's rules; the server has the final say, and if it refuses any step nothing is changed.</p>
       <div className="th" style={{ justifyContent: 'flex-start' }}>

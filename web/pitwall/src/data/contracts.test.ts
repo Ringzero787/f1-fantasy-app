@@ -33,6 +33,12 @@ describe('planSave asks for the contract the server will give', () => {
     expect(plan.blocked).toBeNull();
     expect(plan.steps.filter((s) => 'contractLength' in s).map((s) => ('contractLength' in s ? s.contractLength : -1))).toEqual([1, 1]);
   });
+  it('a constructor swap near the end of the season asks for what is left', () => {
+    const held = { constructorId: 'old', name: 'OLD', purchasePrice: 40, currentPrice: 40, contractLength: 3, racesHeld: 3 };
+    const plan = planSave({ ...team(), constructor: held }, { drivers: ['a'], ctor: 'c', ace: '' }, { ...market(2), constructors: { c: { price: 50, name: 'C' }, old: { price: 40, name: 'OLD' } } }, CONTRACT_LENGTH, 23);
+    expect(plan.steps.map((s) => s.op)).toEqual(['removeConstructor', 'setConstructor']);
+    expect(plan.steps[1]).toMatchObject({ contractLength: 2 });
+  });
   it('refuses a driver re-bought after six in a row, before anything is sent', () => {
     const plan = planSave(team({ driverStreaks: { b: { held: 6, atRace: 24 } } }), { drivers: ['a', 'b'], ctor: '', ace: '' }, market(1), CONTRACT_LENGTH, 24);
     expect(plan.blocked).toMatch(/6 races in a row/);

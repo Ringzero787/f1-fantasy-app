@@ -17,11 +17,11 @@ import { MoonshotTile, useMoonshotEntry } from '../ui/Moonshot';
 import { LeagueTile } from '../ui/LeagueTile';
 
 export function LineupLab() {
-  const { payload: p, has, pass, ui, purse, plan, toggleSlot, swapInSlot, applyAct, setAce, save, reset, dirty, real, saving, selectTeam, signedIn } = useStore();
+  const { payload: p, has, pass, ui, purse, plan, toggleSlot, swapInSlot, applyAct, setAce, save, reset, dirty, real, saving, selectTeam, noTeam: noTeamYet } = useStore();
   // F-183/F-189: the save function's instance starts while the reader is still choosing, as in the app
   useEffect(() => { if (real) warmSave(); }, [real?.team.id]); // eslint-disable-line react-hooks/exhaustive-deps -- once per team, not per roster echo
   // F-189: signed in with no team yet — the example lineup is a what-if, never "your" numbers
-  const noTeam = !real && signedIn;
+  const noTeam = !real && noTeamYet;
   const [confirming, setConfirming] = useState(false);
   const moonshotOn = useMoonshotEntry();   // F-109: the Lab is where drivers are studied, so a call starts here too
   // With a real team the roster, bank and lock come from the server's documents; projections stay example data.

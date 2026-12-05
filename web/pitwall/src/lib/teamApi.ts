@@ -69,19 +69,27 @@ export function teamFromDoc(id: string, t: Record<string, unknown>): RealTeam {
 
 /**
  * Prices, and the season clock the server stamps purchases on: completed races (lockouts and streaks
- * are counted in them) and the races still to run, which no contract may outlast (F-169). One
- * equality query on the season — about 24 public documents — instead of a status filter.
+ * are counted in them) and the races still to run, which no contract may outlast (F-169). The season
+ * is the one the server scores (`config/app.currentSeason`, pinned by the rollover), else this
+ * build's; then one equality query on it — about 24 public documents — instead of a status filter.
  */
 export async function loadMarket(): Promise<MarketPrices & { completedRaces: number }> {
   const { m, db } = await firestore();
+  const season = await m.getDoc(m.doc(db, 'config', 'app')).then((d) => pinnedSeason(d.data()?.currentSeason)).catch(() => null) ?? SEASON;
   const [drivers, ctors, races] = await Promise.all([
     m.getDocs(m.collection(db, 'drivers')), m.getDocs(m.collection(db, 'constructors')),
-    m.getDocs(m.query(m.collection(db, 'races'), m.where('seasonId', '==', SEASON))),
+    m.getDocs(m.query(m.collection(db, 'races'), m.where('seasonId', '==', season))),
   ]);
   const out: MarketPrices = { drivers: {}, constructors: {} };
   drivers.forEach((d) => { const x = d.data(); out.drivers[d.id] = { price: num(x.price), name: typeof x.name === 'string' ? x.name : d.id, isActive: x.isActive !== false }; });
   ctors.forEach((d) => { const x = d.data(); out.constructors[d.id] = { price: num(x.price), name: typeof x.name === 'string' ? x.name : d.id }; });
   return { ...out, ...seasonClock(races.docs.map((d) => d.data())) };
+}
+
+/** The server's seasonId(): a four-digit year as a string or integer, else null. */
+export function pinnedSeason(v: unknown): string | null {
+  const s = typeof v === 'number' && Number.isInteger(v) ? String(v) : v;
+  return typeof s === 'string' && /^\d{4}$/.test(s) ? s : null;
 }
 
 /** Pure: the server's getSeasonClock over one season's race documents. No races: no cap. */
