@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { useStore } from '../state';
 import { ACE_MAX_PRICE, aceChange } from '../data/team';
 import { RealRoster, SavePreview } from '../ui/RealLineup';
+import { warmSave } from '../lib/teamApi';
 import { Empty, Arrow, AsTable, FitCell, Pill, TeamBar, Tile, Tr } from '../ui/bits';
 import { Compare } from '../ui/Compare';
 import { Locked } from '../ui/Locked';
@@ -16,7 +17,11 @@ import { MoonshotTile, useMoonshotEntry } from '../ui/Moonshot';
 import { LeagueTile } from '../ui/LeagueTile';
 
 export function LineupLab() {
-  const { payload: p, has, pass, ui, purse, plan, toggleSlot, swapInSlot, applyAct, setAce, save, reset, dirty, real, saving, selectTeam } = useStore();
+  const { payload: p, has, pass, ui, purse, plan, toggleSlot, swapInSlot, applyAct, setAce, save, reset, dirty, real, saving, selectTeam, signedIn } = useStore();
+  // F-183/F-189: the save function's instance starts while the reader is still choosing, as in the app
+  useEffect(() => { if (real) warmSave(); }, [real?.team.id]); // eslint-disable-line react-hooks/exhaustive-deps -- once per team, not per roster echo
+  // F-189: signed in with no team yet — the example lineup is a what-if, never "your" numbers
+  const noTeam = !real && signedIn;
   const [confirming, setConfirming] = useState(false);
   const moonshotOn = useMoonshotEntry();   // F-109: the Lab is where drivers are studied, so a call starts here too
   // With a real team the roster, bank and lock come from the server's documents; projections stay example data.
@@ -64,7 +69,7 @@ export function LineupLab() {
                     <button key={t.id} type="button" className="chip" aria-pressed={t.id === real.team.id} disabled={!!saving} onClick={() => selectTeam(t.id)}>{t.name}</button>
                   ))}
                 </span>
-              ) : <>Lineup · {real ? real.team.name : 'example'}</>}
+              ) : <>Lineup · {real ? real.team.name : noTeam ? 'example (you have no team yet)' : 'example'}</>}
               {' · '}{real?.team.isLocked ? <span className="gold">locked this weekend</span> : dirty ? <span className="warn">unsaved changes</span> : 'saved'}
             </span>
             <span className="mut">Tap a tile to see swaps</span>
@@ -72,9 +77,10 @@ export function LineupLab() {
           <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-end' }}>
             <div>{proj.complete ? <div className="big num">{proj.points}</div> : null}<span className="mut">{proj.complete ? 'Projected pts' : `No total: ${proj.missing} pick${proj.missing === 1 ? ' is' : 's are'} not projected here`}</span></div>
             <div><div className="h2 num">{money(plan ? plan.bankAfter : room)}</div><span className="mut">{plan && plan.changed ? 'Bank after this save' : 'Bank'}{real ? '' : ` of ${money(p.budget)}`}</span></div>
-            {real || !proj.complete ? null : <div><div className="h2 num">{Math.min(99, Math.round(18 + proj.points / 9))}%</div><span className="mut">League win chance</span></div>}
+            {real || noTeam || !proj.complete ? null : <div><div className="h2 num">{Math.min(99, Math.round(18 + proj.points / 9))}%</div><span className="mut">League win chance</span></div>}
           </div>
-          {real ? <RealRoster /> : <div className="lineup">{l.drivers.map((id) => tile(entity(p, id)!, false))}{tile(entity(p, l.ctor)!, true)}</div>}
+          {/* an example id the published payload does not carry is skipped, not a crash */}
+          {real ? <RealRoster /> : <div className="lineup">{l.drivers.map((id) => entity(p, id)).filter((e): e is Entity => !!e).map((e) => tile(e, false))}{entity(p, l.ctor) ? tile(entity(p, l.ctor)!, true) : null}</div>}
           {blocked && dirty ? <p className="err" role="alert" style={{ margin: 0 }}>{blocked}</p> : null}
           <div className="th">
             {real ? (
@@ -83,7 +89,7 @@ export function LineupLab() {
               <button type="button" className="cta" disabled={!dirty} onClick={() => void save()}>{dirty ? 'Keep this what-if' : 'No changes'}</button>
             )}
             <button type="button" className="ghost" onClick={reset} disabled={!!saving}>Reset</button>
-            <span className="mut">{real ? 'Saves through the same server rules as the app: budget, fees, contracts and locks are checked there.' : 'Sign in to edit your real team here.'}</span>
+            <span className="mut">{real ? 'Saves in one step through the same server rules as the app: budget, fees, contracts and locks are checked there, and a refused save changes nothing.' : noTeam ? 'Create your team in the Undercut app; it shows up here to edit.' : 'Sign in to edit your real team here.'}</span>
           </div>
           {confirming && plan ? <SavePreview plan={plan} aceTo={ace?.to ?? null} onCancel={() => setConfirming(false)} onConfirm={async () => { setConfirming(false); await save(); }} /> : null}
         </section>
@@ -138,7 +144,7 @@ export function LineupLab() {
                   ))}
                 </tbody>
               </table></div>
-              {purse.unavailable.size ? <span className="mut">{purse.unavailable.size} driver{purse.unavailable.size === 1 ? '' : 's'} you sold recently {purse.unavailable.size === 1 ? 'is' : 'are'} not listed: the game holds a sold driver back until the next race has been scored.</span> : null}
+              {purse.unavailable.size ? <span className="mut">{purse.unavailable.size} driver{purse.unavailable.size === 1 ? '' : 's'} {purse.unavailable.size === 1 ? 'is' : 'are'} not listed: a driver whose contract ran out, or who has been on your team six races in a row, sits out until the next race has been scored.</span> : null}
             </Tile>
           </>
         ) : (

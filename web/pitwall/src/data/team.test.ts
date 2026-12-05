@@ -34,7 +34,7 @@ describe('real team plan', () => {
   it('blocks a locked team, an over-budget lineup, a lockout, an inactive driver, and too many drivers', () => {
     expect(planSave({ ...team, isLocked: true }, { drivers: ['a', 'd'], ctor: 'x', ace: 'a' }, market, 3, 10).blocked).toMatch(/locked/);
     expect(planSave(team, { drivers: ['a', 'b', 'c', 'e'], ctor: 'x', ace: 'a' }, market, 3, 10).blocked).toMatch(/over your bank/);
-    expect(planSave(team, { drivers: ['a', 'b', 'c', 'gone'], ctor: 'x', ace: 'a' }, market, 3, 8).blocked).toMatch(/cannot come back/);
+    expect(planSave(team, { drivers: ['a', 'b', 'c', 'gone'], ctor: 'x', ace: 'a' }, market, 3, 8).blocked).toMatch(/sits out until after the next race/);
     expect(planSave(team, { drivers: ['a', 'b', 'c', 'gone'], ctor: 'x', ace: 'a' }, market, 3, 9).blocked).toBeNull();
     expect(planSave(team, { drivers: ['a', 'b', 'c', 'dead'], ctor: 'x', ace: 'a' }, market, 3, 10).blocked).toMatch(/not active/);
     expect(planSave(team, { drivers: ['a', 'b', 'c', 'd', 'e', 'gone'], ctor: 'x', ace: 'a' }, market, 3, 10).blocked).toMatch(/at most 5/);

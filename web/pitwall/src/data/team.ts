@@ -2,10 +2,10 @@
  * The user's REAL team, as the app stores it, and the plan to move it to a what-if lineup
  * through the server callables (F-073). Pure: every rule here is unit-tested.
  *
- * The web never writes `fantasyTeams`. A save replays the diff as callable calls, in the same
- * order the app's Pick Team uses: driver sells, constructor change, driver buys. Budget, fees,
- * contracts and locks stay server-authoritative; the numbers shown before saving are estimates
- * that mirror the server's quoteSale exactly.
+ * The web never writes `fantasyTeams` rosters. A save sends the diff to applyLineupSecure as one
+ * plan (F-176/F-189), which applies it in the app's order — driver sells, constructor change, driver
+ * buys — all or nothing. Budget, fees, contracts and locks stay server-authoritative; the numbers
+ * shown before saving are estimates that mirror the server's quoteSale and contract rules.
  */
 import type { Lineup } from './types';
 
@@ -43,11 +43,41 @@ export interface RealTeam {
   totalPoints: number;
   lockedPoints: number;
   driverLockouts: Record<string, number>;
+  /**
+   * F-169: drivers sold in the current window, with the races they had been held in a row and the
+   * race count at the sale. A re-buy in the same window continues that run (F-189).
+   */
+  driverStreaks?: Record<string, { held: number; atRace: number }>;
+  /** the app's constructor ace (2× the constructor); exclusive with the driver ace (F-189: shown, kept) */
+  aceConstructorId?: string | null;
 }
 
 export const TEAM_SIZE = 5;
 export const BUDGET = 1000;
+/** the length a purchase asks for, as the app's default; the server clamps it (F-169), and so does planSave */
 export const CONTRACT_LENGTH = 3;
+/** F-169, mirrors functions/src/teams/contractRules.ts */
+export const MAX_CONTRACT_LENGTH = 6;
+export const MAX_IN_A_ROW = 6;
+
+/** Races this team already held `driverId` in a row, when it sold them in this same window (contractRules.priorStreak). */
+export function priorStreak(streaks: RealTeam['driverStreaks'], driverId: string, completedRaces: number): number {
+  const e = streaks && Object.prototype.hasOwnProperty.call(streaks, driverId) ? streaks[driverId] : undefined;
+  if (!e || typeof e.held !== 'number' || e.atRace !== completedRaces) return 0;
+  return Math.max(0, Math.floor(e.held));
+}
+
+/**
+ * The contract a purchase actually gets: the server's allowedContractLength. Never past the season's
+ * last race, never past six in a row with one driver; 0 means the driver cannot be bought now.
+ * `racesLeft` null (the season could not be read) caps nothing but the six, as the server does.
+ */
+export function contractFor(requested: number, racesLeft: number | null, prior = 0): number {
+  const streakRoom = MAX_IN_A_ROW - prior;
+  if (streakRoom <= 0) return 0;
+  const seasonRoom = racesLeft === null ? MAX_CONTRACT_LENGTH : Math.max(1, racesLeft);
+  return Math.max(1, Math.min(requested, MAX_CONTRACT_LENGTH, seasonRoom, streakRoom));
+}
 export const EARLY_TERMINATION_RATE = 0.03;
 export const ACE_MAX_PRICE = 200;
 
@@ -78,7 +108,12 @@ export interface Plan {
   changed: boolean;
 }
 
-export interface MarketPrices { drivers: Record<string, { price: number; name: string; isActive?: boolean }>; constructors: Record<string, { price: number; name: string }> }
+export interface MarketPrices {
+  drivers: Record<string, { price: number; name: string; isActive?: boolean }>;
+  constructors: Record<string, { price: number; name: string }>;
+  /** F-169: races of the season still to run (not completed, not cancelled); null if unread */
+  racesLeft?: number | null;
+}
 
 /**
  * @param completedRaces how many races have been completed (contract-expiry lockouts are stored in that unit)
@@ -116,7 +151,7 @@ export function planSave(team: RealTeam, target: Lineup, market: MarketPrices, c
   if (ctorChanged && target.ctor) {
     const m = market.constructors[target.ctor];
     if (!m) return { steps, bankAfter: bank, blocked: 'That constructor is not on the market.', changed: true };
-    steps.push({ op: 'setConstructor', id: target.ctor, name: m.name, cost: m.price, contractLength });
+    steps.push({ op: 'setConstructor', id: target.ctor, name: m.name, cost: m.price, contractLength: contractFor(contractLength, market.racesLeft ?? null) });
     bank -= m.price;
   }
   for (const id of target.drivers) if (id && !have.has(id)) {
@@ -124,8 +159,11 @@ export function planSave(team: RealTeam, target: Lineup, market: MarketPrices, c
     if (!m) return { steps, bankAfter: bank, blocked: 'That driver is not on the market.', changed: true };
     if (m.isActive === false) return { steps, bankAfter: bank, blocked: `${m.name} is not active this season.`, changed: true };
     const lockout = team.driverLockouts[id];
-    if (typeof lockout === 'number' && lockout > completedRaces) return { steps, bankAfter: bank, blocked: `${m.name} just left your team and cannot come back until after the next race.`, changed: true };
-    steps.push({ op: 'addDriver', id, name: m.name, cost: m.price, contractLength });
+    if (typeof lockout === 'number' && lockout > completedRaces) return { steps, bankAfter: bank, blocked: `${m.name} sits out until after the next race: a contract that ran out, or six races in a row.`, changed: true };
+    // F-169: a driver sold and re-bought in one window keeps the run; at six the driver sits out a race.
+    const length = contractFor(contractLength, market.racesLeft ?? null, priorStreak(team.driverStreaks, id, completedRaces));
+    if (length === 0) return { steps, bankAfter: bank, blocked: `${m.name} has been on this team ${MAX_IN_A_ROW} races in a row, so cannot be bought again until after the next race.`, changed: true };
+    steps.push({ op: 'addDriver', id, name: m.name, cost: m.price, contractLength: length });
     bank -= m.price;
   }
   const changed = steps.length > 0;

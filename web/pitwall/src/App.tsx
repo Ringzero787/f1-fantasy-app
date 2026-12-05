@@ -58,8 +58,10 @@ function Portal({ account, real, pass, published, league, reloadReal, reloadAcco
     // agreed to the new number, so nothing is written.
     if (expect && Math.round(plan.bankAfter) !== Math.round(expect.bankAfter)) throw new Error('Prices moved since this was shown. Look again before swapping.');
     if (!plan.changed && ace.to === null) return target;
+    const uid = auth().currentUser?.uid;
+    if (!uid) throw new Error('You are signed out. Sign in again and retry.');
     try {
-      await executePlan(fresh.team.id, plan, ace.to, (p) => onStatus(p.step ? `Saving ${p.done + 1} of ${p.total}…` : null));
+      await executePlan(fresh.team, uid, plan, ace.to, (p) => onStatus(p.step ? (p.total > 1 ? `Saving ${p.done + 1} of ${p.total}…` : 'Saving…') : null));
     } catch (e) {
       await reloadReal();
       throw new Error(saveErrorText(e));
@@ -72,7 +74,7 @@ function Portal({ account, real, pass, published, league, reloadReal, reloadAcco
   const renameTeam = real && reloadReal ? async (name: string) => { try { await renameTeamApi(real.team.id, name); } catch (e) { throw new Error(renameErrorText(e)); } await reloadReal(); await reloadAccount?.(); } : undefined;
   const renameUser = onDisplayName ? async (name: string) => { try { await renameUserApi(name); } catch (e) { throw new Error(renameErrorText(e)); } onDisplayName(name); } : undefined;
   return (
-    <StoreProvider key={real?.team.id ?? 'example'} payload={payload} lineup={lineup} real={real} pass={pass} checkoutFn={checkoutFn} selectTeam={selectTeam} saver={saver} wire={wire} onWire={onWire} go={go} displayName={displayName ?? null} renameTeam={renameTeam} renameUser={renameUser}>
+    <StoreProvider key={real?.team.id ?? 'example'} signedIn={!!onSignOut} payload={payload} lineup={lineup} real={real} pass={pass} checkoutFn={checkoutFn} selectTeam={selectTeam} saver={saver} wire={wire} onWire={onWire} go={go} displayName={displayName ?? null} renameTeam={renameTeam} renameUser={renameUser}>
       <MoonshotProvider team={real?.team ?? null}>
       <Wrap>
         <ContextBar page={page} account={account} onSignOut={onSignOut} />
