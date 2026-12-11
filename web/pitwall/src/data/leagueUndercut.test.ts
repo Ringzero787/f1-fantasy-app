@@ -44,13 +44,13 @@ describe('rows', () => {
   });
   it('a locked call on the board shows what it would gain, named by the league’s team name first', () => {
     const c: BoardCall = { id: 'b1', teamId: 't', raceId: 'r', roundNumber: 1, driverId: 'drv_a', predictionType: 'TOP_5', predictionTarget: null, stakeCurrency: 'CASH', stakeAmount: 100, modelProbability: 0.3, rewardBand: 'BOLD', multiplier: 3, potentialReward: 300, ownsDriver: false, status: 'LOCKED', lockAtMs: null, result: null, officialDriverFinish: null, adjustmentAmount: null, userId: 'u2', displayName: 'Private Name', teamName: 'Board Team' };
-    expect(boardRow(c, () => 'Table Team', null)).toMatchObject({ who: 'Table Team', atRisk: '$100', result: 'Locked · pays $300 if it hits', tone: 'mut' });
-    expect(boardRow({ ...c, stakeCurrency: 'POINTS', potentialReward: 60 }, () => null, null).result).toBe('Locked · pays +60 points if it hits');
+    expect(boardRow(c, () => 'Table Team', null)).toMatchObject({ who: 'Table Team', atRisk: '$100', result: 'Locked · reward $300 if it hits', tone: 'mut' });
+    expect(boardRow({ ...c, stakeCurrency: 'POINTS', potentialReward: 60 }, () => null, null).result).toBe('Locked · reward +60 if it hits');
     expect(boardRow(c, () => null, null).who).toBe('Board Team');
     expect(boardRow({ ...c, result: 'MISSED', adjustmentAmount: -100 }, () => null, null)).toMatchObject({ result: 'Missed −100 cash', tone: 'neg' });
   });
   it('never uses a forbidden word or the feature’s old name', () => {
-    const lines = [settledResult(act('h', 'MOONSHOT_HIT', 'r')).text, settledResult(act('m', 'MOONSHOT_MISSED', 'r')).text, settledResult(act('v', 'MOONSHOT_VOID', 'r')).text, 'Locked · pays +60 points if it hits', 'Locked · pays $50 if it hits', netLine({ pointsCalls: 1, cashCalls: 1, netPoints: 1, netCash: -1 })!];
+    const lines = [settledResult(act('h', 'MOONSHOT_HIT', 'r')).text, settledResult(act('m', 'MOONSHOT_MISSED', 'r')).text, settledResult(act('v', 'MOONSHOT_VOID', 'r')).text, 'Locked · reward +60 if it hits', 'Locked · reward $50 if it hits', netLine({ pointsCalls: 1, cashCalls: 1, netPoints: 1, netCash: -1 })!];
     for (const l of lines) { expect(usesForbiddenTerm(l), l).toBeNull(); expect(l.toLowerCase()).not.toContain('moonshot'); }
   });
 });

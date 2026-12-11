@@ -4,6 +4,7 @@
  */
 import type { StandingRow } from './leagueStandings';
 import type { LeagueRaceResultDoc } from './leagueResults';
+import { can, PITWALL_CONTENT_OPEN, type Feature, type PassState } from './access';
 
 // ── the league switcher ─────────────────────────────────────────────────────
 
@@ -39,7 +40,8 @@ export type StandingsSort = 'season' | 'last';
 export function sortStandings(rows: StandingRow[], sort: StandingsSort): StandingRow[] {
   if (sort === 'season') return rows;
   return [...rows]
-    .sort((a, b) => (b.lastRace ?? 0) - (a.lastRace ?? 0) || b.points - a.points || (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0))
+    // the app's comparator exactly: last race, last race again (its value IS the last race), season total, then localeCompare on the id
+    .sort((a, b) => (b.lastRace ?? 0) - (a.lastRace ?? 0) || (b.lastRace ?? 0) - (a.lastRace ?? 0) || b.points - a.points || a.userId.localeCompare(b.userId))
     .map((r, i) => ({ ...r, rank: i + 1, move: null }));
 }
 
@@ -120,3 +122,15 @@ export function coverageLine(p: Pick<Progression, 'rounds' | 'missing' | 'stored
   const gaps = p.missing.length ? ` · no stored result for round${p.missing.length === 1 ? '' : 's'} ${p.missing.join(', ')}` : '';
   return `${span}${gaps}`;
 }
+
+// ── locked frames ───────────────────────────────────────────────────────────
+
+/**
+ * Where a frame's data comes from (F-191 security review). A frame the reader can open shows their
+ * league; one they cannot is drawn on the example league, so its reads are never issued and no real
+ * league data sits under the veil. The example page is always the example.
+ */
+export function tileSource(pass: PassState, feature: Feature, example: boolean, contentOpen = PITWALL_CONTENT_OPEN): 'real' | 'example' {
+  return !example && can(pass, feature, contentOpen) ? 'real' : 'example';
+}
+

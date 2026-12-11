@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { coverageLine, defaultRival, leagueOptions, pickLeague, progression, roundTotal, sortStandings } from './leagueTab';
+import { coverageLine, defaultRival, leagueOptions, pickLeague, progression, roundTotal, sortStandings, tileSource } from './leagueTab';
+import { NO_PASS } from './access';
 import { standingsRows, type MemberDoc } from './leagueStandings';
 import type { LeagueRaceResultDoc, RaceResultEntry } from './leagueResults';
 
@@ -91,5 +92,37 @@ describe('progression', () => {
     expect(roundTotal({ points: 40, raceTotal: 140 })).toBe(140);
     expect(roundTotal({ points: 40, moonshotPoints: -20 })).toBe(20);
     expect(roundTotal({ points: 40 })).toBe(40);
+  });
+});
+
+describe('last race sort: the app’s rankStandings exactly (src/simple/grid/standings.ts)', () => {
+  const app = (ms: Array<{ userId: string; totalPoints: number; lastRacePoints?: number }>) =>
+    sortStandings(standingsRows(ms.map((m) => ({ id: m.userId, totalPoints: m.totalPoints, lastRacePoints: m.lastRacePoints })), [], null), 'last').map((r) => r.userId);
+  it('re-ranks by the last race (the app’s own case)', () => {
+    expect(app([{ userId: 'u1', totalPoints: 1284, lastRacePoints: 86 }, { userId: 'u2', totalPoints: 1251, lastRacePoints: 71 }, { userId: 'u3', totalPoints: 1190, lastRacePoints: 94 }])).toEqual(['u3', 'u1', 'u2']);
+  });
+  it('breaks a last-race tie on the season total, then on the id by localeCompare (not code-unit order)', () => {
+    expect(app([{ userId: 'b', totalPoints: 10, lastRacePoints: 5 }, { userId: 'a', totalPoints: 10, lastRacePoints: 5 }, { userId: 'c', totalPoints: 10, lastRacePoints: 9 }])).toEqual(['c', 'a', 'b']);
+    expect(app([{ userId: 'x', totalPoints: 10, lastRacePoints: 5 }, { userId: 'y', totalPoints: 30, lastRacePoints: 5 }])).toEqual(['y', 'x']);
+    // '<' would put 'B' before 'a'; the app's localeCompare puts 'a' first
+    expect(app([{ userId: 'B', totalPoints: 10, lastRacePoints: 5 }, { userId: 'a', totalPoints: 10, lastRacePoints: 5 }])).toEqual(['a', 'B']);
+    // no last race counts as zero, as in the app
+    expect(app([{ userId: 'n', totalPoints: 50 }, { userId: 'z', totalPoints: 10, lastRacePoints: 0 }])).toEqual(['n', 'z']);
+  });
+});
+
+describe('tileSource: a locked frame reads nothing (F-191 security review)', () => {
+  const paid = { access: 'pass' as const, expiresAt: 1, trial: false };
+  it('a paid frame without the pass is drawn on the example league, so none of its reads is issued', () => {
+    for (const f of ['league.progression', 'league.rivals', 'league.ownership', 'league.undercut'] as const) {
+      expect(tileSource(NO_PASS, f, false, false)).toBe('example');
+      expect(tileSource(paid, f, false, false)).toBe('real');
+      expect(tileSource(NO_PASS, f, false, true)).toBe('real');    // content open: every frame is the real one
+      expect(tileSource(paid, f, true, false)).toBe('example');    // the example page never reads
+    }
+  });
+  it('the free frames are always the reader’s own league', () => {
+    expect(tileSource(NO_PASS, 'league.standings', false, false)).toBe('real');
+    expect(tileSource(NO_PASS, 'league.report', false, false)).toBe('real');
   });
 });

@@ -4,6 +4,7 @@
  * app's SUMMARY report cannot drift apart unnoticed. Calendar-only helpers the portal does not port
  * (reportRaces, previousRaceId) are left out; previousResult has its own test.
  */
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildRoundReport, calloutNames, pointsPer100, signedPoints, PODIUM_MAX_ROWS } from './roundReport';
 import type { ActivityEntry, LeagueRaceResultDoc, RaceResultEntry } from './leagueResults';
@@ -226,5 +227,35 @@ describe('Undercuts of the round', () => {
 
   it('is empty with no activity', () => {
     expect(buildRoundReport(now, null, null)!.moonshots).toEqual([]);
+  });
+});
+
+/**
+ * Drift check: the port's logic must stay the app's. Each declaration below is read from both source
+ * files and compared with comments and whitespace removed, so a change to either side fails here
+ * until the other follows. Skipped only when the app's source is not beside the portal (it always
+ * is in this repository).
+ */
+describe('parity with the app’s source', () => {
+  const appPath = new URL('../../../../src/simple/grid/roundReport.ts', import.meta.url);
+  const here = new URL('./roundReport.ts', import.meta.url);
+  const has = existsSync(appPath);
+  // a top-level declaration: from its first line to the first line that closes it at column 0
+  const decl = (src: string, name: string): string => {
+    const lines = src.split('\n');
+    const start = lines.findIndex((l) => new RegExp(`^(export )?(function|const) ${name}\\b`).test(l));
+    if (start < 0) return `<missing ${name}>`;
+    let end = start;
+    if (!/;\s*$/.test(lines[start]) || /\{\s*$|\($/.test(lines[start])) while (end < lines.length && !/^[})\]]/.test(lines[end])) end++;
+    return lines.slice(start, end + 1).join('\n')
+      .replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '').replace(/\s+/g, '');
+  };
+  const names = ['PODIUM_MAX_ROWS', 'person', 'callout', 'pointsPer100', 'OUTCOMES', 'buildRoundReport', 'headlineOf', 'sublineOf', 'calloutNames', 'signedPoints'];
+  it.skipIf(!has)('every ported declaration is the app’s, character for character outside comments', () => {
+    const app = readFileSync(appPath, 'utf8'), port = readFileSync(here, 'utf8');
+    for (const n of names) {
+      expect(decl(port, n), n).not.toMatch(/^<missing/);
+      expect(decl(port, n), n).toBe(decl(app, n));
+    }
   });
 });

@@ -142,8 +142,8 @@ export function activityRow(e: ActivityEntry, teamOf: (userId: string) => string
 export function boardRow(c: BoardCall, teamOf: (userId: string) => string | null, uid: string | null): UndercutRow {
   const settled = c.result != null;
   const tone: UndercutRow['tone'] = c.result === 'HIT' ? 'pos' : c.result === 'MISSED' ? 'neg' : 'mut';
-  // a pending call says what it would pay, never a figure that reads like a result
-  const result = !settled ? `Locked · pays ${c.stakeCurrency === 'CASH' ? `$${c.potentialReward.toLocaleString()}` : `${signed(c.potentialReward)} points`} if it hits`
+  // a pending call states its reward in the Undercut's own words (Reward / Hit / Miss), never a figure that reads like a result
+  const result = !settled ? `Locked · reward ${c.stakeCurrency === 'CASH' ? `$${c.potentialReward.toLocaleString()}` : signed(c.potentialReward)} if it hits`
     : c.result === 'VOID' ? 'Void · token returned'
     : `${c.result === 'HIT' ? 'Hit' : 'Missed'} ${signed(c.adjustmentAmount ?? (c.result === 'HIT' ? c.potentialReward : -c.stakeAmount))} ${currencyWord(c.stakeCurrency)}`;
   return {

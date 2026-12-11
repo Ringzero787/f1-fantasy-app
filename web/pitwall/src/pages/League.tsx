@@ -19,7 +19,8 @@ import { hasFirebaseConfig, PREVIEW } from '../lib/env';
 import { Locked } from '../ui/Locked';
 import { Empty, Lbl, Pill, Tabs, UndercutGlyph } from '../ui/bits';
 import { moveLabel, visibleRows, type StandingRow } from '../data/leagueStandings';
-import { leagueOptions, pickLeague, sortStandings, defaultRival, progression, coverageLine, type LeagueOption, type StandingsSort } from '../data/leagueTab';
+import { leagueOptions, pickLeague, sortStandings, defaultRival, progression, coverageLine, tileSource, type LeagueOption, type StandingsSort } from '../data/leagueTab';
+import type { Feature } from '../data/access';
 import { previousResult, raceLabel, seasonResults, shortRaceName, type ActivityEntry, type LeagueRaceResultDoc } from '../data/leagueResults';
 import { buildRoundReport, calloutNames, headlineOf, signedPoints, sublineOf, type ReportCallout, type RoundReport } from '../data/roundReport';
 import { currentLineup, lineupFromSnapshot, ownershipCells, type EntityNames, type LeagueTeam, type RaceSnapshot } from '../data/leagueRivals';
@@ -53,12 +54,16 @@ interface Ctx {
   results: Loadable<LeagueRaceResultDoc[]>;
   names: EntityNames;
   ex: LeagueExample | null;
+  /** example data standing in under a locked frame (F-191 security review): no read, no real data, no header figures */
+  sample: boolean;
 }
 
 export function League() {
-  const { payload: p, real, noTeam } = useStore();
+  const { payload: p, real, noTeam, pass } = useStore();
   const example = p.example || !hasFirebaseConfig || PREVIEW;
   const uid = example ? 'ex-me' : auth().currentUser?.uid ?? null;
+  // before any section's effect can read: whatever is cached belongs to this account (idempotent)
+  if (!example) cacheOwner(uid);
   // the preview's `?big=1` is a full 22-team league, so the scroll budget measures the longest table too
   const big = PREVIEW && new URLSearchParams(window.location.search).has('big');
   const ex = useMemo(() => (example ? leagueExample({ drivers: p.drivers.map((d) => d.id), constructors: p.constructors.map((c) => c.id) }, big ? 22 : 10) : null), [example, p, big]);
@@ -74,22 +79,29 @@ export function League() {
     constructor: (id) => p.constructors.find((c) => c.id === id)?.name ?? id,
   }), [p]);
 
-  const [view, setView] = useState<Loadable<LeagueView>>('loading');
-  const [results, setResults] = useState<Loadable<LeagueRaceResultDoc[]>>('loading');
+  // The data carries the league it was read for. Just after a switch it still holds the old league's
+  // until the effect runs; anything not for the chosen league reads as loading, so no section ever
+  // pairs the new league with the old one's rounds (a cross-league read, a wrongly keyed cache entry).
+  const [loaded, setLoaded] = useState<{ leagueId: string | null; view: Loadable<LeagueView>; results: Loadable<LeagueRaceResultDoc[]> }>({ leagueId: null, view: 'loading', results: 'loading' });
   useEffect(() => {
     let live = true;
-    if (ex) { setView({ standings: ex.standings, resultIds: null, teams: ex.teams }); setResults(ex.results); return; }
-    cacheOwner(uid);
-    if (!leagueId || !uid) { setView(null); setResults(null); return; }
-    setView('loading'); setResults('loading');
+    if (ex) { setLoaded({ leagueId, view: { standings: ex.standings, resultIds: null, teams: ex.teams }, results: ex.results }); return; }
+    if (!leagueId || !uid) { setLoaded({ leagueId, view: null, results: null }); return; }
     void readLeagueView(leagueId, uid).then((v) => {
       if (!live) return;
-      setView(v);
-      if (!v) { setResults(null); return; }
-      void readLeagueResults(leagueId).then((all) => { if (live) setResults(all ? seasonResults(all, v.resultIds) : null); });
+      setLoaded({ leagueId, view: v, results: v ? 'loading' : null });
+      if (!v) return;
+      void readLeagueResults(leagueId, v.resultIds).then((all) => {
+        if (live) setLoaded((cur) => (cur.leagueId === leagueId ? { ...cur, results: all ? seasonResults(all, v.resultIds) : null } : cur));
+      });
     });
     return () => { live = false; };
   }, [ex, leagueId, uid]);
+  const mine = loaded.leagueId === leagueId;
+  const view: Loadable<LeagueView> = mine ? loaded.view : 'loading';
+  const results: Loadable<LeagueRaceResultDoc[]> = mine ? loaded.results : 'loading';
+  // the example league, always at hand: it stands in under any locked frame
+  const sampleEx = useMemo(() => ex ?? leagueExample({ drivers: p.drivers.map((d) => d.id), constructors: p.constructors.map((c) => c.id) }), [ex, p]);
 
   if (!example && !real && !noTeam) return <div className="page"><section className="tile c12"><span className="mut" role="status">Loading your teams…</span></section></div>;
   if (!chosen) {
@@ -105,12 +117,17 @@ export function League() {
   if (view === 'loading') return <div className="page"><Header options={options} chosen={chosen} onPick={(id) => { setChosenId(id); remember(id); }} view={null} example={example} sec={sec} setSec={setSec} /><section className="tile c12"><span className="mut" role="status">Loading the league…</span></section></div>;
   if (!view) return <div className="page"><Header options={options} chosen={chosen} onPick={(id) => { setChosenId(id); remember(id); }} view={null} example={example} sec={sec} setSec={setSec} /><section className="tile c12"><Empty>The league could not be read. If your request to join is still waiting for the owner, it appears once you are approved; otherwise open the league in the app to check your membership.</Empty></section></div>;
 
-  const ctx: Ctx = { example, uid, leagueId: chosen.leagueId, view, results, names, ex };
+  const ctx: Ctx = { example, uid, leagueId: chosen.leagueId, view, results, names, ex, sample: false };
+  // A paid frame the reader cannot open is drawn on the example league: its reads are never issued
+  // and no real league data sits under the veil. While content is open every frame is the real one.
+  const sample: Ctx = { example: true, uid: 'ex-me', leagueId: 'example', view: { standings: sampleEx.standings, resultIds: null, teams: sampleEx.teams }, results: sampleEx.results, names, ex: sampleEx, sample: !example };
+  const ctxFor = (f: Feature): Ctx => (tileSource(pass, f, example) === 'real' ? ctx : sample);
   const on = (s: Section) => (sec === s ? '' : 'only-wide');
   // the rival is chosen once for the page: Rivals shows their lineup, Ownership outlines their picks
-  const rivalId = rival && rival.leagueId === chosen.leagueId ? rival.teamId : defaultRival(view.standings.rows)?.teamId ?? null;
-  const pickRival = (teamId: string) => setRival({ leagueId: chosen.leagueId, teamId });
-  const ownership = <OwnershipTile ctx={ctx} rivalId={rivalId} />;
+  const rivalIdFor = (c: Ctx) => (rival && rival.leagueId === c.leagueId ? rival.teamId : defaultRival(c.view.standings.rows)?.teamId ?? null);
+  const rivalCtx = ctxFor('league.rivals'), ownCtx = ctxFor('league.ownership'), chartCtx = ctxFor('league.progression'), boardCtx = ctxFor('league.undercut');
+  const pickRival = (teamId: string) => setRival({ leagueId: rivalCtx.leagueId, teamId });
+  const ownership = <OwnershipTile key={ownCtx.leagueId} ctx={ownCtx} rivalId={rivalIdFor(ownCtx)} />;
   const col = { display: 'flex', flexDirection: 'column', gap: 10 } as const;
   return (
     <div className="page">
@@ -119,9 +136,9 @@ export function League() {
           phone: it belongs to the RIVALS section, after the lineups */}
       <div className={`c6 ${on('TABLE')}`} style={col}><StandingsTile ctx={ctx} />{narrow ? null : ownership}</div>
       <div className={`c6 ${on('ROUND')}`}><ReportTile key={ctx.leagueId} ctx={ctx} /></div>
-      <div className={`c12 ${on('CHART')}`}><ProgressionTile ctx={ctx} /></div>
-      <div className={`c6 ${on('RIVALS')}`} style={col}><RivalsTile key={ctx.leagueId} ctx={ctx} teamId={rivalId} onTeam={pickRival} />{narrow ? ownership : null}</div>
-      <div className={`c6 ${on('UNDERCUT')}`}><UndercutTile ctx={ctx} /></div>
+      <div className={`c12 ${on('CHART')}`}><ProgressionTile key={chartCtx.leagueId} ctx={chartCtx} /></div>
+      <div className={`c6 ${on('RIVALS')}`} style={col}><RivalsTile key={rivalCtx.leagueId} ctx={rivalCtx} teamId={rivalIdFor(rivalCtx)} onTeam={pickRival} />{narrow ? ownership : null}</div>
+      <div className={`c6 ${on('UNDERCUT')}`}><UndercutTile key={boardCtx.leagueId} ctx={boardCtx} /></div>
     </div>
   );
 }
@@ -314,7 +331,7 @@ function ProgressionTile({ ctx }: { ctx: Ctx }) {
   const data = useMemo(() => progression(list, ctx.view.standings.rows, ctx.uid), [list, ctx.view.standings.rows, ctx.uid]);
   return (
     <section className="tile" aria-label="Season progression">
-      <div className="th"><Lbl>Season progression</Lbl><span className="mut">{data ? coverageLine(data) : ''}</span></div>
+      <div className="th"><Lbl>Season progression</Lbl><span className="mut">{data && !ctx.sample ? coverageLine(data) : ''}</span></div>
       <Locked feature="league.progression">
         {ctx.results === 'loading' ? <span className="mut" role="status">Loading the rounds…</span>
           : ctx.results === null ? <Empty>The league&rsquo;s round results could not be read.</Empty>
@@ -366,36 +383,33 @@ function RivalsTile({ ctx, teamId, onTeam: setTeamId }: { ctx: Ctx; teamId: stri
   );
 
   return (
-    <>
-      <section className="tile" aria-label="Rivals">
-        <div className="th"><Lbl>Rivals</Lbl>{row ? <span className="mut">P{row.rank} · {row.points.toLocaleString()} pts</span> : null}</div>
-        <Locked feature="league.rivals">
-          {rows.length === 0 ? <Empty>The league&rsquo;s teams could not be read, so there is no lineup to show.</Empty> : <>
-            <div className="srow">
-              <select aria-label="Team" value={teamId ?? ''} onChange={(e) => setTeamId(e.target.value)} className="ghost" style={{ background: 'var(--card)', color: 'var(--fg)', maxWidth: '100%' }}>
-                {rows.map((r) => <option key={r.teamId!} value={r.teamId!}>{`P${r.rank} ${r.team}${r.me ? ' (you)' : ''}`}</option>)}
-              </select>
-              <select aria-label="Round" value={round} onChange={(e) => setRound(e.target.value)} className="ghost" style={{ background: 'var(--card)', color: 'var(--fg)', maxWidth: '100%' }}>
-                {list.length ? <option value="latest">{raceLabel(list[0])}</option> : null}
-                {list.slice(1).map((r) => <option key={r.raceId} value={r.raceId}>{raceLabel(r)}</option>)}
-                <option value="now">Lineup now</option>
-              </select>
-            </div>
-            {raceId ? (
-              snap === 'loading' ? <span className="mut" role="status">Loading the lineup…</span>
-              : !roundLineup ? <Empty>No lineup on record for {row?.team ?? 'this team'} in {raceLabel(list.find((r) => r.raceId === raceId) ?? { raceId, round: null, raceName: null })}. Lineups were first recorded from round 17 of 2026.</Empty>
-              : picks(`${row?.team ?? 'Team'} lineup, ${raceId}`, roundLineup.picks, <>
-                {roundLineup.adjustment ? <tr><td>Penalty</td><td style={{ textAlign: 'left' }} className="mut">stale roster</td><td className="num neg">{roundLineup.adjustment.toLocaleString()}</td></tr> : null}
-                <tr><td><b>Total</b></td><td style={{ textAlign: 'left' }} className="mut">{roundLineup.open ? `${roundLineup.open} seat${roundLineup.open === 1 ? '' : 's'} empty` : ''}</td><td className="num"><b>{roundLineup.total.toLocaleString()}</b></td></tr>
-              </>)
-            ) : null}
-            <span className="lbl" style={{ marginTop: 4 }}>{raceId ? 'Holds now' : 'Lineup now'}</span>
-            {now.length ? picks(`${row?.team ?? 'Team'} lineup now`, now) : <span className="mut">{team ? 'An empty roster right now.' : 'The current lineup could not be read.'}</span>}
-          </>}
-        </Locked>
-      </section>
-
-    </>
+    <section className="tile" aria-label="Rivals">
+      <div className="th"><Lbl>Rivals</Lbl>{row && !ctx.sample ? <span className="mut">P{row.rank} · {row.points.toLocaleString()} pts</span> : null}</div>
+      <Locked feature="league.rivals">
+        {rows.length === 0 ? <Empty>The league&rsquo;s teams could not be read, so there is no lineup to show.</Empty> : <>
+          <div className="srow">
+            <select aria-label="Team" value={teamId ?? ''} onChange={(e) => setTeamId(e.target.value)} className="ghost" style={{ background: 'var(--card)', color: 'var(--fg)', maxWidth: '100%' }}>
+              {rows.map((r) => <option key={r.teamId!} value={r.teamId!}>{`P${r.rank} ${r.team}${r.me ? ' (you)' : ''}`}</option>)}
+            </select>
+            <select aria-label="Round" value={round} onChange={(e) => setRound(e.target.value)} className="ghost" style={{ background: 'var(--card)', color: 'var(--fg)', maxWidth: '100%' }}>
+              {list.length ? <option value="latest">{raceLabel(list[0])}</option> : null}
+              {list.slice(1).map((r) => <option key={r.raceId} value={r.raceId}>{raceLabel(r)}</option>)}
+              <option value="now">Lineup now</option>
+            </select>
+          </div>
+          {raceId ? (
+            snap === 'loading' ? <span className="mut" role="status">Loading the lineup…</span>
+            : !roundLineup ? <Empty>No lineup on record for {row?.team ?? 'this team'} in {raceLabel(list.find((r) => r.raceId === raceId) ?? { raceId, round: null, raceName: null })}. Lineups were first recorded from round 17 of 2026.</Empty>
+            : picks(`${row?.team ?? 'Team'} lineup, ${raceId}`, roundLineup.picks, <>
+              {roundLineup.adjustment ? <tr><td>Penalty</td><td style={{ textAlign: 'left' }} className="mut">stale roster</td><td className="num neg">{roundLineup.adjustment.toLocaleString()}</td></tr> : null}
+              <tr><td><b>Total</b></td><td style={{ textAlign: 'left' }} className="mut">{roundLineup.open ? `${roundLineup.open} seat${roundLineup.open === 1 ? '' : 's'} empty` : ''}</td><td className="num"><b>{roundLineup.total.toLocaleString()}</b></td></tr>
+            </>)
+          ) : null}
+          <span className="lbl" style={{ marginTop: 4 }}>{raceId ? 'Holds now' : 'Lineup now'}</span>
+          {now.length ? picks(`${row?.team ?? 'Team'} lineup now`, now) : <span className="mut">{team ? 'An empty roster right now.' : 'The current lineup could not be read.'}</span>}
+        </>}
+      </Locked>
+    </section>
   );
 }
 
@@ -415,30 +429,31 @@ function OwnershipTile({ ctx, rivalId }: { ctx: Ctx; rivalId: string | null }) {
   const ids = (t: LeagueTeam | null) => (t ? [...t.drivers.map((d) => d.id), ...(t.ctor ? [t.ctor.id] : [])] : []);
   const cells = own && own !== 'loading' ? ownershipCells(own.ownership, { drivers: p.drivers.map((d) => ({ id: d.id, name: d.name })), constructors: p.constructors.map((c) => ({ id: c.id, name: c.name })) }, ids(mineTeam), team && team !== mineTeam ? ids(team) : []) : [];
   return (
-            <section className="tile" aria-label="League ownership">
-        <div className="th"><Lbl>League ownership</Lbl>{own && own !== 'loading' ? <span className="mut">{own.size} teams · as published for RD {own.round}</span> : null}</div>
-        <Locked feature="league.ownership">
-          {own === 'loading' ? <span className="mut" role="status">Loading…</span>
-            : !own ? <Empty>League ownership is published with each round&rsquo;s Pit Wall update; there is none for this league yet.</Empty>
-            : <>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(104px,1fr))', gap: 4 }}>
-                {cells.map((c) => (
-                  <span key={c.id} data-tip={`${c.name}: held by ${c.pct}% of the league${c.mine ? ' · on your team' : ''}${c.theirs ? ` · on ${row?.team ?? 'the rival'}` : ''}`}
-                    style={{ borderRadius: 8, padding: '6px 8px', fontSize: 11, display: 'flex', justifyContent: 'space-between', gap: 6, background: `color-mix(in srgb,var(--gold) ${Math.round(c.pct * 0.7)}%,var(--bg))`, color: c.pct >= 60 ? 'var(--onGold)' : 'var(--fg)', outline: c.mine ? '2px solid var(--fg)' : c.theirs ? '1px dashed var(--fg2)' : undefined, outlineOffset: -2 }}>
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.isConstructor ? <b>{c.name}</b> : c.name}</span><span className="num">{c.pct}%</span>
-                  </span>
-                ))}
-              </div>
-              <span className="mut" style={{ fontSize: 11 }}>Share of the league&rsquo;s teams holding each pick; constructors in bold. Solid outline: on your team. Dashed: on {row && !row.me ? row.team : 'the selected rival'}.</span>
-            </>}
-        </Locked>
-      </section>
+    <section className="tile" aria-label="League ownership">
+      <div className="th"><Lbl>League ownership</Lbl>{own && own !== 'loading' && !ctx.sample ? <span className="mut">{own.size} teams · as published for RD {own.round}</span> : null}</div>
+      <Locked feature="league.ownership">
+        {own === 'loading' ? <span className="mut" role="status">Loading…</span>
+          : !own ? <Empty>League ownership is published with each round&rsquo;s Pit Wall update; there is none for this league yet.</Empty>
+          : <>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(104px,1fr))', gap: 4 }}>
+              {cells.map((c) => (
+                <span key={c.id} data-tip={`${c.name}: held by ${c.pct}% of the league${c.mine ? ' · on your team' : ''}${c.theirs ? ` · on ${row?.team ?? 'the rival'}` : ''}`}
+                  style={{ borderRadius: 8, padding: '6px 8px', fontSize: 11, display: 'flex', justifyContent: 'space-between', gap: 6, background: `color-mix(in srgb,var(--gold) ${Math.round(c.pct * 0.7)}%,var(--bg))`, color: c.pct >= 60 ? 'var(--onGold)' : 'var(--fg)', outline: c.mine ? '2px solid var(--fg)' : c.theirs ? '1px dashed var(--fg2)' : undefined, outlineOffset: -2 }}>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.isConstructor ? <b>{c.name}</b> : c.name}</span><span className="num">{c.pct}%</span>
+                </span>
+              ))}
+            </div>
+            <span className="mut" style={{ fontSize: 11 }}>Share of the league&rsquo;s teams holding each pick; constructors in bold. Solid outline: on your team. Dashed: on {row && !row.me ? row.team : 'the selected rival'}.</span>
+          </>}
+      </Locked>
+    </section>
   );
 }
 
 // ── the league's Undercut board (pass) ────────────────────────────────────
 
 function UndercutTile({ ctx }: { ctx: Ctx }) {
+  const { payload: p } = useStore();
   const [board, setBoard] = useState<Loadable<LeagueBoard>>('loading');
   const [activity, setActivity] = useState<Loadable<ActivityEntry[]>>('loading');
   const [all, setAll] = useState(false);
@@ -448,9 +463,9 @@ function UndercutTile({ ctx }: { ctx: Ctx }) {
     if (ctx.ex) { setBoard({ round: ctx.ex.boardRound, raceName: 'Example', calls: ctx.ex.board }); setActivity(ctx.ex.activity); return; }
     setBoard('loading'); setActivity('loading');
     void readBoard(ctx.leagueId).then((b) => { if (live) setBoard(b); });
-    void readSeasonActivity(ctx.leagueId).then((a) => { if (live) setActivity(a); });
+    void readSeasonActivity(ctx.leagueId, p.round.number).then((a) => { if (live) setActivity(a); });
     return () => { live = false; };
-  }, [ctx.ex, ctx.leagueId]);
+  }, [ctx.ex, ctx.leagueId, p.round.number]);
   const byUser = new Map(ctx.view.standings.rows.map((r) => [r.userId, r.team]));
   const teamOf = (u: string) => byUser.get(u) ?? 'A league member';
   const season = useMemo(() => (Array.isArray(activity) ? seasonUndercuts(activity) : null), [activity]);
@@ -473,7 +488,7 @@ function UndercutTile({ ctx }: { ctx: Ctx }) {
   );
   return (
     <section className="tile" aria-label="The league's Undercuts">
-      <div className="th"><Lbl><UndercutGlyph /> The Undercut · league</Lbl>{season && season.calls ? <span className="mut">{season.calls} called · {season.hits} hit this season</span> : null}</div>
+      <div className="th"><Lbl><UndercutGlyph /> The Undercut · league</Lbl>{season && season.calls && !ctx.sample ? <span className="mut">{season.calls} called · {season.hits} hit this season</span> : null}</div>
       <Locked feature="league.undercut">
         <span className="lbl">This round{board && board !== 'loading' ? ` · RD ${board.round}${board.raceName && !ctx.example ? ` · ${shortRaceName(board.raceName).toUpperCase()}` : ''}` : ''}</span>
         {board === 'loading' ? <span className="mut" role="status">Loading…</span>
