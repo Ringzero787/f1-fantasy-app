@@ -1,0 +1,233 @@
+/**
+ * League round report (F-120), ported for the portal's League tab (F-191) from the app's
+ * src/simple/grid/roundReport.ts so the two say the same thing about a round. The logic is the
+ * app's, line for line; only the imports differ (the portal imports nothing from the app). If the
+ * app's report changes, change this with it — roundReport.test.ts carries the app's own cases.
+ *
+ * After a race the league wants one answer: how did everybody do against each other? The server
+ * writes one leaderboard per race (F-062), and this turns two of them, the round and the one before
+ * it, into a handful of callouts: the podium, the best and lowest score, who gained and who lost the
+ * most on their own previous round, and the Undercuts that landed or missed. Pure.
+ */
+import type { ActivityEntry, LeagueRaceResultDoc, PredictionType, RaceResultEntry, StakeCurrency } from './leagueResults';
+
+export interface ReportPerson {
+  userId: string;
+  name: string;
+  team: string;
+  isMe: boolean;
+}
+
+export interface PodiumRow extends ReportPerson {
+  rank: number;
+  points: number;
+}
+
+/** One callout: who, and the number that earned it. Ties share it, the viewer listed first. */
+export interface ReportCallout {
+  people: ReportPerson[];
+  value: number;
+  includesMe: boolean;
+}
+
+export interface MyRound {
+  rank: number;
+  of: number;
+  points: number;
+  /** race points against this manager's previous round; null when there is no previous round to compare */
+  change: number | null;
+}
+
+/** One settled Undercut of the round, from the league's activity (F-107). */
+export interface ReportMoonshot {
+  id: string;
+  who: ReportPerson;
+  /** the driver whose result settled the call (a substitute when the call followed the car) */
+  driverId: string;
+  predictionType: PredictionType;
+  predictionTarget: number | null;
+  outcome: 'HIT' | 'MISSED' | 'VOID';
+  /** what it paid or cost, in `currency`; 0 for a void */
+  amount: number;
+  currency: StakeCurrency;
+  stake: number;
+  multiplier: number | null;
+  modelProbability: number | null;
+  finish: number | null;
+}
+
+export interface RoundReport {
+  raceId: string;
+  round: number | null;
+  /** managers scored this round */
+  size: number;
+  podium: PodiumRow[];
+  topScore: ReportCallout | null;
+  lowScore: ReportCallout | null;
+  climb: ReportCallout | null;
+  drop: ReportCallout | null;
+  mostEfficient: ReportCallout | null;
+  leastEfficient: ReportCallout | null;
+  moonshotHit: ReportCallout | null;
+  moonshotMiss: ReportCallout | null;
+  /** every Undercut settled on this race, the call of the round first */
+  moonshots: ReportMoonshot[];
+  /** the boldest call that landed: the hit the model gave the least chance */
+  callOfTheRound: ReportMoonshot | null;
+  hasWinner: boolean;
+  me: MyRound | null;
+  comparedToRound: number | null;
+  /** the leaderboard was rebuilt from partial data (F-062), so treat the numbers as approximate */
+  estimated: boolean;
+}
+
+/** A podium is three places; a tie for third can make it longer, but not a wall of names. */
+export const PODIUM_MAX_ROWS = 5;
+
+const person = (e: RaceResultEntry, userId: string | null): ReportPerson => ({
+  userId: e.userId,
+  name: e.displayName || 'Player',
+  team: e.teamName || '',
+  isMe: !!userId && e.userId === userId,
+});
+
+function callout<T>(items: T[], valueOf: (i: T) => number, pick: 'max' | 'min', entryOf: (i: T) => RaceResultEntry, userId: string | null): ReportCallout | null {
+  if (items.length === 0) return null;
+  const values = items.map(valueOf).filter((v) => Number.isFinite(v));
+  if (values.length === 0) return null;
+  const value = values.reduce((m, v) => (pick === 'max' ? Math.max(m, v) : Math.min(m, v)));
+  const people = items.filter((i) => valueOf(i) === value).map((i) => person(entryOf(i), userId))
+    .sort((a, b) => Number(b.isMe) - Number(a.isMe) || a.name.localeCompare(b.name));
+  return { people, value, includesMe: people.some((p) => p.isMe) };
+}
+
+/** Race points per $100 of roster, to one decimal: the figure the efficiency callouts compare and show. */
+export function pointsPer100(points: number, rosterValue: number): number {
+  return Math.round((points / rosterValue) * 1000) / 10;
+}
+
+const OUTCOMES = new Map<string, ReportMoonshot['outcome']>([['MOONSHOT_HIT', 'HIT'], ['MOONSHOT_MISSED', 'MISSED'], ['MOONSHOT_VOID', 'VOID']]);
+
+/**
+ * Build the report for one round. `previous` is the same league's leaderboard for the round before;
+ * without it the report still stands, minus the two callouts that need a comparison. `activity` is
+ * the league's Undercut history; only entries settled on this race are used.
+ */
+export function buildRoundReport(current: LeagueRaceResultDoc | null, previous: LeagueRaceResultDoc | null, userId: string | null, activity: ActivityEntry[] = []): RoundReport | null {
+  if (!current || !Array.isArray(current.entries) || current.entries.length === 0) return null;
+  const entries = current.entries.filter((e) => e && typeof e.points === 'number' && Number.isFinite(e.points));
+  if (entries.length === 0) return null;
+  const same = (e: RaceResultEntry) => e;
+
+  const best = entries.reduce((m, e) => Math.max(m, e.points), Number.NEGATIVE_INFINITY);
+  // The server names no winner when the top score is zero or less; a podium of zeros is not one either.
+  const hasWinner = best > 0;
+  const mine1st = (e: RaceResultEntry) => Number(!!userId && e.userId === userId);
+  const podium = !hasWinner ? [] : [...entries].filter((e) => e.rank >= 1 && e.rank <= 3)
+    // within a tie the viewer comes first, so the cap can never be what drops them from their own podium
+    .sort((a, b) => a.rank - b.rank || b.points - a.points || mine1st(b) - mine1st(a) || (a.displayName || '').localeCompare(b.displayName || ''))
+    .slice(0, PODIUM_MAX_ROWS)
+    .map((e) => ({ ...person(e, userId), rank: e.rank, points: e.points }));
+
+  const top = callout(entries, (e) => e.points, 'max', same, userId);
+  const topScore = hasWinner ? top : null;
+  const bottom = callout(entries, (e) => e.points, 'min', same, userId);
+  // A lowest score is only a callout when it is not also the best one and there is a field to be last in.
+  const lowScore = bottom && top && bottom.value < top.value && entries.length >= 3 ? bottom : null;
+
+  // Points per $100 of the roster fielded. Only managers the server recorded a roster value for.
+  const priced = entries.filter((e) => typeof e.rosterValue === 'number' && Number.isFinite(e.rosterValue) && e.rosterValue > 0)
+    .map((e) => ({ entry: e, per100: pointsPer100(e.points, e.rosterValue as number) }));
+  // A best or least of a handful is not the league's: at least half of those scored must be priced.
+  const enough = priced.length * 2 >= entries.length;
+  const effTop = enough && priced.length >= 2 ? callout(priced, (x) => x.per100, 'max', (x) => x.entry, userId) : null;
+  const effBottom = enough && priced.length >= 3 ? callout(priced, (x) => x.per100, 'min', (x) => x.entry, userId) : null;
+  const mostEfficient = effTop && effTop.value > 0 ? effTop : null;
+  const leastEfficient = effBottom && effTop && effBottom.value < effTop.value ? effBottom : null;
+
+  // Against each manager's own previous round; only managers scored in both can be compared.
+  const before = new Map((previous?.entries ?? []).filter((e) => e && Number.isFinite(e.points)).map((e) => [e.userId, e.points]));
+  const changes = entries.filter((e) => before.has(e.userId)).map((e) => ({ entry: e, change: e.points - (before.get(e.userId) as number) }));
+  const up = callout(changes, (c) => c.change, 'max', (c) => c.entry, userId);
+  const down = callout(changes, (c) => c.change, 'min', (c) => c.entry, userId);
+  const climb = up && up.value > 0 ? up : null;
+  const drop = down && down.value < 0 ? down : null;
+
+  const shots = entries.filter((e) => typeof e.moonshotPoints === 'number' && e.moonshotPoints !== 0);
+  const hit = callout(shots, (e) => e.moonshotPoints as number, 'max', same, userId);
+  const miss = callout(shots, (e) => e.moonshotPoints as number, 'min', same, userId);
+  const moonshotHit = hit && hit.value > 0 ? hit : null;
+  const moonshotMiss = miss && miss.value < 0 ? miss : null;
+
+  // Every Undercut settled on this race, named from the leaderboard so a manager reads the same here as above.
+  const byUser = new Map(entries.map((e) => [e.userId, e]));
+  const moonshotsAll: ReportMoonshot[] = activity
+    .filter((a) => a && a.raceId === current.raceId && OUTCOMES.has(a.type))
+    .map((a) => {
+      const e = byUser.get(a.userId);
+      return {
+        id: a.id,
+        who: e ? person(e, userId) : { userId: a.userId, name: 'Player', team: '', isMe: !!userId && a.userId === userId },
+        driverId: a.settledOnDriverId ?? a.driverId,
+        predictionType: a.predictionType,
+        predictionTarget: a.predictionTarget,
+        outcome: OUTCOMES.get(a.type) as ReportMoonshot['outcome'],
+        amount: OUTCOMES.get(a.type) === 'VOID' ? 0 : a.adjustmentAmount,
+        currency: a.stakeCurrency,
+        stake: a.stakeAmount,
+        multiplier: a.multiplier,
+        modelProbability: a.modelProbability,
+        finish: a.officialDriverFinish,
+      };
+    });
+  // The call of the round is the hit the model thought least likely; level chances go to the bigger reward.
+  const hits = moonshotsAll.filter((m) => m.outcome === 'HIT');
+  const callOfTheRound = hits.length === 0 ? null : [...hits].sort((a, b) => (a.modelProbability ?? 1) - (b.modelProbability ?? 1) || b.amount - a.amount || a.id.localeCompare(b.id))[0];
+  const order = { HIT: 0, MISSED: 1, VOID: 2 } as const;
+  const moonshots = [...moonshotsAll].sort((a, b) => Number(b === callOfTheRound) - Number(a === callOfTheRound) || order[a.outcome] - order[b.outcome] || b.amount - a.amount || a.id.localeCompare(b.id));
+
+  const mine = userId ? entries.find((e) => e.userId === userId) : undefined;
+  const me: MyRound | null = mine
+    ? { rank: mine.rank, of: entries.length, points: mine.points, change: before.has(mine.userId) ? mine.points - (before.get(mine.userId) as number) : null }
+    : null;
+
+  return {
+    raceId: current.raceId,
+    round: current.round ?? null,
+    size: entries.length,
+    podium,
+    topScore,
+    lowScore,
+    climb,
+    drop,
+    mostEfficient,
+    leastEfficient,
+    moonshotHit,
+    moonshotMiss,
+    moonshots,
+    callOfTheRound,
+    hasWinner,
+    me,
+    comparedToRound: changes.length > 0 ? previous?.round ?? null : null,
+    estimated: current.estimated === true || (changes.length > 0 && previous?.estimated === true),
+  };
+}
+
+/** F-142: a person's headline is their team; the player's own name is the small line under it. */
+export const headlineOf = (p: Pick<ReportPerson, 'name' | 'team'>): string => p.team || p.name;
+export const sublineOf = (p: Pick<ReportPerson, 'name' | 'team'>): string | null => (p.team ? p.name : null);
+
+/** "BOX BOX BOYS", "YOU & BOX BOX BOYS", "BOX BOX BOYS & 3 OTHERS" (the app's label case). */
+export function calloutNames(c: ReportCallout): string {
+  const first = c.people[0];
+  if (!first) return '';
+  const lead = (first.isMe ? 'You' : headlineOf(first)).toUpperCase();
+  if (c.people.length === 1) return lead;
+  if (c.people.length === 2) return `${lead} & ${headlineOf(c.people[1]).toUpperCase()}`;
+  return `${lead} & ${c.people.length - 1} OTHERS`;
+}
+
+/** "+1,080" / "-223": a signed points figure. */
+export function signedPoints(n: number): string {
+  return `${n >= 0 ? '+' : '-'}${Math.abs(n).toLocaleString()}`;
+}

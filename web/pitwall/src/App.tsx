@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { MoonshotProvider } from './lib/moonshotStore';
 import type { Lineup, Payload } from './data/types';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
@@ -35,7 +35,9 @@ import { SignIn } from './ui/SignIn';
 import { CompareTray, SlideOver } from './ui/SlideOver';
 import { Boundary } from './ui/Boundary';
 
-const PAGE: Record<PageName, () => ReactElement> = { BRIEFING: Briefing, BOARD: Board, CIRCUIT: Circuit, 'PACE LAB': PaceLab, MARKET: Market, 'LINEUP LAB': LineupLab, SEASON: Season, WIRE: Wire };
+// F-191: the League page is its own chunk, outside the first-load budget
+const League = lazy(() => import('./pages/League').then((m) => ({ default: m.League })));
+const PAGE: Record<PageName, ComponentType> = { BRIEFING: Briefing, BOARD: Board, CIRCUIT: Circuit, 'PACE LAB': PaceLab, MARKET: Market, 'LINEUP LAB': LineupLab, LEAGUE: League, SEASON: Season, WIRE: Wire };
 
 function Portal({ noTeam = false, account, real, pass, published, league, reloadReal, reloadAccount, selectTeam, checkoutFn, wire, onWire, onSignOut, displayName, onDisplayName }: { noTeam?: boolean; account: Account | null; reloadAccount?: () => Promise<void>; displayName?: string | null; onDisplayName?: (name: string) => void; real: RealContext | null; pass?: PassState; published?: Payload | null; league?: LeagueDoc | null; reloadReal?: () => Promise<RealContext | null>; selectTeam?: (id: string) => void; checkoutFn?: () => Promise<string>; wire?: WirePrefs; onWire?: (prefs: WirePrefs) => void; onSignOut?: () => void }) {
   const [page, go] = usePage();
@@ -78,7 +80,7 @@ function Portal({ noTeam = false, account, real, pass, published, league, reload
       <MoonshotProvider team={real?.team ?? null}>
       <Wrap>
         <ContextBar page={page} account={account} onSignOut={onSignOut} />
-        <main id="main"><Boundary key={page} label={page.toLowerCase()}><Page /></Boundary></main>
+        <main id="main"><Boundary key={page} label={page.toLowerCase()}><Suspense fallback={<div className="page"><span className="mut c12" role="status">Loading…</span></div>}><Page /></Suspense></Boundary></main>
         <CompareTray />
         <Footer page={page} />
       </Wrap>

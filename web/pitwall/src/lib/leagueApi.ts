@@ -2,6 +2,7 @@
 import { firestore } from './firebase';
 import type { LeagueDoc } from '../data/league';
 import { buildStandings, type LeagueStandings, type MemberDoc, type TeamInLeague } from '../data/leagueStandings';
+import { toLeagueTeam, type LeagueTeam } from '../data/leagueRivals';
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -30,6 +31,22 @@ export async function loadLeagueDoc(leagueId: string, season: string, round: num
  * is one of the two list shapes F-112 left open). Null when the rules refuse or anything fails.
  */
 export async function loadLeagueStandings(leagueId: string, uid: string): Promise<LeagueStandings | null> {
+  return (await loadLeagueView(leagueId, uid))?.standings ?? null;
+}
+
+export interface LeagueView {
+  standings: LeagueStandings;
+  /** the league document's `raceResultIds` (the rounds with a stored result); null when it has none */
+  resultIds: string[] | null;
+  /** the league's teams with the lineup each holds now; empty when the team list was refused */
+  teams: LeagueTeam[];
+}
+
+/**
+ * The same three reads, for the League tab (F-191), keeping what the tab needs beyond the table:
+ * the league's list of stored rounds and each team's current lineup. One read set per league.
+ */
+export async function loadLeagueView(leagueId: string, uid: string): Promise<LeagueView | null> {
   try {
     const { m, db } = await firestore();
     // the members query orders by totalPoints, so a document with no such key is not returned at
@@ -43,8 +60,11 @@ export async function loadLeagueStandings(leagueId: string, uid: string): Promis
     if (!league.exists()) return null;
     const x = league.data() as Record<string, unknown>;
     const memberDocs: MemberDoc[] = members.docs.map((d) => ({ ...(d.data() as Record<string, unknown>), id: d.id }));
-    const teamDocs: TeamInLeague[] = (teams?.docs ?? []).map((d) => { const t = d.data() as Record<string, unknown>; return { id: d.id, userId: str(t.userId), name: str(t.name), moonshotPoints: num(t.moonshotPoints) }; }).filter((t) => t.userId);
-    return buildStandings({ id: leagueId, name: str(x.name), maxMembers: typeof x.maxMembers === 'number' ? x.maxMembers : null }, memberDocs, teamDocs, uid);
+    const raw = (teams?.docs ?? []).map((d) => ({ id: d.id, data: d.data() as Record<string, unknown> }));
+    const teamDocs: TeamInLeague[] = raw.map(({ id, data: t }) => ({ id, userId: str(t.userId), name: str(t.name), moonshotPoints: num(t.moonshotPoints) })).filter((t) => t.userId);
+    const standings = buildStandings({ id: leagueId, name: str(x.name), maxMembers: typeof x.maxMembers === 'number' ? x.maxMembers : null }, memberDocs, teamDocs, uid);
+    const resultIds = Array.isArray(x.raceResultIds) ? x.raceResultIds.filter((v): v is string => typeof v === 'string') : null;
+    return { standings, resultIds, teams: raw.map(({ id, data }) => toLeagueTeam(id, data)).filter((t): t is LeagueTeam => t !== null) };
   } catch {
     return null;
   }

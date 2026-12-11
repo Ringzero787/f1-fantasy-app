@@ -2454,3 +2454,15 @@ features:
       - undercut
       - rename
       - copy
+  - id: F-191
+    name: "UC: Pit Wall League tab"
+    summary: "A LEAGUE page in the Pit Wall portal, third after Lineup Lab: full standings, a per-round report (the app's SUMMARY report), a season progression chart, rivals' lineups and league ownership, the league's Undercut board, and a league switcher; read-only from data league members can already read; standings, report and switcher free, the rest behind the Pass or a Charter"
+    status: planned
+    spec: .aidlc/specs/F-191.md
+    created_at: 2026-12-11
+    keywords:
+      - pitwall
+      - league
+      - standings
+      - round report
+      - rivals

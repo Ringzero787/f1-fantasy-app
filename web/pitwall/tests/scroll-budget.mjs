@@ -22,7 +22,7 @@ const { chromium } = loadPlaywright();
 const PORT = await new Promise((resolve, reject) => { const srv = createServer(); srv.once('error', reject); srv.listen(0, () => { const { port } = srv.address(); srv.close(() => resolve(port)); }); });
 // 127.0.0.1 on both sides: `localhost` can resolve to IPv6 for the browser and IPv4 for the server, which showed up as a rare refused connection
 const BASE = `http://127.0.0.1:${PORT}`, LIMIT = 3.0;
-const PAGES = [['BRIEFING', '/'], ['BOARD', '/board'], ['CIRCUIT', '/circuit'], ['PACE LAB', '/pace-lab'], ['MARKET', '/market'], ['LINEUP LAB', '/lineup-lab'], ['SEASON', '/season'], ['WIRE', '/wire']];
+const PAGES = [['BRIEFING', '/'], ['BOARD', '/board'], ['CIRCUIT', '/circuit'], ['PACE LAB', '/pace-lab'], ['MARKET', '/market'], ['LINEUP LAB', '/lineup-lab'], ['LEAGUE', '/league'], ['LEAGUE 22', '/league?big=1'], ['SEASON', '/season'], ['WIRE', '/wire']];
 const SIZES = [{ name: 'desktop', width: 1440, height: 900 }, { name: 'phone', width: 390, height: 844 }];
 const shots = path.join(here, 'out'); mkdirSync(shots, { recursive: true });
 

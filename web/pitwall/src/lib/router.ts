@@ -7,8 +7,11 @@ import { useEffect, useState } from 'react';
  * edge and effectively does not exist. LINEUP LAB was sixth. It is the page that answers "what do I
  * change to score more", which is the thing somebody just paid for, so it sits second — first is
  * the briefing they land on, and the lab is one tap from it on any screen.
+ *
+ * LEAGUE is third (F-191): the player's own league, which the 2027 push leads with, sits next to
+ * the lab rather than past the edge of a phone's tab strip.
  */
-export const PAGES = ['BRIEFING', 'LINEUP LAB', 'BOARD', 'CIRCUIT', 'PACE LAB', 'MARKET', 'SEASON', 'WIRE'] as const;
+export const PAGES = ['BRIEFING', 'LINEUP LAB', 'LEAGUE', 'BOARD', 'CIRCUIT', 'PACE LAB', 'MARKET', 'SEASON', 'WIRE'] as const;
 export type PageName = (typeof PAGES)[number];
 
 const slug = (p: PageName) => p.toLowerCase().replace(/ /g, '-');
