@@ -10,7 +10,7 @@ import { RoundReportBody, RoundReportShareCard } from './GridRoundReport';
 import { captureView, shareRoundReport } from './shareRoundReport';
 import { useRemoteConfigStore } from '../../store/remoteConfig.store';
 import { useMoonshotConfig } from '../hooks/useMoonshotConfig';
-import { outcomeTone, recapMoonshotLines } from './moonshot';
+import { UNDERCUT_GLYPH, outcomeTone, recapMoonshotLines } from './moonshot';
 import { FALLBACK_NOTE, adjustmentLine, fieldedLine, roundLine, seasonLine, splitZeroPicks, zeroLine, type RecapPick } from './weekendRecap';
 import { teamSeasonPoints } from './seasonPoints';
 
@@ -111,7 +111,7 @@ export function GridWeekendRecap() {
           {shot ? (
             <View accessible accessibilityLabel={shot.spoken} style={{ backgroundColor: colors.card, borderRadius: 14, borderWidth: 1, borderColor: shotTone, padding: 14, gap: 6 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                <MonoLabel size={10} color={colors.primary}>🚀 MOONSHOT</MonoLabel>
+                <MonoLabel size={10} color={colors.primary}>{UNDERCUT_GLYPH} THE UNDERCUT</MonoLabel>
                 <MonoLabel size={10} color={shotTone}>{shot.state}</MonoLabel>
               </View>
               <Text style={{ fontFamily: family.ui.black, fontSize: scaled(14), textTransform: 'uppercase', color: colors.text.primary }}>{shot.call}</Text>
@@ -165,7 +165,7 @@ export function GridWeekendRecap() {
 
           {/* F-130: the card ends looking forward: the next round, its lock and the Moonshot on it */}
           {next ? (
-            <View accessible accessibilityLabel={`${next.label}. ${next.lock}.${next.moonshot ? ` ${next.moonshot.replace('🚀 ', '')}.` : ''}`} style={{ backgroundColor: colors.card, borderRadius: 14, padding: 14, gap: 6 }}>
+            <View accessible accessibilityLabel={`${next.label}. ${next.lock}.${next.moonshot ? ` ${next.moonshot.replace(`${UNDERCUT_GLYPH} `, '')}.` : ''}`} style={{ backgroundColor: colors.card, borderRadius: 14, padding: 14, gap: 6 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                 <MonoLabel size={10}>{next.label}</MonoLabel>
                 <MonoLabel size={10} color={colors.primary}>{next.lock}</MonoLabel>

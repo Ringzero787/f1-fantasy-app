@@ -13,7 +13,7 @@ import { ColorBar, MonoLabel, PillButton } from './GridBits';
 import { constructorShortName } from './entityNames';
 import { tileDetail, type DetailEntry } from './tileDetail';
 import type { AceVerdict } from '../../pitwall/aceAdvice';
-import { copyText, statusLabel, type Availability, type MoonshotCall, type MoonshotClientConfig } from './moonshot';
+import { UNDERCUT_GLYPH, copyText, statusLabel, type Availability, type MoonshotCall, type MoonshotClientConfig } from './moonshot';
 
 /** F-108: what the sheet shows about Moonshot for this driver; omitted when the feature is off. */
 export interface SheetMoonshot {
@@ -167,14 +167,14 @@ export function GridTileSheet({ target, onClose, locked, aceLocked, onToggleAce,
             {moonshot && target.kind === 'driver' ? (
               moonshot.availability === 'locked' ? (
                 <View style={{ backgroundColor: colors.card, borderRadius: 14, padding: 14, gap: 4 }}>
-                  <MonoLabel color={colors.text.muted}>🚀 {copyText(moonshot.cfg, 'lockedTitle')}</MonoLabel>
+                  <MonoLabel color={colors.text.muted}>{UNDERCUT_GLYPH} {copyText(moonshot.cfg, 'lockedTitle')}</MonoLabel>
                   <Text style={[mono(11, 'medium'), { color: colors.text.muted }]}>{copyText(moonshot.cfg, 'lockedBody', { round: moonshot.cfg.unlockRound })}</Text>
                 </View>
               ) : (
                 <Pressable onPress={() => moonshot.onOpen(target)} accessibilityRole="button" accessibilityLabel={copyText(moonshot.cfg, moonshot.current ? 'alreadyCalled' : 'callTitle')}
                   style={({ pressed }) => ({ borderWidth: 1, borderColor: colors.primary, borderRadius: 14, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10, opacity: pressed ? 0.75 : 1 })}>
                   <View style={{ flex: 1, gap: 4 }}>
-                    <Text style={{ fontFamily: family.ui.black, fontSize: scaled(12), letterSpacing: scaled(12) * 0.04, color: colors.primary }}>🚀 {moonshot.current ? copyText(moonshot.cfg, 'alreadyCalled') : copyText(moonshot.cfg, 'callTitle')}</Text>
+                    <Text style={{ fontFamily: family.ui.black, fontSize: scaled(12), letterSpacing: scaled(12) * 0.04, color: colors.primary }}>{UNDERCUT_GLYPH} {moonshot.current ? copyText(moonshot.cfg, 'alreadyCalled') : copyText(moonshot.cfg, 'callTitle')}</Text>
                     <Text style={[mono(11, 'medium'), { color: colors.text.muted }]}>
                       {moonshot.current
                         ? `${moonshot.current.driverId === target.entry.id ? target.entry.name.toUpperCase() : moonshot.current.driverId.toUpperCase()} · ${statusLabel(moonshot.current.status, moonshot.cfg)}`

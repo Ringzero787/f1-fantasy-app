@@ -29,7 +29,7 @@ import { useNotice } from '../hooks/useNotice';
 import { useMoonshotStore } from '../../store/moonshot.store';
 import { useMoonshotLive } from '../hooks/useMoonshotLive';
 import { track } from '../../services/analytics.service';
-import { counterLines, moonshotAvailability, raceWindow, tokensLeftOf } from './moonshot';
+import { UNDERCUT_GLYPH, counterLines, moonshotAvailability, raceWindow, tokensLeftOf } from './moonshot';
 import { useMoonshotConfig } from '../hooks/useMoonshotConfig';
 import { useTeamStore } from '../../store/team.store';
 import { runStoreAction } from './storeAction';
@@ -547,7 +547,7 @@ export const GridTeamPanel = React.memo(function GridTeamPanel({ refreshing, onR
           {/* F-126: the season's shots as a count that moves when a call locks, so a player sees the one they just used */}
           {counter ? (
             <View accessible accessibilityLabel={`${counter.main}${counter.note ? `. ${counter.note}` : ''}`} style={{ marginHorizontal: gutter, marginTop: 14, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <MonoLabel size={10} color={colors.primary}>🚀 {counter.main}</MonoLabel>
+              <MonoLabel size={10} color={colors.primary}>{UNDERCUT_GLYPH} {counter.main}</MonoLabel>
               {counter.note ? <Text style={[mono(11, 'medium'), { flex: 1, color: colors.text.muted }]}>{counter.note}</Text> : null}
             </View>
           ) : null}
@@ -566,7 +566,7 @@ export const GridTeamPanel = React.memo(function GridTeamPanel({ refreshing, onR
             />
           ) : null}
           <Text style={{ fontFamily: family.mono.bold, fontSize: scaled(13), letterSpacing: scaled(13) * 0.1, color: colors.text.secondary, paddingHorizontal: gutter, marginTop: 14 }}>
-            TAP A TILE FOR STATS{aceLocked ? '' : ', ACE'}{locked ? '' : ' OR REMOVE'}{moonshotAvail === 'open' ? ' · 🚀 MOONSHOT' : ''}
+            TAP A TILE FOR STATS{aceLocked ? '' : ', ACE'}{locked ? '' : ' OR REMOVE'}{moonshotAvail === 'open' ? ` · ${UNDERCUT_GLYPH} THE UNDERCUT` : ''}
           </Text>
         </>
       )}

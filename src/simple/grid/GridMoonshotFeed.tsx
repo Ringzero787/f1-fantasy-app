@@ -3,7 +3,7 @@ import { View, Text, Pressable, type StyleProp, type ViewStyle } from 'react-nat
 import { useSimpleTheme } from '../hooks/useSimpleTheme';
 import { useRemoteConfigStore } from '../../store/remoteConfig.store';
 import { MonoLabel } from './GridBits';
-import { boardShortLine, predictionLabel, signed, currencyWord, type ActivityEntry, type BoardCall, type MoonshotClientConfig } from './moonshot';
+import { UNDERCUT_GLYPH, boardShortLine, predictionLabel, signed, currencyWord, type ActivityEntry, type BoardCall, type MoonshotClientConfig } from './moonshot';
 import { boardCountLine, boardSummary, boardTopLine, raceSummaryLine, seasonMoonshotSummary, type RaceMoonshots } from './moonshotSeason';
 
 /** Older races shown before "EARLIER ROUNDS" folds the rest away. */
@@ -71,7 +71,7 @@ export function GridMoonshotFeed({ board, activity, cfg, teamOf, raceLabel, onOp
       ) : null}
       {latest ? (
         <View style={{ gap: 6 }}>
-          <MonoLabel color={colors.text.muted}>{`🚀 MOONSHOTS · SEASON · ${season.calls} CALLED · ${season.hits} HIT`}</MonoLabel>
+          <MonoLabel color={colors.text.muted}>{`${UNDERCUT_GLYPH} UNDERCUTS · SEASON · ${season.calls} CALLED · ${season.hits} HIT`}</MonoLabel>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Text style={[...lineStyle, { flex: 1 }]}>{raceSummaryLine(latest)}</Text>
             {link('SEE ALL ›', () => onOpenRace(latest.raceId), `See every call of ${raceSummaryLine(latest).split(' · ').slice(0, 2).join(' ').toLowerCase()}`)}

@@ -220,7 +220,7 @@ export const moonshotConfirm = functions.https.onCall(async (data, context) => {
   const quoteId = str(data?.quoteId);
   if (!quoteId) throw new functions.https.HttpsError('invalid-argument', 'quoteId is required');
   const cfg = await loadMoonshotConfig(db);
-  if (!cfg.enabled) throw new functions.https.HttpsError('failed-precondition', 'Moonshots are not available.');
+  if (!cfg.enabled) throw new functions.https.HttpsError('failed-precondition', 'The Undercut is not available.');
 
   const result = await db.runTransaction(async (tx) => {
     const qRef = db.doc(`moonshotQuotes/${quoteId}`);
@@ -289,9 +289,9 @@ export const moonshotCancel = functions.https.onCall(async (data, context) => {
   await db.runTransaction(async (tx) => {
     const ref = db.doc(`moonshots/${moonshotId}`);
     const snap = await tx.get(ref);
-    if (!snap.exists || snap.data()?.userId !== uid) throw new functions.https.HttpsError('not-found', 'Moonshot not found');
+    if (!snap.exists || snap.data()?.userId !== uid) throw new functions.https.HttpsError('not-found', 'That Undercut was not found.');
     const m = snap.data()!;
-    if (m.status !== 'CONFIRMED') throw new functions.https.HttpsError('failed-precondition', 'This Moonshot can no longer be changed.');
+    if (m.status !== 'CONFIRMED') throw new functions.https.HttpsError('failed-precondition', 'This Undercut can no longer be changed.');
     // the earlier of the call's lock and the race's live lock wins
     const raceSnap = await tx.get(db.doc(`races/${m.raceId}`));
     const live = raceSnap.exists ? effectiveLockTime(raceSnap.data()!) : null;

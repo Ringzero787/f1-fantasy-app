@@ -10,7 +10,7 @@ import { rankStandings, playersCaption, type StandingsRow, type StandingsSort } 
 import { raceOptions, raceResultRows, teamLineWithWins, type LeagueRaceResultDoc } from './raceLeaderboard';
 import { useMoonshotStore } from '../../store/moonshot.store';
 import { useLockoutStatus } from '../../hooks/useLockoutStatus';
-import { moonshotAvailability } from './moonshot';
+import { UNDERCUT_GLYPH, moonshotAvailability } from './moonshot';
 import { useMoonshotConfig } from '../hooks/useMoonshotConfig';
 import { GridRaceSelectSheet } from './GridRaceSelectSheet';
 import { clearRoundReportCache, readLeagueRaceResult } from '../hooks/useRoundReport';
@@ -296,12 +296,12 @@ export const GridLeaguePanel = React.memo(function GridLeaguePanel() {
       {raceId && raceResult?.estimated ? (
         <Text style={[mono(10, 'medium'), { color: colors.text.muted, marginHorizontal: spacing.xl, marginTop: 8 }]}>RACE-DAY POINTS ONLY · NOT COUNTED AS A WIN</Text>
       ) : null}
-      {/* One row to the league's SUMMARY page: the round report, Moonshots for the season, Charter, and MANAGE LEAGUE for the owner */}
+      {/* One row to the league's SUMMARY page: the round report, Undercuts for the season, Charter, and MANAGE LEAGUE for the owner */}
       <Pressable
         onPress={() => router.push({ pathname: '/(simple)/league-summary', params: reportRaceId ? { leagueId: league.id, raceId: reportRaceId } : { leagueId: league.id } } as never)}
         accessibilityRole="button"
         accessibilityLabel={`League summary${reportLabel ? `, ${reportLabel}` : ''}`}
-        accessibilityHint="The round report, Moonshots for the season and league details"
+        accessibilityHint="The round report, Undercuts for the season and league details"
         style={({ pressed }) => ({ marginHorizontal: spacing.xl, marginTop: 10, paddingVertical: scaled(12), paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.card, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', columnGap: 12, opacity: pressed ? 0.7 : 1 })}
       >
         <MonoLabel color={colors.text.primary} style={{ flexShrink: 1 }}>{summaryRowLabel('SUMMARY', reportLabel)}</MonoLabel>
@@ -344,7 +344,7 @@ export const GridLeaguePanel = React.memo(function GridLeaguePanel() {
             <View style={{ alignItems: 'flex-end', gap: 4 }}>
               <Text style={[mono(18), { letterSpacing: -scaled(18) * 0.02 }]}>{item.shown}</Text>
               <Text style={[mono(11), { color: item.isLeader ? colors.primary : colors.text.muted }]}>{item.delta}</Text>
-              {item.moonshot ? <Text style={[mono(10), { color: item.moonshot.startsWith('+') ? colors.positive : colors.primary }]}>🚀 {item.moonshot}</Text> : null}
+              {item.moonshot ? <Text style={[mono(10), { color: item.moonshot.startsWith('+') ? colors.positive : colors.primary }]}>{UNDERCUT_GLYPH} {item.moonshot}</Text> : null}
               {/* F-175: Rank Up on another player's row in a chartered league; hidden on your own */}
               {chartered && gifts && !raceId && !item.isMe && userId && !isDemoMode ? (
                 rankUpSpent ? (

@@ -8,7 +8,7 @@ import { MonoLabel } from './GridBits';
 import { calloutNames, headlineOf, sublineOf, signedPoints, type ReportCallout, type ReportMoonshot, type RoundReport } from './roundReport';
 import { useRemoteConfigStore } from '../../store/remoteConfig.store';
 import { useMoonshotConfig } from '../hooks/useMoonshotConfig';
-import { chancePct, copyText, multiplierLabel, predictionLabel } from './moonshot';
+import { UNDERCUT_GLYPH, chancePct, copyText, multiplierLabel, predictionLabel } from './moonshot';
 import { captureView, shareRoundReport } from './shareRoundReport';
 
 /**
@@ -96,7 +96,7 @@ export function RoundReportBody({ report, loading, label }: { report: RoundRepor
       {/* Moonshots: the part of a round no other fantasy game has, so it sits above the tables of most and least */}
       {report.moonshots.length > 0 ? (
         <View style={{ gap: 8 }}>
-          <MonoLabel color={colors.primary}>{`🚀 MOONSHOTS · ${report.moonshots.length} CALLED · ${hits} HIT`}</MonoLabel>
+          <MonoLabel color={colors.primary}>{`${UNDERCUT_GLYPH} UNDERCUTS · ${report.moonshots.length} CALLED · ${hits} HIT`}</MonoLabel>
           {best ? (
             <View accessible accessibilityLabel={`Call of the round: ${best.who.isMe ? 'you' : headlineOf(best.who)} called ${driverName(best.driverId)} ${predictionLabel(best.predictionType, best.predictionTarget).toLowerCase()} and it landed, ${pts(best.amount)}${best.currency === 'POINTS' ? '' : ' of cash'}`}
               style={{ borderWidth: 1, borderColor: colors.primary, borderRadius: 14, padding: 14, gap: 6 }}>
@@ -123,8 +123,8 @@ export function RoundReportBody({ report, loading, label }: { report: RoundRepor
         </View>
       ) : pair('shot', [
         // a leaderboard can carry settled Moonshot points without the calls behind them being readable; say that much
-        card('hit', '🚀 MOONSHOT HIT', 'Moonshot hit', report.moonshotHit, report.moonshotHit ? signedPoints(report.moonshotHit.value) : null, report.moonshotHit ? `plus ${pts(report.moonshotHit.value)}` : '', colors.positive, 'BIGGEST CALL THAT LANDED'),
-        card('miss', '💥 MOONSHOT MISSED', 'Moonshot missed', report.moonshotMiss, report.moonshotMiss ? signedPoints(report.moonshotMiss.value) : null, report.moonshotMiss ? `minus ${pts(report.moonshotMiss.value)}` : '', colors.negative, 'BIGGEST CALL THAT DID NOT'),
+        card('hit', `${UNDERCUT_GLYPH} UNDERCUT HIT`, 'Undercut hit', report.moonshotHit, report.moonshotHit ? signedPoints(report.moonshotHit.value) : null, report.moonshotHit ? `plus ${pts(report.moonshotHit.value)}` : '', colors.positive, 'BIGGEST CALL THAT LANDED'),
+        card('miss', '💥 UNDERCUT MISSED', 'Undercut missed', report.moonshotMiss, report.moonshotMiss ? signedPoints(report.moonshotMiss.value) : null, report.moonshotMiss ? `minus ${pts(report.moonshotMiss.value)}` : '', colors.negative, 'BIGGEST CALL THAT DID NOT'),
       ])}
 
       {pair('move', [

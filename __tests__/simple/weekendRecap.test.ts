@@ -152,18 +152,18 @@ describe('nextRoundLines', () => {
     const n = nextRoundLines(mexico, new Date(4 * 86_400_000 + 4 * 3_600_000 + 1000), false, 0, [call()], 't1', cfg, names.driver)!;
     expect(n.label).toBe('NEXT · RD 21 · MEXICO CITY');
     expect(n.lock).toBe('LOCKS IN 4D 4H');
-    expect(n.moonshot).toBe('🚀 MOONSHOT IN PLAY · VERSTAPPEN — WIN');
+    expect(n.moonshot).toBe('🛞 UNDERCUT IN PLAY · VERSTAPPEN — WIN');
   });
   it('a locked call, no call, and no tokens', () => {
-    expect(nextRoundLines(mexico, null, true, 10_000, [call()], 't1', cfg, names.driver)!.moonshot).toBe('🚀 MOONSHOT LOCKED · VERSTAPPEN — WIN');
+    expect(nextRoundLines(mexico, null, true, 10_000, [call()], 't1', cfg, names.driver)!.moonshot).toBe('🛞 UNDERCUT LOCKED · VERSTAPPEN — WIN');
     expect(nextRoundLines(mexico, null, true, 10_000, [call()], 't1', cfg, names.driver)!.lock).toBe('LOCKED');
-    expect(nextRoundLines(mexico, null, false, 0, [], 't1', cfg, names.driver)!.moonshot).toBe('🚀 NO MOONSHOT CALLED YET · 3 LEFT');
+    expect(nextRoundLines(mexico, null, false, 0, [], 't1', cfg, names.driver)!.moonshot).toBe('🛞 NO UNDERCUT CALLED YET · 3 LEFT');
     const spent = [call({ id: 'a', raceId: 'r1', status: 'MISSED', result: 'MISSED' }), call({ id: 'b', raceId: 'r2', status: 'HIT', result: 'HIT' }), call({ id: 'c', raceId: 'r3', status: 'MISSED', result: 'MISSED' })];
-    expect(nextRoundLines(mexico, null, false, 0, spent, 't1', cfg, names.driver)!.moonshot).toBe('🚀 NO MOONSHOTS LEFT THIS SEASON');
+    expect(nextRoundLines(mexico, null, false, 0, spent, 't1', cfg, names.driver)!.moonshot).toBe('🛞 NO UNDERCUTS LEFT THIS SEASON');
   });
   it('the other team’s call and a cancelled call are not this team’s', () => {
-    expect(nextRoundLines(mexico, null, false, 0, [call({ teamId: 't2' })], 't1', cfg, names.driver)!.moonshot).toBe('🚀 NO MOONSHOT CALLED YET · 3 LEFT');
-    expect(nextRoundLines(mexico, null, false, 0, [call({ status: 'CANCELLED' })], 't1', cfg, names.driver)!.moonshot).toBe('🚀 NO MOONSHOT CALLED YET · 3 LEFT');
+    expect(nextRoundLines(mexico, null, false, 0, [call({ teamId: 't2' })], 't1', cfg, names.driver)!.moonshot).toBe('🛞 NO UNDERCUT CALLED YET · 3 LEFT');
+    expect(nextRoundLines(mexico, null, false, 0, [call({ status: 'CANCELLED' })], 't1', cfg, names.driver)!.moonshot).toBe('🛞 NO UNDERCUT CALLED YET · 3 LEFT');
   });
   it('claims nothing about the calls when they could not be read', () => {
     const n = nextRoundLines(mexico, null, false, 0, null, 't1', cfg, names.driver)!;

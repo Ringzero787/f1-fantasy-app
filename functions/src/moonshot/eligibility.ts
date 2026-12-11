@@ -38,9 +38,9 @@ export interface EligibilityInput {
 
 export function eligibility(i: EligibilityInput): Refusal | null {
   const { cfg } = i;
-  if (!cfg.enabled) return { code: 'failed-precondition', message: 'Moonshots are not available.' };
+  if (!cfg.enabled) return { code: 'failed-precondition', message: 'The Undercut is not available.' };
   if (i.race.round === null || !Number.isInteger(i.race.round)) return { code: 'failed-precondition', message: 'This race has no round number yet.' };
-  if (i.race.round < cfg.unlockRound) return { code: 'failed-precondition', message: 'Moonshots unlock at midseason.' };
+  if (i.race.round < cfg.unlockRound) return { code: 'failed-precondition', message: 'The Undercut unlocks at midseason.' };
   if (i.race.lockAtMs === null) return { code: 'failed-precondition', message: 'This race has no lock time yet.' };
   if (i.nowMs >= i.race.lockAtMs) return { code: 'failed-precondition', message: 'Selections are locked for this race.' };
   if (i.seasonMismatch) return { code: 'failed-precondition', message: 'This team is not in the current season.' };
@@ -53,10 +53,10 @@ export function eligibility(i: EligibilityInput): Refusal | null {
   if (!levels.includes(i.stake)) return { code: 'invalid-argument', message: 'Pick one of the offered stakes.' };
   // what is already at risk on open calls cannot be risked again
   if (i.stake + (i.openStake ?? 0) > i.balance) return { code: 'failed-precondition', message: i.currency === 'POINTS' ? 'You do not have that many points to risk.' : 'Your bank does not cover that stake.' };
-  if (i.tokensUsed >= cfg.tokensPerTeam) return { code: 'resource-exhausted', message: 'You have used all your Moonshots this season.' };
-  if (i.callsOnRace >= cfg.maxPerRace) return { code: 'resource-exhausted', message: 'You already have a Moonshot on this race.' };
+  if (i.tokensUsed >= cfg.tokensPerTeam) return { code: 'resource-exhausted', message: 'You have used all your Undercuts this season.' };
+  if (i.callsOnRace >= cfg.maxPerRace) return { code: 'resource-exhausted', message: 'You already have an Undercut on this race.' };
   if (i.probability != null && i.probability <= 0) return { code: 'invalid-argument', message: 'The model gives that no chance.' };
-  if (i.multiplier != null && i.currency === 'POINTS' && Math.round(i.stake * i.multiplier) > cfg.maxSingleRewardPoints) return { code: 'invalid-argument', message: `A single Moonshot can win at most ${cfg.maxSingleRewardPoints} points.` };
+  if (i.multiplier != null && i.currency === 'POINTS' && Math.round(i.stake * i.multiplier) > cfg.maxSingleRewardPoints) return { code: 'invalid-argument', message: `A single Undercut can win at most ${cfg.maxSingleRewardPoints} points.` };
   return null;
 }
 

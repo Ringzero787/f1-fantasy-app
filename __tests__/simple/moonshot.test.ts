@@ -1,4 +1,5 @@
 import {
+  undercutGlyph, UNDERCUT_GLYPH, bandLabel,
   MOONSHOT_COPY, FORBIDDEN_TERMS, callOpen, callSummary, callableMessage, chancePct, copyText, liveState, moonshotAvailability, moonshotColumn, multiplierLabel,
   outcomeLine, parseMoonshotConfig, predictionLabel, predictionSentence, quoteFresh, sameTerms, settledLine, signed, stakeOptions, statusLabel, toCall, usesForbiddenTerm, type MoonshotCall,
   activityLine, declarationLine, latestPositions, liveChip, raceWindow, sessionForRace, toLiveDoc, toMenu, safeLabel,
@@ -29,9 +30,9 @@ describe('config and availability', () => {
     expect([cfg.liveTiming, cfg.maxMultiplier]).toEqual([false, 8]);   // live timing is off until switched on; the cap is the pricing block's
     expect(parseMoonshotConfig({ liveTiming: true, pricing: { maxMultiplier: 6 } }).maxMultiplier).toBe(6);
     expect(copyText(cfg, 'callTitle')).toBe('TAKE THE SHOT');   // the server's words win
-    expect(copyText(cfg, 'tokensLeft', { n: 2, s: 'S' })).toBe('YOU HAVE 2 MOONSHOTS');
+    expect(copyText(cfg, 'tokensLeft', { n: 2, s: 'S' })).toBe('YOU HAVE 2 UNDERCUTS');
     // an override that uses a forbidden word is ignored in favour of the default
-    expect(copyText(parseMoonshotConfig({ copy: { callTitle: 'PLACE YOUR BET' } }), 'callTitle')).toBe('CALL A MOONSHOT');
+    expect(copyText(parseMoonshotConfig({ copy: { callTitle: 'PLACE YOUR BET' } }), 'callTitle')).toBe('CALL AN UNDERCUT');
   });
 });
 
@@ -62,9 +63,9 @@ describe('formatting', () => {
   });
   it('the design’s summary line and the settled line', () => {
     expect(callSummary(call(), 'Hadjar')).toBe('HADJAR — PODIUM · 200 POINTS AT RISK · 5× · HIT +1,000 · MISS −200');
-    expect(settledLine(call({ result: 'HIT', officialDriverFinish: 3, adjustmentAmount: 1000 }), 'Hadjar')).toBe('MOONSHOT HIT · HADJAR — PODIUM · Finished P3 · POINTS +1,000');
-    expect(settledLine(call({ result: 'MISSED', officialDriverFinish: 4, adjustmentAmount: -200 }), 'Hadjar')).toBe('MOONSHOT MISSED · HADJAR — PODIUM · Finished P4 · POINTS −200');
-    expect(settledLine(call({ result: 'VOID', adjustmentAmount: 0 }), 'Hadjar')).toBe('MOONSHOT VOID · TOKEN RETURNED · HADJAR — PODIUM · Not classified');
+    expect(settledLine(call({ result: 'HIT', officialDriverFinish: 3, adjustmentAmount: 1000 }), 'Hadjar')).toBe('UNDERCUT HIT · HADJAR — PODIUM · Finished P3 · POINTS +1,000');
+    expect(settledLine(call({ result: 'MISSED', officialDriverFinish: 4, adjustmentAmount: -200 }), 'Hadjar')).toBe('UNDERCUT MISSED · HADJAR — PODIUM · Finished P4 · POINTS −200');
+    expect(settledLine(call({ result: 'VOID', adjustmentAmount: 0 }), 'Hadjar')).toBe('UNDERCUT VOID · TOKEN RETURNED · HADJAR — PODIUM · Not classified');
   });
   it('three stakes get the three labels; more get none', () => {
     expect(stakeOptions([50, 100, 200]).map((s) => s.label)).toEqual(['CAUTIOUS', 'BOLD', 'ALL-IN']);
@@ -106,23 +107,23 @@ describe('the counter (F-126)', () => {
   });
   it('the Team screen line: in play before lock, "one used" right after it, silent otherwise, and the season-out line at zero', () => {
     const open = call({ lockAtMs: 2_000 });
-    expect(counterLines(null, 3, [open], open, 1_000)).toEqual({ main: 'MOONSHOTS 3/3', note: 'ONE IN PLAY · COUNTS WHEN SELECTIONS LOCK' });
-    expect(counterLines(null, 3, [open], open, 2_000)).toEqual({ main: 'MOONSHOTS 2/3', note: 'ONE USED THIS WEEKEND' });
+    expect(counterLines(null, 3, [open], open, 1_000)).toEqual({ main: 'UNDERCUTS 3/3', note: 'ONE IN PLAY · COUNTS WHEN SELECTIONS LOCK' });
+    expect(counterLines(null, 3, [open], open, 2_000)).toEqual({ main: 'UNDERCUTS 2/3', note: 'ONE USED THIS WEEKEND' });
     const settled = call({ status: 'HIT', result: 'HIT' });
-    expect(counterLines(null, 3, [settled], settled, 9_000)).toEqual({ main: 'MOONSHOTS 2/3', note: null });
-    expect(counterLines(null, 3, [settled], null, 9_000)).toEqual({ main: 'MOONSHOTS 2/3', note: null });
-    expect(counterLines(null, 3, [], null, 0)).toEqual({ main: 'MOONSHOTS 3/3', note: null });
+    expect(counterLines(null, 3, [settled], settled, 9_000)).toEqual({ main: 'UNDERCUTS 2/3', note: null });
+    expect(counterLines(null, 3, [settled], null, 9_000)).toEqual({ main: 'UNDERCUTS 2/3', note: null });
+    expect(counterLines(null, 3, [], null, 0)).toEqual({ main: 'UNDERCUTS 3/3', note: null });
     const three = [call({ id: 'a', raceId: 'r17', status: 'HIT', result: 'HIT' }), call({ id: 'b', raceId: 'r18', status: 'MISSED', result: 'MISSED' }), call({ id: 'c', raceId: 'r19', status: 'HIT', result: 'HIT' })];
-    expect(counterLines(null, 3, three, null, 9_000)).toEqual({ main: 'MOONSHOTS 0/3', note: 'NO MOONSHOTS LEFT THIS SEASON' });
+    expect(counterLines(null, 3, three, null, 9_000)).toEqual({ main: 'UNDERCUTS 0/3', note: 'NO UNDERCUTS LEFT THIS SEASON' });
     // a void gives the token back, so it is not the one used this weekend
     const voided = call({ status: 'VOID', result: 'VOID' });
-    expect(counterLines(null, 3, [voided], voided, 9_000)).toEqual({ main: 'MOONSHOTS 3/3', note: null });
+    expect(counterLines(null, 3, [voided], voided, 9_000)).toEqual({ main: 'UNDERCUTS 3/3', note: null });
     // precedence: the weekend's own "one used" beats the season-out line while the call is unsettled; a cancelled current call is no call
     const lastLocked = call({ id: 'c', raceId: 'r19', lockAtMs: 1_000 });
     const twoDone = [call({ id: 'a', raceId: 'r17', status: 'HIT', result: 'HIT' }), call({ id: 'b', raceId: 'r18', status: 'MISSED', result: 'MISSED' })];
-    expect(counterLines(null, 3, [...twoDone, lastLocked], lastLocked, 2_000)).toEqual({ main: 'MOONSHOTS 0/3', note: 'ONE USED THIS WEEKEND' });
+    expect(counterLines(null, 3, [...twoDone, lastLocked], lastLocked, 2_000)).toEqual({ main: 'UNDERCUTS 0/3', note: 'ONE USED THIS WEEKEND' });
     const cancelled = call({ status: 'CANCELLED' });
-    expect(counterLines(null, 3, [cancelled], cancelled, 9_000)).toEqual({ main: 'MOONSHOTS 3/3', note: null });
+    expect(counterLines(null, 3, [cancelled], cancelled, 9_000)).toEqual({ main: 'UNDERCUTS 3/3', note: null });
     // the server's words win here too
     expect(counterLines(parseMoonshotConfig({ copy: { counter: 'SHOTS {left} OF {total}' } }), 3, [], null, 0).main).toBe('SHOTS 3 OF 3');
     for (const l of [counterLines(null, 3, [open], open, 1_000), counterLines(null, 3, [open], open, 2_000)]) expect(usesForbiddenTerm(`${l.main} ${l.note}`)).toBeNull();
@@ -184,15 +185,15 @@ describe('standings column', () => {
 describe('the league and the race weekend', () => {
   it('the declaration and the history lines read as the design wrote them, in the vocabulary', () => {
     const d = declarationLine(call(), 'Hadjar', 'Nathan');
-    expect(d).toBe('🚀 NATHAN CALLED A MOONSHOT · HADJAR — PODIUM · 200 POINTS AT RISK · MODEL CHANCE 11% · REWARD 5× · HIT +1,000');
+    expect(d).toBe('🛞 NATHAN CALLED AN UNDERCUT · HADJAR — PODIUM · 200 POINTS AT RISK · MODEL CHANCE 11% · REWARD 5× · HIT +1,000');
     const hit = activityLine({ id: 'a', type: 'MOONSHOT_HIT', userId: 'u', driverId: 'hadjar', predictionType: 'PODIUM', predictionTarget: null, officialDriverFinish: 3, stakeCurrency: 'POINTS', stakeAmount: 200, multiplier: 5, modelProbability: 0.11, adjustmentAmount: 1000, raceId: 'r', roundNumber: 19, createdAtMs: null }, 'Hadjar', 'Nathan');
-    expect(hit).toBe('🔥 MOONSHOT HIT · Nathan called Hadjar Podium. Hadjar finished P3. +1,000 Points');
+    expect(hit).toBe('🔥 UNDERCUT HIT · Nathan called Hadjar Podium. Hadjar finished P3. +1,000 Points');
     const miss = activityLine({ id: 'b', type: 'MOONSHOT_MISSED', userId: 'u', driverId: 'norris', predictionType: 'WIN', predictionTarget: null, officialDriverFinish: 2, stakeCurrency: 'POINTS', stakeAmount: 100, multiplier: 2.5, modelProbability: 0.22, adjustmentAmount: -100, raceId: 'r', roundNumber: 19, createdAtMs: null }, 'Norris', 'Mike');
-    expect(miss).toBe('💥 MOONSHOT MISSED · Mike called Norris Win. Norris finished P2. \u2212100 Points');
+    expect(miss).toBe('💥 UNDERCUT MISSED · Mike called Norris Win. Norris finished P2. \u2212100 Points');
     const voided = activityLine({ id: 'c', type: 'MOONSHOT_VOID', userId: 'u', driverId: 'norris', predictionType: 'TOP_5', predictionTarget: null, officialDriverFinish: null, stakeCurrency: 'CASH', stakeAmount: 50, multiplier: 0.5, modelProbability: 0.8, adjustmentAmount: 0, raceId: 'r', roundNumber: 19, createdAtMs: null }, 'Norris', 'Sam');
-    expect(voided).toBe('↩ MOONSHOT VOID · TOKEN RETURNED · Sam called Norris Top 5. Norris was not classified.');
+    expect(voided).toBe('↩ UNDERCUT VOID · TOKEN RETURNED · Sam called Norris Top 5. Norris was not classified.');
     for (const l of [d, hit, miss, voided]) expect(usesForbiddenTerm(l)).toBeNull();
-    expect(activityLine({ id: 'x', type: 'MOONSHOT_SOMETHING_NEW', userId: 'u', driverId: 'norris', predictionType: 'WIN', predictionTarget: null, officialDriverFinish: 1, stakeCurrency: 'POINTS', stakeAmount: 50, multiplier: 5, modelProbability: 0.1, adjustmentAmount: 250, raceId: 'r', roundNumber: 20, createdAtMs: null }, 'Norris', 'Sam')).toMatch(/^🚀 MOONSHOT · Sam called Norris Win\./);
+    expect(activityLine({ id: 'x', type: 'MOONSHOT_SOMETHING_NEW', userId: 'u', driverId: 'norris', predictionType: 'WIN', predictionTarget: null, officialDriverFinish: 1, stakeCurrency: 'POINTS', stakeAmount: 50, multiplier: 5, modelProbability: 0.1, adjustmentAmount: 250, raceId: 'r', roundNumber: 20, createdAtMs: null }, 'Norris', 'Sam')).toMatch(/^🛞 UNDERCUT · Sam called Norris Win\./);
   });
   it('the race window opens at the start and closes three hours after, or on completion', () => {
     const start = Date.UTC(2026, 9, 11, 12, 0, 0);
@@ -250,5 +251,33 @@ describe('the menu on the wire', () => {
     expect(m.current?.id).toBe('m1'); expect(m.model).toBeNull(); expect(m.maxMultiplier).toBe(8);
     expect(toMenu({}).availability).toBe('off');
     expect(safeLabel('LONGSHOT')).toBe('LONGSHOT'); expect(safeLabel('house pick', 'REWARD')).toBe('REWARD');
+  });
+});
+
+describe('the Undercut glyph', () => {
+  it('is the tyre where the system draws it, and 💨 on Android 12L and older and iOS before 15.4', () => {
+    expect(undercutGlyph('android', 30)).toBe('💨');
+    expect(undercutGlyph('android', 32)).toBe('💨');
+    expect(undercutGlyph('android', 33)).toBe('🛞');
+    expect(undercutGlyph('ios', '15.0')).toBe('💨');
+    expect(undercutGlyph('ios', '15.4')).toBe('🛞');
+    expect(undercutGlyph('ios', '17')).toBe('🛞');
+    expect(undercutGlyph('web', undefined)).toBe('🛞');
+    expect(UNDERCUT_GLYPH).toBe('🛞');   // the node test runner has no react-native Platform
+  });
+});
+
+describe('bandLabel (F-190)', () => {
+  it('shows the old MOONSHOT tier as FULL SEND and leaves the others alone', () => {
+    expect(bandLabel('MOONSHOT')).toBe('FULL SEND');
+    expect(bandLabel('FULL SEND')).toBe('FULL SEND');
+    expect(bandLabel('LONGSHOT')).toBe('LONGSHOT');
+  });
+});
+
+describe('sameTerms across the tier rename (F-190)', () => {
+  it('treats a stored MOONSHOT tier and a new FULL SEND quote as the same terms', () => {
+    expect(sameTerms({ multiplier: 5, potentialReward: 500, rewardBand: 'MOONSHOT' }, { multiplier: 5, potentialReward: 500, rewardBand: 'FULL SEND' })).toBe(true);
+    expect(sameTerms({ multiplier: 5, potentialReward: 500, rewardBand: 'MOONSHOT' }, { multiplier: 5, potentialReward: 500, rewardBand: 'EXTREME' })).toBe(false);
   });
 });

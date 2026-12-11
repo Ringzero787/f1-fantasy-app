@@ -39,7 +39,7 @@ export function roundReportText({ report, label, leagueName, inviteCode }: Round
   if (report.drop) lines.push(`DROP  ${calloutNames(report.drop)}  ${report.drop.value}`);
   if (report.callOfTheRound) {
     const c = report.callOfTheRound;
-    lines.push(`MOONSHOT  ${c.who.isMe ? `${c.who.name} · YOU` : c.who.name}  ${signedPoints(c.amount)}`);
+    lines.push(`UNDERCUT  ${c.who.isMe ? `${c.who.name} · YOU` : c.who.name}  ${signedPoints(c.amount)}`);
   }
 
   if (inviteCode) {

@@ -7,7 +7,7 @@
  * never added together: they are different stakes. Nothing here reads the network.
  */
 import { shortRaceName } from './raceLeaderboard';
-import { currencyWord, signed, type ActivityEntry, type BoardCall } from './moonshot';
+import { UNDERCUT_GLYPH, currencyWord, signed, type ActivityEntry, type BoardCall } from './moonshot';
 
 export type SeasonOutcome = 'HIT' | 'MISSED' | 'VOID';
 const OUTCOMES = new Map<string, SeasonOutcome>([['MOONSHOT_HIT', 'HIT'], ['MOONSHOT_MISSED', 'MISSED'], ['MOONSHOT_VOID', 'VOID']]);
@@ -118,7 +118,7 @@ export function boardSummary<T extends Pick<BoardCall, 'id' | 'potentialReward' 
 }
 
 /** "🚀 9 MOONSHOTS CALLED" / "🚀 1 MOONSHOT CALLED" */
-export const boardCountLine = (count: number): string => `🚀 ${count} MOONSHOT${count === 1 ? '' : 'S'} CALLED`;
+export const boardCountLine = (count: number): string => `${UNDERCUT_GLYPH} ${count} UNDERCUT${count === 1 ? '' : 'S'} CALLED`;
 
 /** "TOP: +1,000 POINTS · LATE BRAKERS" */
 export const boardTopLine = (top: Pick<BoardCall, 'potentialReward' | 'stakeCurrency'>, team: string): string =>

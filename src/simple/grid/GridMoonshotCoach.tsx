@@ -3,7 +3,7 @@ import { View, Text, Modal, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSimpleTheme } from '../hooks/useSimpleTheme';
 import { MonoLabel, PillButton } from './GridBits';
-import { copyText, type MoonshotClientConfig } from './moonshot';
+import { UNDERCUT_GLYPH, copyText, type MoonshotClientConfig } from './moonshot';
 
 /**
  * The first-time coach marks (F-108, SPEC §20): four short cards the first time Moonshots are
@@ -17,7 +17,7 @@ export function GridMoonshotCoach({ visible, cfg, tokens, onDone }: { visible: b
   const [i, setI] = useState(0);
   if (!visible) return null;
   const steps: Array<{ glyph: string; title: string; body: string }> = [
-    { glyph: '🚀', title: copyText(cfg, 'tutorial1Title'), body: copyText(cfg, 'tutorial1Body') },
+    { glyph: UNDERCUT_GLYPH, title: copyText(cfg, 'tutorial1Title'), body: copyText(cfg, 'tutorial1Body') },
     { glyph: '🎯', title: copyText(cfg, 'tutorial2Title'), body: copyText(cfg, 'tutorial2Body') },
     { glyph: '⚖️', title: copyText(cfg, 'tutorial3Title'), body: copyText(cfg, 'tutorial3Body') },
     { glyph: tokens >= 1 && tokens <= 9 ? `${tokens}\uFE0F\u20E3` : '🎟️', title: copyText(cfg, 'tutorial4Title', { n: tokens }), body: copyText(cfg, 'tutorial4Body') },
@@ -30,7 +30,7 @@ export function GridMoonshotCoach({ visible, cfg, tokens, onDone }: { visible: b
       <Pressable style={{ flex: 1, backgroundColor: colors.scrim, justifyContent: 'flex-end' }} onPress={finish} accessibilityLabel="Close">
         <Pressable onPress={() => {}} accessible={false} style={{ backgroundColor: colors.surface, borderTopLeftRadius: 18, borderTopRightRadius: 18, borderWidth: 1, borderColor: colors.border, padding: spacing.xl, paddingBottom: Math.max(insets.bottom, 12) + 22, gap: 14 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <MonoLabel color={colors.primary}>🚀 {copyText(cfg, 'tabTitle')} · {i + 1} OF {steps.length}</MonoLabel>
+            <MonoLabel color={colors.primary}>{UNDERCUT_GLYPH} {copyText(cfg, 'tabTitle')} · {i + 1} OF {steps.length}</MonoLabel>
             <Pressable onPress={finish} hitSlop={12} accessibilityRole="button" accessibilityLabel="Skip"><MonoLabel color={colors.text.muted}>SKIP</MonoLabel></Pressable>
           </View>
           <Text style={{ fontSize: scaled(40), lineHeight: scaled(46) }}>{step.glyph}</Text>

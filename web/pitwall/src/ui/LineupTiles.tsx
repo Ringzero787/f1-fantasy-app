@@ -1,7 +1,7 @@
 import { LINEUP_DRIVER_SLOTS, entity, shortName, shortTeamName } from '../data/logic';
 import { isCtor } from '../data/types';
 import { useStore } from '../state';
-import { Arrow, Pill, TeamBar } from './bits';
+import { Arrow, Pill, TeamBar, UndercutGlyph } from './bits';
 import { useMoonshot } from '../lib/moonshotStore';
 
 /**
@@ -38,7 +38,7 @@ export function LineupTiles() {
           return (
             <button key={id} type="button" className={`ltile ${ctor ? 'ctor' : ''}`} onClick={() => open(id)} aria-label={`${e.name}, projected ${e.med} points. Open detail`}>
               <span className="ltile-top">
-                <span className={`num ${ctor ? 'gold' : 'mut'}`}>{ctor ? 'TEAM' : e.num}{!ctor && id === ui.lineup.ace ? <> <Pill gold>Ace</Pill></> : null}{ui.done.some((d) => d.in === id) ? <> <Pill gold>In</Pill></> : null}{!ctor && id === moonshotDriver ? <> <Pill gold>🚀</Pill></> : null}</span>
+                <span className={`num ${ctor ? 'gold' : 'mut'}`}>{ctor ? 'TEAM' : e.num}{!ctor && id === ui.lineup.ace ? <> <Pill gold>Ace</Pill></> : null}{ui.done.some((d) => d.in === id) ? <> <Pill gold>In</Pill></> : null}{!ctor && id === moonshotDriver ? <> <Pill gold><UndercutGlyph /></Pill></> : null}</span>
                 <span className="num"><b>{e.med}</b></span>
               </span>
               <span className={`ltile-name ${ui.done.some((d) => d.in === id) ? 'gold' : ''}`}>{ctor ? shortTeamName(e.name, e.id) : shortName(e.name)}</span>

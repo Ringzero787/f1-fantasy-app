@@ -6,7 +6,8 @@ import { MonoLabel, PillButton } from './GridBits';
 import { useMoonshotStore } from '../../store/moonshot.store';
 import { track } from '../../services/analytics.service';
 import {
-  callOpen, chancePct, copyText, currencyWord, multiplierLabel, outcomeLine, predictionLabel, predictionSentence,
+  UNDERCUT_GLYPH,
+  bandLabel, callOpen, chancePct, copyText, currencyWord, multiplierLabel, outcomeLine, predictionLabel, predictionSentence,
   quoteFresh, sameTerms, settledLine, signed, stakeLimits, stakeOptions, type MoonshotClientConfig, type PredictionType, type StakeCurrency,
 } from './moonshot';
 import { shortRaceName } from './raceLeaderboard';
@@ -169,7 +170,7 @@ export function GridMoonshotSheet({ target, cfg, onClose, onChanged }: Props) {
             {row('DRIVER', name.toUpperCase(), true)}
             {row('PREDICTION', predictionLabel(cur.predictionType, cur.predictionTarget))}
             {row(copyText(copy, 'modelChance'), chancePct(cur.modelProbability))}
-            {row(copyText(copy, 'reward'), `${cur.rewardBand} ${multiplierLabel(cur.multiplier)}`)}
+            {row(copyText(copy, 'reward'), `${bandLabel(cur.rewardBand)} ${multiplierLabel(cur.multiplier)}`)}
             {row(copyText(copy, 'atRisk'), `${cur.stakeAmount.toLocaleString()} ${currencyWord(cur.stakeCurrency)}`)}
             {row(copyText(copy, 'hit'), signed(cur.potentialReward), true)}
             {row(copyText(copy, 'miss'), signed(-cur.stakeAmount))}
@@ -207,7 +208,7 @@ export function GridMoonshotSheet({ target, cfg, onClose, onChanged }: Props) {
         {title(copyText(copy, 'predictionTitle'))}
         {sub(copyText(copy, 'predictionSub'))}
         {[...menu.predictions].sort((a, b) => b.probability - a.probability).map((p) =>
-          choice(p.type, predictionLabel(p.type), `${predictionSentence(p.type, target.driverName)} · ${copyText(copy, 'modelChance').toLowerCase()} ${chancePct(p.probability)}`, `${p.band} ${multiplierLabel(p.multiplier)}`, () => { setPrediction(p.type); setStake(null); setStep('stake'); track('moonshot_prediction_selected', { predictionType: p.type, modelProbability: p.probability }); }),
+          choice(p.type, predictionLabel(p.type), `${predictionSentence(p.type, target.driverName)} · ${copyText(copy, 'modelChance').toLowerCase()} ${chancePct(p.probability)}`, `${bandLabel(p.band)} ${multiplierLabel(p.multiplier)}`, () => { setPrediction(p.type); setStake(null); setStep('stake'); track('moonshot_prediction_selected', { predictionType: p.type, modelProbability: p.probability }); }),
         )}
         {menu.exactFinishEnabled && menu.positionsCount ? (
           <View style={{ backgroundColor: colors.card, borderRadius: 14, padding: 14, gap: 10 }}>
@@ -247,7 +248,7 @@ export function GridMoonshotSheet({ target, cfg, onClose, onChanged }: Props) {
       <View style={{ gap: 12 }}>
         {header}
         {title(copyText(copy, 'stakeTitle'))}
-        {sub(chosen ? `${target.driverName.toUpperCase()} — ${predictionLabel(chosen.type)} · ${copyText(copy, 'modelChance')} ${chancePct(chosen.probability)} · ${chosen.band} ${multiplierLabel(chosen.multiplier)}` : `${target.driverName.toUpperCase()} — ${predictionLabel('EXACT_FINISH', target_)} · the quote prices this position`, colors.text.primary)}
+        {sub(chosen ? `${target.driverName.toUpperCase()} — ${predictionLabel(chosen.type)} · ${copyText(copy, 'modelChance')} ${chancePct(chosen.probability)} · ${bandLabel(chosen.band)} ${multiplierLabel(chosen.multiplier)}` : `${target.driverName.toUpperCase()} — ${predictionLabel('EXACT_FINISH', target_)} · the quote prices this position`, colors.text.primary)}
         {limits.noneFit ? sub(capLine, colors.text.primary)
           : limits.stakes.map((s) => choice(String(s.amount), `${s.amount.toLocaleString()} ${currencyWord(currency)}`, s.label, loadingQuote && stake === s.amount ? '…' : null, () => pickStake(s.amount), stake === s.amount, s.disabled))}
         {limits.anyDisabled && !limits.noneFit ? sub(capLine) : null}
@@ -265,7 +266,7 @@ export function GridMoonshotSheet({ target, cfg, onClose, onChanged }: Props) {
             {row('DRIVER', target.driverName.toUpperCase(), true)}
             {row('PREDICTION', `${predictionLabel(prediction ?? 'WIN', target_)} · ${shortRaceName(target.raceName).toUpperCase()}`)}
             {row(copyText(copy, 'modelChance'), chancePct(quote.modelProbability))}
-            {row(copyText(copy, 'reward'), `${quote.rewardBand} ${multiplierLabel(quote.multiplier)}`)}
+            {row(copyText(copy, 'reward'), `${bandLabel(quote.rewardBand)} ${multiplierLabel(quote.multiplier)}`)}
             {row(copyText(copy, 'atRisk'), `${quote.stakeAmount.toLocaleString()} ${currencyWord(currency)}`)}
             {row(copyText(copy, 'hit'), signed(quote.potentialReward), true)}
             {row(copyText(copy, 'miss'), signed(-quote.stakeAmount))}
@@ -293,9 +294,9 @@ export function GridMoonshotSheet({ target, cfg, onClose, onChanged }: Props) {
           <ScrollView contentContainerStyle={{ padding: spacing.xl, paddingBottom: Math.max(insets.bottom, 12) + 22, gap: 14 }} showsVerticalScrollIndicator={false}>
             {/* a wrapping row: when the title and the buttons do not fit side by side (most race names, any larger display size) the buttons drop to their own line instead of running off the edge */}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 12, rowGap: 10 }}>
-              <MonoLabel color={colors.primary} style={{ flexShrink: 1 }}>🚀 {copyText(copy, 'tabTitle')} · {shortRaceName(target.raceName).toUpperCase()}</MonoLabel>
+              <MonoLabel color={colors.primary} style={{ flexShrink: 1 }}>{UNDERCUT_GLYPH} {copyText(copy, 'tabTitle')} · {shortRaceName(target.raceName).toUpperCase()}</MonoLabel>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', flexShrink: 1, marginLeft: 'auto', columnGap: 16, rowGap: 10 }}>
-                <Pressable onPress={() => { openTutorial(); track('moonshot_tutorial_viewed', { from: 'info' }); }} hitSlop={12} accessibilityRole="button" accessibilityLabel="How Moonshots work"><MonoLabel color={colors.text.muted}>ⓘ HOW IT WORKS</MonoLabel></Pressable>
+                <Pressable onPress={() => { openTutorial(); track('moonshot_tutorial_viewed', { from: 'info' }); }} hitSlop={12} accessibilityRole="button" accessibilityLabel="How the Undercut works"><MonoLabel color={colors.text.muted}>ⓘ HOW IT WORKS</MonoLabel></Pressable>
                 <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close"><MonoLabel color={colors.text.muted}>CLOSE</MonoLabel></Pressable>
               </View>
             </View>

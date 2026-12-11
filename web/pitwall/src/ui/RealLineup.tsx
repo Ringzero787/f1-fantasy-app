@@ -1,7 +1,7 @@
 import { OPEN_SEAT, money, shortName, shortTeamName } from '../data/logic';
 import { ACE_MAX_PRICE, TEAM_SIZE, type Plan } from '../data/team';
 import { useStore } from '../state';
-import { Pill, TeamBar } from './bits';
+import { Pill, TeamBar, UndercutGlyph } from './bits';
 import { useMoonshot } from '../lib/moonshotStore';
 import { useMoonshotEntry } from './Moonshot';
 
@@ -48,7 +48,7 @@ export function RealRoster() {
           ) : null}
           {/* the Moonshot chip in the other corner: filled when this driver carries your call, outlined when he could */}
           {moonshotOn ? (
-            <button type="button" className="chip moonpill" aria-pressed={id === moonshotDriver} aria-label={id === moonshotDriver ? `Your Moonshot is on ${name}. Open it` : `Moonshot on ${name}`} title={id === moonshotDriver ? 'Your Moonshot · open it' : `Moonshot on ${name}`} onClick={() => moonshotOn(id)}><span aria-hidden="true">🚀</span></button>
+            <button type="button" className="chip moonpill" aria-pressed={id === moonshotDriver} aria-label={id === moonshotDriver ? `Your Undercut is on ${name}. Open it` : `Undercut on ${name}`} title={id === moonshotDriver ? 'Your Undercut · open it' : `Undercut on ${name}`} onClick={() => moonshotOn(id)}><span aria-hidden="true"><UndercutGlyph /></span></button>
           ) : null}
           </span>
         );
