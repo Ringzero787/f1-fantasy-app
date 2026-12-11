@@ -79,8 +79,13 @@ export function visibleRows(rows: StandingRow[], expanded: boolean, top = 5): St
 /** "▲2", "▼1", "—" or "" (no stamp yet). */
 export const moveLabel = (move: number | null): string => (move == null ? '' : move === 0 ? '—' : move > 0 ? `▲${move}` : `▼${-move}`);
 
-/** The example league the preview renders — ten teams, as the example payload's league line says: never a request. */
-export function exampleStandings(): LeagueStandings {
+/** Invented teams for the example's larger variant (F-191). */
+const EXTRA: Array<[string, string]> = [['ivo', 'Kerb Hoppers'], ['jo', 'Tow Truckers'], ['mia', 'Wet Weather'], ['ned', 'Pit Lane Club'], ['ola', 'Outlap'], ['pia', 'Gravel Trap'], ['quin', 'Safety Car'], ['rae', 'Blue Flags'], ['sol', 'Fast Lap'], ['tia', 'Grid Walk'], ['uma', 'Long Run'], ['vic', 'Cool Down']];
+/**
+ * The example league the preview renders — ten teams, as the example payload's league line says: never a request.
+ * `extra` adds invented teams below them (F-191: the scroll budget measures a full 22-team league too).
+ */
+export function exampleStandings(extra = 0): LeagueStandings {
   const members: MemberDoc[] = [
     { id: 'ex-t2', displayName: 'Priya', totalPoints: 300, rank: 1, previousRank: 2, lastRacePoints: 41, raceWins: 3 },
     { id: 'ex-me', displayName: 'You', totalPoints: 267, rank: 2, previousRank: 1, lastRacePoints: 18, moonshotPoints: 60 },
@@ -93,5 +98,9 @@ export function exampleStandings(): LeagueStandings {
     { id: 'ex-t3', userId: 'ex-t3', name: 'Backmarkers', moonshotPoints: -40 },
     ...[['ana', 'Apex Hunters'], ['theo', 'Box Box'], ['sam', 'Slipstream'], ['lena', 'DRS Club'], ['kai', 'Hard Tyres'], ['noor', 'Lights Out'], ['eli', 'Parc Fermé']].map(([u, name]) => ({ id: `ex-${u}`, userId: `ex-${u}`, name, moonshotPoints: 0 })),
   ];
-  return buildStandings({ id: 'example', name: 'Sunday Drivers', maxMembers: 12 }, members, teams, 'ex-me');
+  for (const [i, [u, name]] of EXTRA.slice(0, Math.max(0, extra)).entries()) {
+    members.push({ id: `ex-${u}`, displayName: u.charAt(0).toUpperCase() + u.slice(1), totalPoints: 80 - i * 5, rank: 11 + i, previousRank: 11 + i, lastRacePoints: 4 + (i % 5) });
+    teams.push({ id: `ex-${u}`, userId: `ex-${u}`, name, moonshotPoints: 0 });
+  }
+  return buildStandings({ id: 'example', name: 'Sunday Drivers', maxMembers: extra ? 10 + extra : 12 }, members, teams, 'ex-me');
 }

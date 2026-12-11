@@ -35,7 +35,7 @@ export type Feature =
   | 'lineup.edit' | 'lineup.rateMyTeam' | 'lineup.topPick' | 'lineup.whatIf'
   | 'entity.present' | 'entity.past' | 'entity.outlook'
   | 'entity.moonshot' | 'entity.moonshotModel'
-  | 'league.standings'
+  | 'league.standings' | 'league.report' | 'league.progression' | 'league.rivals' | 'league.ownership' | 'league.undercut'
   | 'wire.headlines' | 'wire.full';
 
 const FREE: ReadonlySet<Feature> = new Set<Feature>([
@@ -45,6 +45,8 @@ const FREE: ReadonlySet<Feature> = new Set<Feature>([
   'entity.moonshot',
   // F-114: the player's own league table — their membership, never behind the pass
   'league.standings',
+  // F-191: the round report is the league's own results, so it is free like the table
+  'league.report',
 ]);
 
 /**
@@ -72,6 +74,11 @@ export const LOCKED_COPY: Partial<Record<Feature, string>> = {
   'entity.outlook': 'Read the outlook for the rounds ahead, built from the model and tagged news.',
   'entity.moonshotModel': 'See the finishing-position distribution behind each Undercut multiplier: every position\u2019s chance, the predicted finish and the likely range.',
   'wire.full': 'Read every story cluster with its sources and who it affects.',
+  // F-191: the League tab's deeper frames; a league Charter reaches the portal as the same pass
+  'league.progression': 'See how the whole league\u2019s season has moved, round by round, with your line picked out.',
+  'league.rivals': 'See any rival\u2019s lineup for each scored round, pick by pick, and what they hold now.',
+  'league.ownership': 'See who in your league holds each driver and constructor, and where you stand apart.',
+  'league.undercut': 'See every Undercut your league has called this season: who, on which driver, and how it ended.',
 };
 
 /**

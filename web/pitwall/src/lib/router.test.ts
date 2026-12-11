@@ -13,6 +13,12 @@ describe('tab order', () => {
     expect(PAGES[1]).toBe('LINEUP LAB');
   });
 
+  it('puts the league third, at /league (F-191)', () => {
+    expect(PAGES[2]).toBe('LEAGUE');
+    expect(pathFor('LEAGUE')).toBe('/league');
+    expect(pageFor('/league')).toBe('LEAGUE');
+  });
+
   it('still routes every page to its own path', () => {
     expect(pathFor('BRIEFING')).toBe('/');
     for (const p of PAGES) expect(pageFor(pathFor(p))).toBe(p);

@@ -297,3 +297,7 @@ details.tbl>summary{cursor:pointer;color:var(--muted);font-size:10px;letter-spac
 
 /* The Undercut's tyre glyph (Emoji 14): Noto Color Emoji covers systems without it (Windows 10). */
 .ucg{font-family:'Noto Color Emoji',sans-serif;font-style:normal;letter-spacing:0}
+/* F-191: the League tab's phone section strip fits five sections at 390px */
+.lsec .tabs button{padding-inline:6px;letter-spacing:.04em}
+/* F-191: a wide screen opens a full 22-team table inside its tile (the header stays put), so the page stays inside the scroll budget */
+@media(min-width:641px){.lst-all{max-height:470px;overflow-y:auto}}
