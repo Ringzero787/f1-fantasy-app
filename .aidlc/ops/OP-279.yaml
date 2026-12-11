@@ -1,0 +1,38 @@
+id: OP-279
+title: "F-190: landing page says Undercuts"
+kind: hosting-deploy
+status: applied
+params:
+  project: f1-app-18077
+created_at: 2026-12-11T18:53:35.590Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-11T18:53:41.972Z
+    head_sha: 38c0daa69b447a0d6dee8cce59be30f6195cce2d
+    command: git --no-pager diff --stat '997191e6824cff95a1a6ac518879dc194987cc89' HEAD -- public firebase.json && node -e "const h=require('./firebase.json').hosting; console.log('public:', h.public); for (const r of h.rewrites||[]) console.log('rewrite', r.source, '->', r.destination || (r.function && (r.function.functionId+'@'+r.function.region)));" && ls -A public
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-279/dry-run-2026-12-11T18-53-41-972Z.log
+    log_sha256: 773ab74ae40021939b800be00e0347606b570d1d3f64cf55a04df63a32cb8700
+    lines: 22
+  - step: gates
+    at: 2026-12-11T19:06:29.513Z
+    head_sha: 38c0daa69b447a0d6dee8cce59be30f6195cce2d
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-11T19:06:29.517Z
+    head_sha: 38c0daa69b447a0d6dee8cce59be30f6195cce2d
+    command: bash scripts/ops/firebase-deploy.sh --only hosting --project 'f1-app-18077'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-279/apply-2026-12-11T19-06-29-517Z.log
+    log_sha256: 0eabea52551bc8da1c483cfe96e5d59b8edd8caa029254e71087017eaeb40bc4
+    lines: 13
+  - step: gates
+    at: 2026-12-11T19:06:35.928Z
+    head_sha: 38c0daa69b447a0d6dee8cce59be30f6195cce2d
+    exit: 0
+    gates:
+      G15: skip
