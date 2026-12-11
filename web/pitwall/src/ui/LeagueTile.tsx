@@ -12,7 +12,7 @@ import { auth } from '../lib/firebase';
 import { hasFirebaseConfig } from '../lib/env';
 import { loadLeagueStandings } from '../lib/leagueApi';
 import { exampleStandings, moveLabel, visibleRows, type LeagueStandings } from '../data/leagueStandings';
-import { Lbl, Pill } from './bits';
+import { Lbl, Pill, UndercutGlyph } from './bits';
 import { can } from '../data/access';
 
 const EXAMPLE = exampleStandings();
@@ -68,7 +68,7 @@ export function LeagueTile() {
       {/* a phone gets one line until the chip opens the table: the Lab stacks this tile above the swap tiles there, and the slot-open state sits at the scroll budget */}
       {!all ? <span className="mut only-narrow">{lead ? `${lead.team} leads on ${lead.points.toLocaleString()}` : 'No results yet'}{me && me.rank > 1 ? ` · you are on ${me.points.toLocaleString()}` : ''}.</span> : null}
       <div id="league-table" className={`scroll ${all ? '' : 'only-wide'}`}><table>
-        <thead><tr><th scope="col">#</th><th scope="col" style={{ textAlign: 'left' }}>Team</th><th scope="col">Pts</th><th scope="col" className="only-wide">Last</th><th scope="col"><span className="visually-hidden">Moonshot points</span><span aria-hidden="true">🚀</span></th></tr></thead>
+        <thead><tr><th scope="col">#</th><th scope="col" style={{ textAlign: 'left' }}>Team</th><th scope="col">Pts</th><th scope="col" className="only-wide">Last</th><th scope="col"><span className="visually-hidden">Undercut points</span><span aria-hidden="true"><UndercutGlyph /></span></th></tr></thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.userId} className={r.me ? 'me' : ''}>

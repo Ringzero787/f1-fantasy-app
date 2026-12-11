@@ -52,7 +52,7 @@ export const DEFAULT_BANDS: RewardBand[] = [
   { minProbability: 0.65, maxProbability: 1, label: 'SAFE', multiplier: 0.5 },
   { minProbability: 0.40, maxProbability: 0.65, label: 'BOLD', multiplier: 1.25 },
   { minProbability: 0.20, maxProbability: 0.40, label: 'LONGSHOT', multiplier: 2.5 },
-  { minProbability: 0.08, maxProbability: 0.20, label: 'MOONSHOT', multiplier: 5 },
+  { minProbability: 0.08, maxProbability: 0.20, label: 'FULL SEND', multiplier: 5 },
   { minProbability: 0, maxProbability: 0.08, label: 'EXTREME', multiplier: 8 },
 ];
 

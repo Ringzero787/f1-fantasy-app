@@ -11,7 +11,7 @@
  */
 import type { LeagueRaceResultDoc } from './raceLeaderboard';
 import { shortRaceName } from './raceLeaderboard';
-import { callOpen, moonshotAvailability, predictionLabel, tokensLeftOf, type MoonshotCall, type MoonshotClientConfig } from './moonshot';
+import { UNDERCUT_GLYPH, callOpen, moonshotAvailability, predictionLabel, tokensLeftOf, type MoonshotCall, type MoonshotClientConfig } from './moonshot';
 import { formatCountdown } from './lockStatus';
 
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
@@ -249,10 +249,10 @@ export function nextRoundLines(next: NextRaceLike | null | undefined, lockTime: 
     const call = mine.find((c) => c.raceId === next.id && c.status !== 'CANCELLED') ?? null;
     if (call) {
       const what = `${driverName(call.driverId).toUpperCase()} — ${predictionLabel(call.predictionType, call.predictionTarget)}`;
-      moonshot = `🚀 MOONSHOT ${callOpen(call, nowMs) ? 'IN PLAY' : 'LOCKED'} · ${what}`;
+      moonshot = `${UNDERCUT_GLYPH} UNDERCUT ${callOpen(call, nowMs) ? 'IN PLAY' : 'LOCKED'} · ${what}`;
     } else {
       const left = tokensLeftOf(cfg.tokensPerTeam, mine, nowMs);
-      moonshot = left > 0 ? `🚀 NO MOONSHOT CALLED YET · ${left} LEFT` : '🚀 NO MOONSHOTS LEFT THIS SEASON';
+      moonshot = left > 0 ? `${UNDERCUT_GLYPH} NO UNDERCUT CALLED YET · ${left} LEFT` : `${UNDERCUT_GLYPH} NO UNDERCUTS LEFT THIS SEASON`;
     }
   }
   return { label, lock, moonshot };

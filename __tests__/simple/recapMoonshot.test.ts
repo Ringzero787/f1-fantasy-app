@@ -39,38 +39,38 @@ describe('recapMoonshotLines', () => {
     expect(l.call).toBe('VERSTAPPEN — WIN');
     expect(l.finish).toBe('FINISHED P3');
     expect(l.amount).toBe('−200 POINTS');
-    expect(l.total).toBe('ROSTER +283 · MOONSHOT −200 · WEEKEND +83');
-    expect(l.spoken).toBe('Moonshot missed: you called Verstappen win, finished P3, minus 200 points');
+    expect(l.total).toBe('ROSTER +283 · UNDERCUT −200 · WEEKEND +83');
+    expect(l.spoken).toBe('Undercut missed: you called Verstappen win, finished P3, minus 200 points');
   });
   it('a hit on points adds to the weekend', () => {
     const l = recapMoonshotLines(call({ status: 'HIT', result: 'HIT', predictionType: 'PODIUM', officialDriverFinish: 2, adjustmentAmount: 1000 }), 150, 'Hadjar');
     expect(l.state).toBe('HIT');
     expect(l.call).toBe('HADJAR — PODIUM');
     expect(l.amount).toBe('+1,000 POINTS');
-    expect(l.total).toBe('ROSTER +150 · MOONSHOT +1,000 · WEEKEND +1,150');
+    expect(l.total).toBe('ROSTER +150 · UNDERCUT +1,000 · WEEKEND +1,150');
     expect(l.spoken).toContain('plus 1,000 points');
   });
   it('a cash stake is named as cash and never added to points', () => {
     const l = recapMoonshotLines(call({ stakeCurrency: 'CASH', stakeAmount: 100, adjustmentAmount: -100 }), 283, 'Verstappen');
     expect(l.amount).toBe('−100 CASH');
-    expect(l.total).toBe('ROSTER +283 · MOONSHOT −100 CASH');
+    expect(l.total).toBe('ROSTER +283 · UNDERCUT −100 CASH');
     expect(l.spoken).toContain('minus 100 of cash');
   });
   it('a void returns the token and changes nothing', () => {
     const l = recapMoonshotLines(call({ status: 'VOID', result: 'VOID', officialDriverFinish: null, adjustmentAmount: 0 }), 283, 'Verstappen');
     expect(l.outcome).toBe('VOID');
     expect(l.state).toBe('VOID');
-    expect(l.finish).toBe('MOONSHOT VOID · TOKEN RETURNED');
+    expect(l.finish).toBe('UNDERCUT VOID · TOKEN RETURNED');
     expect(l.amount).toBeNull();
     expect(l.total).toBeNull();
-    expect(l.spoken).toBe('Moonshot void: you called Verstappen win, void, token returned');
+    expect(l.spoken).toBe('Undercut void: you called Verstappen win, void, token returned');
   });
   it('a driver who did not finish is not classified', () => {
     const l = recapMoonshotLines(call({ officialDriverFinish: null }), 10, 'Verstappen');
     expect(l.finish).toBe('NOT CLASSIFIED');
   });
   it('a negative roster still adds up', () => {
-    expect(recapMoonshotLines(call(), -20, 'Verstappen').total).toBe('ROSTER −20 · MOONSHOT −200 · WEEKEND −220');
+    expect(recapMoonshotLines(call(), -20, 'Verstappen').total).toBe('ROSTER −20 · UNDERCUT −200 · WEEKEND −220');
   });
   it('the exact-finish target reads in the call', () => {
     expect(recapMoonshotLines(call({ predictionType: 'EXACT_FINISH', predictionTarget: 7 }), 0, 'Lawson').call).toBe('LAWSON — FINISH P7');

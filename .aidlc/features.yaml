@@ -2443,3 +2443,14 @@ features:
       - lab
       - contract
       - save
+  - id: F-190
+    name: "UC: Moonshot is renamed The Undercut"
+    summary: "Every player-facing mention of Moonshot in the app, the Pit Wall portal and server-written feed and push text now says The Undercut (a single call is an Undercut) and the 🚀 icon becomes the tyre 🛞 (💨 on systems too old to draw it); code identifiers, Firestore collections and fields, callables and config keys keep the moonshot name so installed builds and stored data keep working"
+    status: planned
+    spec: .aidlc/specs/F-190.md
+    created_at: 2026-12-11
+    keywords:
+      - moonshot
+      - undercut
+      - rename
+      - copy

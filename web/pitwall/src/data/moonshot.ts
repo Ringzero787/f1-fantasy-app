@@ -5,6 +5,9 @@
  * prices the predictions, the quote prices the stake, the model document carries the distribution.
  */
 
+/** The Undercut's glyph, the tyre (Emoji 14). Render it through <UndercutGlyph /> so Windows 10 gets the Noto Color Emoji face. */
+export const UNDERCUT_GLYPH = '🛞';
+
 export type PredictionType = 'WIN' | 'PODIUM' | 'TOP_5' | 'EXACT_FINISH';
 export type StakeCurrency = 'POINTS' | 'CASH';
 export type MoonshotStatus = 'CONFIRMED' | 'LOCKED' | 'LIVE' | 'HIT' | 'MISSED' | 'VOID' | 'SETTLED' | 'CANCELLED';
@@ -98,6 +101,9 @@ export const predictionSentence = (type: PredictionType, driver: string, target?
 
 export const chancePct = (p: number): string => `${Math.round(p * 100)}%`;
 export const multiplierLabel = (m: number): string => `${Number.isInteger(m) ? m : m.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')}×`;
+
+/** The 5× risk tier was called MOONSHOT before the feature was renamed The Undercut (F-190); calls stored before then still carry that label. */
+export const bandLabel = (band: string): string => (band === 'MOONSHOT' ? 'FULL SEND' : band);
 export const signed = (n: number): string => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toLocaleString()}`;
 export const currencyWord = (c: StakeCurrency): string => (c === 'POINTS' ? 'points' : 'cash');
 
@@ -136,7 +142,7 @@ export const callSummary = (call: MoonshotCall, driverName: string): string =>
 
 /** The settled line (SPEC §18). */
 export function settledLine(call: MoonshotCall, driverName: string): string {
-  const head = call.result === 'HIT' ? 'Moonshot hit' : call.result === 'VOID' ? 'Moonshot void · token returned' : 'Moonshot missed';
+  const head = call.result === 'HIT' ? 'Undercut hit' : call.result === 'VOID' ? 'Undercut void · token returned' : 'Undercut missed';
   const finish = call.officialDriverFinish ? `finished P${call.officialDriverFinish}` : 'not classified';
   const adj = call.result === 'VOID' || call.adjustmentAmount == null ? '' : ` · ${signed(call.adjustmentAmount)} ${currencyWord(call.stakeCurrency)}`;
   return `${head} · ${driverName} — ${predictionLabel(call.predictionType, call.predictionTarget)} · ${finish}${adj}`;
@@ -165,7 +171,7 @@ export function statsLines(s: { used: number; hit: number; missed: number; voide
   const used = n(s.used), hit = n(s.hit), missed = n(s.missed), voided = n(s.voided);
   const hitRate = used ? Math.round((hit / used) * 100) : 0;
   const out: Array<[string, string]> = [
-    ['Moonshots used', String(used)],
+    ['Undercuts used', String(used)],
     ['Hit · missed', `${hit} · ${missed}${voided ? ` · ${voided} void` : ''}`],
     ['Hit rate', `${hitRate}%`],
     ['Points risked · won', `${n(s.pointsRisked).toLocaleString()} · ${n(s.pointsWon).toLocaleString()}`],
@@ -195,7 +201,7 @@ export function moonshotErrorText(e: unknown): string {
   const err = e as { code?: string; message?: string } | undefined;
   const code = (err?.code ?? '').replace(/^functions\//, '');
   if (code === 'unavailable' || code === 'deadline-exceeded' || code === 'internal') return 'The server is not answering right now. Try again in a moment.';
-  if (code === 'unauthenticated') return 'Sign in again to make a Moonshot.';
+  if (code === 'unauthenticated') return 'Sign in again to make an Undercut.';
   return err?.message && !/^internal$/i.test(err.message) ? err.message : 'Something went wrong. Try again.';
 }
 

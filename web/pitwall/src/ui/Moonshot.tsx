@@ -8,9 +8,9 @@ import { useStore } from '../state';
 import { useMoonshot } from '../lib/moonshotStore';
 import { loadRewardCap } from '../lib/moonshotApi';
 import { Locked } from './Locked';
-import { AsTable, Empty, Lbl, Pill, Row } from './bits';
+import { AsTable, Empty, Lbl, Pill, Row, UndercutGlyph } from './bits';
 import {
-  callOpen, chancePct, coveredPositions, currencyWord, declarationLine, distributionBars, liveChip, liveState, moonshotErrorText, multiplierLabel, outcomeLine, predictionLabel,
+  bandLabel, callOpen, chancePct, coveredPositions, currencyWord, declarationLine, distributionBars, liveChip, liveState, moonshotErrorText, multiplierLabel, outcomeLine, predictionLabel,
   predictionSentence, quoteFresh, sameTerms, settledLine, signed, stakeLimits, stakeOptions, statsLines, type MoonshotMenu, type MoonshotQuote, type PredictionType, type StakeCurrency,
 } from '../data/moonshot';
 
@@ -55,12 +55,12 @@ export function MoonshotPanel({ driverId, driverName }: { driverId: string; driv
     return () => { live = false; };
   }, [driverId, ms?.race?.raceId, p.example]); // eslint-disable-line react-hooks/exhaustive-deps -- a confirm or cancel ends on its own screen; the provider clears the menu cache for the next open
 
-  if (p.example) return <Empty>Moonshots are placed from a real team. Sign in from the app to see this driver's predictions priced for the round.</Empty>;
+  if (p.example) return <Empty>Undercuts are placed from a real team. Sign in from the app to see this driver's predictions priced for the round.</Empty>;
   if (!ms || !ms.race) return <Empty>No round to price yet.</Empty>;
   if (menu === 'loading') return <Empty>Pricing…</Empty>;
-  if (!menu) return <Empty>{error ?? 'Moonshots are not available.'}</Empty>;
-  if (menu.availability === 'off') return <Empty>Moonshots are not available.</Empty>;
-  if (menu.availability === 'locked') return <Empty>Moonshots unlock at midseason, from round {menu.unlockRound}: call one driver's result, risk points or cash, and a hit earns a multiplier.</Empty>;
+  if (!menu) return <Empty>{error ?? 'The Undercut is not available.'}</Empty>;
+  if (menu.availability === 'off') return <Empty>The Undercut is not available.</Empty>;
+  if (menu.availability === 'locked') return <Empty>The Undercut unlocks at midseason, from round {menu.unlockRound}: call one driver's result, risk points or cash, and a hit earns a multiplier.</Empty>;
 
   const chosen = menu.predictions.find((x) => x.type === prediction) ?? null;
   const exact = prediction === 'EXACT_FINISH' && target != null;
@@ -112,33 +112,33 @@ export function MoonshotPanel({ driverId, driverName }: { driverId: string; driv
     </div>
   );
 
-  if (done === 'confirmed') return <><div className="th"><Lbl>Moonshot called</Lbl>{ms.tokens ? <Pill gold>{ms.tokens.left} left</Pill> : null}</div><p className="est">{driverName} — {predictionLabel(prediction ?? 'WIN', target)} · {(stake ?? 0).toLocaleString()} {currencyWord(currency)} at risk. This Moonshot locks when race selections lock.</p>{depth}</>;
-  if (done === 'cancelled') return <><div className="th"><Lbl>Moonshot cancelled</Lbl></div><p className="est">The token is back. Call again when you are ready.</p></>;
+  if (done === 'confirmed') return <><div className="th"><Lbl>Undercut called</Lbl>{ms.tokens ? <Pill gold>{ms.tokens.left} left</Pill> : null}</div><p className="est">{driverName} — {predictionLabel(prediction ?? 'WIN', target)} · {(stake ?? 0).toLocaleString()} {currencyWord(currency)} at risk. This Undercut locks when race selections lock.</p>{depth}</>;
+  if (done === 'cancelled') return <><div className="th"><Lbl>Undercut cancelled</Lbl></div><p className="est">The token is back. Call again when you are ready.</p></>;
 
   if (menu.current) {
     const cur = menu.current;
     const open = callOpen(cur, Date.now()) && (menu.lockAtMs == null || menu.lockAtMs > Date.now());
     return (
       <>
-        <div className="th"><Lbl>Your Moonshot this round</Lbl>{cur.result ? <Pill gold={cur.result === 'HIT'}>{cur.result}</Pill> : <Pill>{open ? 'Open until lock' : 'Locked'}</Pill>}</div>
+        <div className="th"><Lbl>Your Undercut this round</Lbl>{cur.result ? <Pill gold={cur.result === 'HIT'}>{cur.result}</Pill> : <Pill>{open ? 'Open until lock' : 'Locked'}</Pill>}</div>
         <Row cols="1fr auto"><span>Prediction</span><b>{predictionLabel(cur.predictionType, cur.predictionTarget)}</b></Row>
         <Row cols="1fr auto"><span>Model chance</span><span className="num">{chancePct(cur.modelProbability)}</span></Row>
-        <Row cols="1fr auto"><span>Reward</span><span className="num">{cur.rewardBand} {multiplierLabel(cur.multiplier)}</span></Row>
+        <Row cols="1fr auto"><span>Reward</span><span className="num">{bandLabel(cur.rewardBand)} {multiplierLabel(cur.multiplier)}</span></Row>
         <Row cols="1fr auto"><span>At risk</span><span className="num">{cur.stakeAmount.toLocaleString()} {currencyWord(cur.stakeCurrency)}</span></Row>
         <Row cols="1fr auto"><span>Hit · Miss</span><span className="num"><span className="gold">{signed(cur.potentialReward)}</span> · {signed(-cur.stakeAmount)}</span></Row>
         {cur.result ? <p className="est">{settledLine(cur, driverName)}</p> : null}
-        {!cur.result && open ? <div className="srow"><button type="button" className="ghost" onClick={doCancel} disabled={busy}>{busy ? 'Cancelling…' : 'Cancel Moonshot'}</button><span className="mut">To change it, cancel and call again; the token comes back.</span></div> : null}
+        {!cur.result && open ? <div className="srow"><button type="button" className="ghost" onClick={doCancel} disabled={busy}>{busy ? 'Cancelling…' : 'Cancel Undercut'}</button><span className="mut">To change it, cancel and call again; the token comes back.</span></div> : null}
         {!cur.result && !open ? <span className="mut">Locked · no changes this weekend.</span> : null}
         {refusal}
         {depth}
       </>
     );
   }
-  if (menu.tokensLeft <= 0) return <><Empty>No Moonshots left this season.</Empty>{depth}</>;
+  if (menu.tokensLeft <= 0) return <><Empty>No Undercuts left this season.</Empty>{depth}</>;
   if (!menu.modelAvailable || !menu.driverInModel) return <Empty>{menu.modelAvailable ? 'No model for this driver this round.' : 'No model is published for this round yet.'}</Empty>;
 
   const head = (
-    <div className="th"><Lbl>Call a Moonshot</Lbl><Pill gold>{menu.tokensLeft} left</Pill></div>
+    <div className="th"><Lbl>Call an Undercut</Lbl><Pill gold>{menu.tokensLeft} left</Pill></div>
   );
   const doubleDown = menu.ownsDriver ? <p className="est"><b className="warn">Double down.</b> {driverName} is already on your roster: a poor race already hurts your score.</p> : null;
 
@@ -156,9 +156,9 @@ export function MoonshotPanel({ driverId, driverName }: { driverId: string; driv
       {head}{doubleDown}
       <div className="th"><Lbl>Pick your challenge</Lbl><span className="mut">Harder predictions earn bigger rewards.</span></div>
       {[...menu.predictions].sort((a, b) => b.probability - a.probability).map((x) => (
-        <Row key={x.type} cols="1fr auto" onClick={() => { setPrediction(x.type); setTarget(null); setStep('stake'); }} label={`${predictionLabel(x.type)}, model chance ${chancePct(x.probability)}, ${x.band} ${multiplierLabel(x.multiplier)}`}>
+        <Row key={x.type} cols="1fr auto" onClick={() => { setPrediction(x.type); setTarget(null); setStep('stake'); }} label={`${predictionLabel(x.type)}, model chance ${chancePct(x.probability)}, ${bandLabel(x.band)} ${multiplierLabel(x.multiplier)}`}>
           <span><b>{predictionLabel(x.type)}</b><br /><span className="mut">{predictionSentence(x.type, driverName)} · model chance {chancePct(x.probability)}</span></span>
-          <span className="num gold">{x.band} {multiplierLabel(x.multiplier)}</span>
+          <span className="num gold">{bandLabel(x.band)} {multiplierLabel(x.multiplier)}</span>
         </Row>
       ))}
       {menu.exactFinishEnabled && menu.positionsCount ? (
@@ -173,7 +173,7 @@ export function MoonshotPanel({ driverId, driverName }: { driverId: string; driv
   if (step === 'stake' && (chosen || exact)) return (
     <>
       {head}{doubleDown}
-      <div className="th"><Lbl>Choose your risk</Lbl><span className="mut">{driverName} — {predictionLabel(prediction!, target)}{chosen ? ` · ${chancePct(chosen.probability)} · ${chosen.band} ${multiplierLabel(chosen.multiplier)}` : ''}</span></div>
+      <div className="th"><Lbl>Choose your risk</Lbl><span className="mut">{driverName} — {predictionLabel(prediction!, target)}{chosen ? ` · ${chancePct(chosen.probability)} · ${bandLabel(chosen.band)} ${multiplierLabel(chosen.multiplier)}` : ''}</span></div>
       {(() => {
         // F-182/F-189: a POINTS stake whose reward would pass the cap is greyed, as in the app
         const limits = stakeLimits(stakeOptions(menu.stakes[currency]), currency, exact ? null : chosen?.multiplier, cap);
@@ -186,7 +186,7 @@ export function MoonshotPanel({ driverId, driverName }: { driverId: string; driv
               <span className="num">{quote === 'loading' && stake === s.amount ? '…' : ''}</span>
             </Row>
           ))}
-          {limits.anyDisabled ? <span className="mut">{limits.noneFit ? `No stake fits: one Moonshot can win at most ${cap.toLocaleString()} points. Try an easier prediction or cash.` : `One Moonshot can win at most ${cap.toLocaleString()} points.`}</span> : null}
+          {limits.anyDisabled ? <span className="mut">{limits.noneFit ? `No stake fits: one Undercut can win at most ${cap.toLocaleString()} points. Try an easier prediction or cash.` : `One Undercut can win at most ${cap.toLocaleString()} points.`}</span> : null}
         </>;
       })()}
       {refusal}
@@ -198,18 +198,18 @@ export function MoonshotPanel({ driverId, driverName }: { driverId: string; driv
     if (quote === 'loading' || !quote) return <><Empty>Pricing…</Empty>{refusal}<div className="srow">{back('stake')}</div></>;
     return (
       <>
-        <div className="th"><Lbl>Confirm Moonshot</Lbl></div>
+        <div className="th"><Lbl>Confirm Undercut</Lbl></div>
         {doubleDown}
         <Row cols="1fr auto"><span>Driver</span><b>{driverName}</b></Row>
         <Row cols="1fr auto"><span>Prediction</span><b>{predictionLabel(prediction!, target)} · {ms.race.name}</b></Row>
         <Row cols="1fr auto"><span>Model chance</span><span className="num">{chancePct(quote.modelProbability)}</span></Row>
-        <Row cols="1fr auto"><span>Reward</span><span className="num">{quote.rewardBand} {multiplierLabel(quote.multiplier)}</span></Row>
+        <Row cols="1fr auto"><span>Reward</span><span className="num">{bandLabel(quote.rewardBand)} {multiplierLabel(quote.multiplier)}</span></Row>
         <Row cols="1fr auto"><span>At risk</span><span className="num">{quote.stakeAmount.toLocaleString()} {currencyWord(currency)}</span></Row>
         <Row cols="1fr auto"><span>Hit · Miss</span><span className="num"><span className="gold">{signed(quote.potentialReward)}</span> · {signed(-quote.stakeAmount)}</span></Row>
-        <span className={termsChanged ? 'warn' : 'mut'}>{termsChanged ? 'The terms changed · check them and confirm again.' : 'This Moonshot locks when race selections lock.'}</span>
+        <span className={termsChanged ? 'warn' : 'mut'}>{termsChanged ? 'The terms changed · check them and confirm again.' : 'This Undercut locks when race selections lock.'}</span>
         {refusal}
         <div className="srow">
-          <button type="button" className="cta" onClick={doConfirm} disabled={busy}>{busy ? 'Confirming…' : `Confirm Moonshot · ${outcomeLine(quote.stakeAmount, quote.potentialReward)}`}</button>
+          <button type="button" className="cta" onClick={doConfirm} disabled={busy}>{busy ? 'Confirming…' : `Confirm Undercut · ${outcomeLine(quote.stakeAmount, quote.potentialReward)}`}</button>
           {back('stake')}
         </div>
         {depth}
@@ -229,9 +229,9 @@ export function MoonshotTile() {
   const name = (id: string) => p.drivers.find((d) => d.id === id)?.name ?? id;
   if (!cur) {
     return (
-      <section className="tile only-wide" aria-label="Your Moonshot">
-        <div className="th"><Lbl>🚀 Moonshot</Lbl><span className="mut">{ms.tokens ? `${ms.tokens.left} of ${ms.tokens.perTeam} left this season` : 'From midseason, three a season'}</span></div>
-        <span className="mut">No call this round. Open any driver and pick the MOONSHOT tab to see the predictions priced.</span>
+      <section className="tile only-wide" aria-label="Your Undercut">
+        <div className="th"><Lbl><UndercutGlyph /> The Undercut</Lbl><span className="mut">{ms.tokens ? `${ms.tokens.left} of ${ms.tokens.perTeam} left this season` : 'From midseason, three a season'}</span></div>
+        <span className="mut">No call this round. Open any driver and pick THE UNDERCUT tab to see the predictions priced.</span>
       </section>
     );
   }
@@ -241,13 +241,13 @@ export function MoonshotTile() {
   const pos = fresh ? ms.live!.byDriver[cur.driverId] ?? null : null;
   const state = fresh ? liveState(cur, pos) : null;
   return (
-    <section className="tile only-wide you" aria-label="Your Moonshot">
-      <div className="th"><Lbl>🚀 Your Moonshot</Lbl>{cur.result ? <Pill gold={cur.result === 'HIT'}>{cur.result}</Pill> : state ? <Pill gold={state === 'IN' || state === 'CLOSE'}>{pos ? `P${pos} · ` : ''}{liveChip(state)}</Pill> : <Pill>{open_ ? 'Open until lock' : 'Locked'}</Pill>}</div>
+    <section className="tile only-wide you" aria-label="Your Undercut">
+      <div className="th"><Lbl><UndercutGlyph /> Your Undercut</Lbl>{cur.result ? <Pill gold={cur.result === 'HIT'}>{cur.result}</Pill> : state ? <Pill gold={state === 'IN' || state === 'CLOSE'}>{pos ? `P${pos} · ` : ''}{liveChip(state)}</Pill> : <Pill>{open_ ? 'Open until lock' : 'Locked'}</Pill>}</div>
       <Row cols="1fr auto" onClick={() => openOn(cur.driverId)} label={`${name(cur.driverId)} ${predictionLabel(cur.predictionType, cur.predictionTarget)}, open detail`}>
-        <span><b>{name(cur.driverId)} — {predictionLabel(cur.predictionType, cur.predictionTarget)}</b><br /><span className="mut">{cur.result ? settledLine(cur, name(cur.driverId)) : `${chancePct(cur.modelProbability)} · ${cur.rewardBand} ${multiplierLabel(cur.multiplier)} · ${cur.stakeAmount.toLocaleString()} ${currencyWord(cur.stakeCurrency)} at risk`}</span></span>
+        <span><b>{name(cur.driverId)} — {predictionLabel(cur.predictionType, cur.predictionTarget)}</b><br /><span className="mut">{cur.result ? settledLine(cur, name(cur.driverId)) : `${chancePct(cur.modelProbability)} · ${bandLabel(cur.rewardBand)} ${multiplierLabel(cur.multiplier)} · ${cur.stakeAmount.toLocaleString()} ${currencyWord(cur.stakeCurrency)} at risk`}</span></span>
         <span className="num"><span className="gold">{signed(cur.potentialReward)}</span> · {signed(-cur.stakeAmount)}</span>
       </Row>
-      <span className="mut">{open_ ? 'Cancel from the driver’s MOONSHOT tab before lock; the token comes back.' : cur.result ? '' : 'Locked · no changes this weekend.'}</span>
+      <span className="mut">{open_ ? 'Cancel from THE UNDERCUT tab on the driver before lock; the token comes back.' : cur.result ? '' : 'Locked · no changes this weekend.'}</span>
     </section>
   );
 }
@@ -262,7 +262,7 @@ export function MoonshotRivals() {
   const name = (id: string) => p.drivers.find((d) => d.id === id)?.name ?? id;
   return (
     <div style={{ marginTop: 8 }}>
-      <Lbl>🚀 Moonshots called</Lbl>
+      <Lbl><UndercutGlyph /> Undercuts called</Lbl>
       {rivals.map((b) => <div key={b.id}><span>{declarationLine(b, name(b.driverId))}</span>{b.result ? <> <Pill gold={b.result === 'HIT'}>{b.result}</Pill></> : null}</div>)}
     </div>
   );
@@ -274,9 +274,9 @@ export function MoonshotSeason() {
   const lines = statsLines(real?.team.moonshotStats, (id) => p.drivers.find((d) => d.id === id)?.name ?? id);
   if (!real || p.example) return null;
   return (
-    <section className="tile c4" aria-label="Your Moonshots this season">
-      <div className="th"><Lbl>🚀 Moonshots · this season</Lbl>{typeof real.team.moonshotPoints === 'number' && real.team.moonshotPoints !== 0 ? <Pill gold={real.team.moonshotPoints > 0}>{signed(real.team.moonshotPoints)} pts</Pill> : null}</div>
-      {lines.length === 0 ? <Empty>No Moonshot called yet. From midseason, every driver carries three predictions priced by the model.</Empty> : (
+    <section className="tile c4" aria-label="Your Undercuts this season">
+      <div className="th"><Lbl><UndercutGlyph /> Undercuts · this season</Lbl>{typeof real.team.moonshotPoints === 'number' && real.team.moonshotPoints !== 0 ? <Pill gold={real.team.moonshotPoints > 0}>{signed(real.team.moonshotPoints)} pts</Pill> : null}</div>
+      {lines.length === 0 ? <Empty>No Undercut called yet. From midseason, every driver carries three predictions priced by the model.</Empty> : (
         <div className="list">{lines.map(([k, v]) => <Row key={k} cols="1fr auto"><span>{k}</span><span className="num">{v}</span></Row>)}</div>
       )}
     </section>

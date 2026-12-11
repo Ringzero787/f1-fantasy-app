@@ -63,7 +63,7 @@ test('banded pricing: the document table, closed at the top, with the edges the 
   const pr = DEFAULT_CONFIG.pricing;
   assert.deepEqual(price(0.76, pr), { band: 'SAFE', multiplier: 0.5 });
   assert.deepEqual(price(0.43, pr), { band: 'BOLD', multiplier: 1.25 });
-  assert.deepEqual(price(0.16, pr), { band: 'MOONSHOT', multiplier: 5 });
+  assert.deepEqual(price(0.16, pr), { band: 'FULL SEND', multiplier: 5 });
   assert.deepEqual(price(0.05, pr), { band: 'EXTREME', multiplier: 8 });
   assert.equal(bandFor(0.65, pr.bands).label, 'SAFE');       // boundary belongs to the upper band
   assert.equal(bandFor(0.6499, pr.bands).label, 'BOLD');
@@ -75,7 +75,7 @@ test('banded pricing: the document table, closed at the top, with the edges the 
 test('continuous pricing: fair less the vig, rounded, floored and capped, same labels', () => {
   const pr = { ...DEFAULT_CONFIG.pricing, mode: 'continuous' };
   assert.deepEqual(price(0.5, pr), { band: 'BOLD', multiplier: 1 });        // (1/1)×0.92 → 0.92 → 1.00
-  assert.deepEqual(price(0.16, pr), { band: 'MOONSHOT', multiplier: 4.75 }); // 5.25×0.92 = 4.83 → 4.75
+  assert.deepEqual(price(0.16, pr), { band: 'FULL SEND', multiplier: 4.75 }); // 5.25×0.92 = 4.83 → 4.75
   assert.equal(price(0.02, pr).multiplier, 8);                                // capped
   assert.equal(price(0.95, pr).multiplier, 0.25);                             // floored
   assert.equal(potentialReward(100, 4.75), 475);

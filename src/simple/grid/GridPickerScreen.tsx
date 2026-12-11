@@ -31,7 +31,7 @@ import { useAceCallPrompt } from './aceCallPrompt';
 import { GridMoonshotCoach } from './GridMoonshotCoach';
 import { track } from '../../services/analytics.service';
 import { useMoonshotStore } from '../../store/moonshot.store';
-import { moonshotAvailability } from './moonshot';
+import { UNDERCUT_GLYPH, moonshotAvailability } from './moonshot';
 import { useMoonshotConfig } from '../hooks/useMoonshotConfig';
 import { ColorBar, MonoLabel, PillButton, ScreenHeader, SegmentPill, ValuePill } from './GridBits';
 import { formatLockStatus } from './lockStatus';
@@ -509,9 +509,9 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
             : <Text style={[mono(10), { color: trendColor }]}>{t.glyph} {t.last ?? '–'}</Text>}
         </View>
         {moonshotRow ? (
-          <Pressable onPress={() => { track('moonshot_driver_selected', { driverId: item.id, from: 'picker' }); setMoonshotTarget({ teamId: team!.id, raceId: moonshotRace!.id, raceName: moonshotRace!.name, driverId: item.id, driverName: item.fullName }); }} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Moonshot on ${item.fullName}`}
+          <Pressable onPress={() => { track('moonshot_driver_selected', { driverId: item.id, from: 'picker' }); setMoonshotTarget({ teamId: team!.id, raceId: moonshotRace!.id, raceName: moonshotRace!.name, driverId: item.id, driverName: item.fullName }); }} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Undercut on ${item.fullName}`}
             style={({ pressed }) => ({ paddingHorizontal: 8, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: moonshotCurrent ? colors.primary : colors.borderStrong, opacity: pressed ? 0.7 : 1 })}>
-            <Text style={{ fontSize: scaled(12) }}>🚀</Text>
+            <Text style={{ fontSize: scaled(12) }}>{UNDERCUT_GLYPH}</Text>
           </Pressable>
         ) : null}
         {compact ? null : (

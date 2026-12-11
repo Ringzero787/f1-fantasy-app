@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { money } from '../data/logic';
+import { UNDERCUT_GLYPH } from '../data/moonshot';
 import type { Entity, Payload } from '../data/types';
 
 export const Lbl = ({ children }: { children: ReactNode }) => <span className="lbl">{children}</span>;
@@ -13,10 +14,10 @@ export function Tile({ span, variant, label, right, children }: { span?: string;
   );
 }
 
-export function Tabs<T extends string>({ value, options, onChange, small = true, label }: { value: T; options: readonly T[]; onChange: (v: T) => void; small?: boolean; label: string }) {
+export function Tabs<T extends string>({ value, options, onChange, small = true, label, labels }: { value: T; options: readonly T[]; onChange: (v: T) => void; small?: boolean; label: string; labels?: Partial<Record<T, string>> }) {
   return (
     <div className={`tabs ${small ? 'sm' : ''}`} role="tablist" aria-label={label}>
-      {options.map((o) => <button key={o} type="button" role="tab" aria-selected={value === o} onClick={() => onChange(o)}>{o}</button>)}
+      {options.map((o) => <button key={o} type="button" role="tab" aria-selected={value === o} onClick={() => onChange(o)}>{labels?.[o] ?? o}</button>)}
     </div>
   );
 }
@@ -119,3 +120,6 @@ export function Tooltip() {
   if (!tip) return null;
   return <div id="tip" ref={ref} role="tooltip" style={{ left: tip.x, top: tip.y }}>{tip.text}</div>;
 }
+
+/** The Undercut's tyre glyph, drawn in Noto Color Emoji where the system font lacks it (Windows 10). */
+export const UndercutGlyph = () => <span className="ucg">{UNDERCUT_GLYPH}</span>;

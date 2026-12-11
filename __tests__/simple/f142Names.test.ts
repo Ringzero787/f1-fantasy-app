@@ -19,12 +19,12 @@ describe('surnameOf', () => {
 
 describe('Moonshot feed one-liners', () => {
   it('a called shot: what it pays, and the team', () => {
-    expect(boardShortLine({ potentialReward: 1000, stakeCurrency: 'POINTS' }, 'Box Box Boys')).toBe('🚀 MOONSHOT +1,000 POINTS · BOX BOX BOYS');
+    expect(boardShortLine({ potentialReward: 1000, stakeCurrency: 'POINTS' }, 'Box Box Boys')).toBe('🛞 UNDERCUT +1,000 POINTS · BOX BOX BOYS');
   });
   it('a settled shot: the points it moved, and the team', () => {
-    expect(activityShortLine({ type: 'MOONSHOT_HIT', adjustmentAmount: 1000, stakeCurrency: 'POINTS' }, 'Box Box Boys')).toBe('🔥 MOONSHOT +1,000 POINTS · BOX BOX BOYS');
-    expect(activityShortLine({ type: 'MOONSHOT_MISSED', adjustmentAmount: -200, stakeCurrency: 'POINTS' }, 'Grid Rats')).toBe('💥 MOONSHOT −200 POINTS · GRID RATS');
-    expect(activityShortLine({ type: 'MOONSHOT_VOID', adjustmentAmount: 0, stakeCurrency: 'CASH' }, 'Grid Rats')).toBe('↩ MOONSHOT VOID · GRID RATS');
+    expect(activityShortLine({ type: 'MOONSHOT_HIT', adjustmentAmount: 1000, stakeCurrency: 'POINTS' }, 'Box Box Boys')).toBe('🔥 UNDERCUT +1,000 POINTS · BOX BOX BOYS');
+    expect(activityShortLine({ type: 'MOONSHOT_MISSED', adjustmentAmount: -200, stakeCurrency: 'POINTS' }, 'Grid Rats')).toBe('💥 UNDERCUT −200 POINTS · GRID RATS');
+    expect(activityShortLine({ type: 'MOONSHOT_VOID', adjustmentAmount: 0, stakeCurrency: 'CASH' }, 'Grid Rats')).toBe('↩ UNDERCUT VOID · GRID RATS');
   });
   it('never names the player', () => {
     const line = boardShortLine({ potentialReward: 50, stakeCurrency: 'CASH' }, 'Team');

@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, Pressable, type StyleProp, type ViewStyle } from 'react-native';
 import { useSimpleTheme } from '../hooks/useSimpleTheme';
 import { MonoLabel } from './GridBits';
-import { chancePct, copyText, currencyWord, liveChip, liveState, multiplierLabel, predictionLabel, settledLine, signed, statusLabel, type BoardCall, type MoonshotCall, type MoonshotClientConfig } from './moonshot';
+import { UNDERCUT_GLYPH, chancePct, copyText, currencyWord, liveChip, liveState, multiplierLabel, predictionLabel, settledLine, signed, statusLabel, type BoardCall, type MoonshotCall, type MoonshotClientConfig } from './moonshot';
 
 /**
  * Race day (F-108, SPEC §17): "🚀 YOUR MOONSHOT" with the driver's current position from the live
@@ -37,7 +37,7 @@ export function GridMoonshotLive({ call, board, positions, cfg, driverName, name
         style={{ borderWidth: 1, borderColor: tone, borderRadius: 14, paddingVertical: scaled(12), paddingHorizontal: scaled(14), gap: 8 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
           <View style={{ borderRadius: 999, backgroundColor: colors.primary, paddingHorizontal: 8, paddingVertical: 3 }}>
-            <Text style={{ fontFamily: family.mono.bold, fontSize: scaled(10), letterSpacing: scaled(10) * 0.12, color: '#F2F2F2' }}>🚀 {copyText(cfg, 'yourMoonshot')}</Text>
+            <Text style={{ fontFamily: family.mono.bold, fontSize: scaled(10), letterSpacing: scaled(10) * 0.12, color: '#F2F2F2' }}>{UNDERCUT_GLYPH} {copyText(cfg, 'yourMoonshot')}</Text>
           </View>
           <View style={{ borderRadius: 999, borderWidth: 1, borderColor: tone, paddingHorizontal: 8, paddingVertical: 3 }}>
             <Text style={{ fontFamily: family.mono.bold, fontSize: scaled(10), letterSpacing: scaled(10) * 0.12, color: tone }}>{settled ? statusLabel(call.result as 'HIT' | 'MISSED' | 'VOID', cfg) : liveChip(state, cfg)}</Text>
@@ -61,7 +61,7 @@ export function GridMoonshotLive({ call, board, positions, cfg, driverName, name
       {mine}
       {rivals.length > 0 ? (
         <View style={{ gap: 8 }}>
-          <MonoLabel color={colors.text.muted}>LEAGUE MOONSHOTS · {rivals.length}</MonoLabel>
+          <MonoLabel color={colors.text.muted}>LEAGUE UNDERCUTS · {rivals.length}</MonoLabel>
           {rivals.map((b) => {
             const pos = positions.get(b.driverId) ?? null;
             const settled = b.result != null;

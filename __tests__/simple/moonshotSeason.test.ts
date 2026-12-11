@@ -101,8 +101,8 @@ describe('pre-race board summary', () => {
     expect(boardSummary([b('x', 250, 'CASH'), b('y', 1_000, 'POINTS'), b('z', 125, 'POINTS')])).toEqual({ count: 3, top: b('y', 1_000, 'POINTS') });
     expect(boardSummary([b('x', 250, 'CASH')]).top?.id).toBe('x');
     expect(boardSummary([])).toEqual({ count: 0, top: null });
-    expect(boardCountLine(1)).toBe('🚀 1 MOONSHOT CALLED');
-    expect(boardCountLine(9)).toBe('🚀 9 MOONSHOTS CALLED');
+    expect(boardCountLine(1)).toBe('🛞 1 UNDERCUT CALLED');
+    expect(boardCountLine(9)).toBe('🛞 9 UNDERCUTS CALLED');
     expect(boardTopLine(b('y', 1_000, 'POINTS'), 'Late Brakers')).toBe('TOP: +1,000 POINTS · LATE BRAKERS');
   });
 });

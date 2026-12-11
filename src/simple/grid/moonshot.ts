@@ -5,6 +5,30 @@
  * Every number shown comes from the server (menu, quote, call); nothing here prices anything.
  */
 
+/**
+ * The Undercut's glyph: the tyre 🛞 (Emoji 14). Older systems draw it as an empty box, so they get 💨:
+ * Android 12L and older (API < 33, incl. Fire OS) and iOS before 15.4. Pure, so it can be tested.
+ */
+export function undercutGlyph(os: string | null | undefined, version: unknown): string {
+  if (os === 'android' && Number(version) < 33) return '💨';
+  if (os === 'ios' && parseFloat(String(version)) < 15.4) return '💨';
+  return '🛞';
+}
+
+function currentPlatform(): { os: string | null; version: unknown } {
+  try {
+    // Lazy so this module stays pure for the node test runner, where react-native is not loaded.
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { Platform } = require('react-native');
+    return { os: Platform?.OS ?? null, version: Platform?.Version };
+  } catch {
+    return { os: null, version: null };
+  }
+}
+
+const platform = currentPlatform();
+export const UNDERCUT_GLYPH = undercutGlyph(platform.os, platform.version);
+
 export type PredictionType = 'WIN' | 'PODIUM' | 'TOP_5' | 'EXACT_FINISH';
 export type StakeCurrency = 'POINTS' | 'CASH';
 export type MoonshotStatus = 'CONFIRMED' | 'LOCKED' | 'LIVE' | 'HIT' | 'MISSED' | 'VOID' | 'SETTLED' | 'CANCELLED';
@@ -105,16 +129,17 @@ export interface MoonshotQuote {
 // The design's words only. `config/app.moonshot.copy` overrides any key; these are the defaults.
 
 export const MOONSHOT_COPY = {
-  lockedTitle: 'MOONSHOTS UNLOCK AT MIDSEASON',
+  lockedTitle: 'THE UNDERCUT UNLOCKS AT MIDSEASON',
   lockedBody: 'From round {round}: call one driver’s result, risk points or cash, and a hit earns a multiplier.',
-  tabTitle: 'MOONSHOT',
-  callTitle: 'CALL A MOONSHOT',
-  tokensLeft: 'YOU HAVE {n} MOONSHOT{s}',
-  tokensNone: 'NO MOONSHOTS LEFT THIS SEASON',
-  counter: 'MOONSHOTS {left}/{total}',
+  tabTitle: 'THE UNDERCUT',
+  callName: 'UNDERCUT',
+  callTitle: 'CALL AN UNDERCUT',
+  tokensLeft: 'YOU HAVE {n} UNDERCUT{s}',
+  tokensNone: 'NO UNDERCUTS LEFT THIS SEASON',
+  counter: 'UNDERCUTS {left}/{total}',
   counterInPlay: 'ONE IN PLAY · COUNTS WHEN SELECTIONS LOCK',
   counterUsed: 'ONE USED THIS WEEKEND',
-  alreadyCalled: 'YOUR MOONSHOT THIS RACE',
+  alreadyCalled: 'YOUR UNDERCUT THIS RACE',
   currencyTitle: 'WHAT ARE YOU RISKING?',
   currencyPoints: 'CHAMPIONSHIP POINTS',
   currencyPointsSub: 'Move up the standings.',
@@ -126,11 +151,11 @@ export const MOONSHOT_COPY = {
   stakeCautious: 'CAUTIOUS',
   stakeBold: 'BOLD',
   stakeAllIn: 'ALL-IN',
-  maxReward: 'MAX REWARD {n} PTS PER MOONSHOT',
-  noStakeFits: 'NO STAKE FITS · A MOONSHOT CAN WIN AT MOST {n} PTS',
-  confirmTitle: 'CONFIRM MOONSHOT',
-  confirmLockNote: 'This Moonshot locks when race selections lock.',
-  confirmButton: 'CONFIRM MOONSHOT',
+  maxReward: 'MAX REWARD {n} PTS PER UNDERCUT',
+  noStakeFits: 'NO STAKE FITS · AN UNDERCUT CAN WIN AT MOST {n} PTS',
+  confirmTitle: 'CONFIRM UNDERCUT',
+  confirmLockNote: 'This Undercut locks when race selections lock.',
+  confirmButton: 'CONFIRM UNDERCUT',
   callButton: 'CALL IT',
   cancelButton: 'CANCEL',
   doubleDownTitle: 'DOUBLE DOWN',
@@ -145,17 +170,17 @@ export const MOONSHOT_COPY = {
   locksAt: 'LOCKS WITH SELECTIONS',
   lockedCall: 'LOCKED · NO CHANGES THIS WEEKEND',
   change: 'CHANGE',
-  cancelCall: 'CANCEL MOONSHOT',
-  cancelled: 'MOONSHOT CANCELLED · TOKEN RETURNED',
-  yourMoonshot: 'YOUR MOONSHOT',
+  cancelCall: 'CANCEL UNDERCUT',
+  cancelled: 'UNDERCUT CANCELLED · TOKEN RETURNED',
+  yourMoonshot: 'YOUR UNDERCUT',
   stateIn: 'IN',
   stateOut: 'OUT',
   stateClose: 'ONE POSITION AWAY',
   statePending: 'PENDING',
-  resultHit: 'MOONSHOT HIT',
-  resultMissed: 'MOONSHOT MISSED',
-  resultVoid: 'MOONSHOT VOID · TOKEN RETURNED',
-  tutorial1Title: 'MOONSHOTS ARE HERE',
+  resultHit: 'UNDERCUT HIT',
+  resultMissed: 'UNDERCUT MISSED',
+  resultVoid: 'UNDERCUT VOID · TOKEN RETURNED',
+  tutorial1Title: 'THE UNDERCUT IS HERE',
   tutorial1Body: 'Tap any driver to call your shot.',
   tutorial2Title: 'PICK YOUR CHALLENGE',
   tutorial2Body: 'Harder predictions earn bigger rewards.',
@@ -163,13 +188,13 @@ export const MOONSHOT_COPY = {
   tutorial3Body: 'Risk Championship Points to climb the standings or Cash to strengthen your roster.',
   tutorial4Title: 'YOU GET {n}.',
   tutorial4Body: 'Choose wisely.',
-  tutorialStart: 'START MOONSHOTTING',
-  notAvailable: 'Moonshots are not available.',
+  tutorialStart: 'START UNDERCUTTING',
+  notAvailable: 'The Undercut is not available.',
   noModel: 'No model is published for this race yet.',
   noModelDriver: 'No model for this driver this race.',
   changeHint: 'To change it, cancel and call again; the token comes back.',
   tapToView: 'TAP TO VIEW',
-  called: 'MOONSHOT CALLED',
+  called: 'UNDERCUT CALLED',
   done: 'DONE',
   back: 'BACK',
   quoteChanged: 'THE TERMS CHANGED · CHECK THEM AND CONFIRM AGAIN',
@@ -181,7 +206,7 @@ export const MOONSHOT_COPY = {
   stateCancelled: 'CANCELLED',
   genericError: 'Something went wrong. Try again.',
   serverDown: 'The server is not answering right now. Try again in a moment.',
-  signInAgain: 'Sign in again to make a Moonshot.',
+  signInAgain: 'Sign in again to make an Undercut.',
 } as const;
 
 export type CopyKey = keyof typeof MOONSHOT_COPY;
@@ -274,6 +299,9 @@ export const predictionSentence = (type: PredictionType, driver: string, target?
 
 export const chancePct = (p: number): string => `${Math.round(p * 100)}%`;
 export const multiplierLabel = (m: number): string => `${Number.isInteger(m) ? m : m.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')}×`;
+
+/** The 5× risk tier was called MOONSHOT before the feature was renamed The Undercut (F-190); calls stored before then still carry that label. */
+export const bandLabel = (band: string): string => (band === 'MOONSHOT' ? 'FULL SEND' : band);
 export const signed = (n: number): string => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toLocaleString()}`;
 
 /** The three stake levels with the design's labels; a fourth level or more is unlabelled. */
@@ -406,10 +434,10 @@ export function recapMoonshotLines(call: MoonshotCall, rosterPoints: number, dri
   const adj = outcome === 'VOID' || call.adjustmentAmount == null ? null : call.adjustmentAmount;
   const amount = adj == null ? null : `${signed(adj)} ${currencyWord(call.stakeCurrency)}`;
   const total = adj == null ? null
-    : call.stakeCurrency === 'POINTS' ? `ROSTER ${signed(rosterPoints)} · MOONSHOT ${signed(adj)} · WEEKEND ${signed(rosterPoints + adj)}`
-    : `ROSTER ${signed(rosterPoints)} · MOONSHOT ${signed(adj)} CASH`;
+    : call.stakeCurrency === 'POINTS' ? `ROSTER ${signed(rosterPoints)} · UNDERCUT ${signed(adj)} · WEEKEND ${signed(rosterPoints + adj)}`
+    : `ROSTER ${signed(rosterPoints)} · UNDERCUT ${signed(adj)} CASH`;
   const spokenFinish = outcome === 'VOID' ? 'void, token returned' : call.officialDriverFinish ? `finished P${call.officialDriverFinish}` : 'not classified';
-  const spoken = `Moonshot ${state.toLowerCase()}: you called ${driverName} ${predictionLabel(call.predictionType, call.predictionTarget).toLowerCase()}, ${spokenFinish}${adj == null ? '' : `, ${adj >= 0 ? 'plus' : 'minus'} ${Math.abs(adj).toLocaleString()} ${call.stakeCurrency === 'POINTS' ? 'points' : 'of cash'}`}`;
+  const spoken = `Undercut ${state.toLowerCase()}: you called ${driverName} ${predictionLabel(call.predictionType, call.predictionTarget).toLowerCase()}, ${spokenFinish}${adj == null ? '' : `, ${adj >= 0 ? 'plus' : 'minus'} ${Math.abs(adj).toLocaleString()} ${call.stakeCurrency === 'POINTS' ? 'points' : 'of cash'}`}`;
   return { outcome, state, call: what, finish, amount, total, spoken };
 }
 
@@ -447,7 +475,7 @@ export interface ActivityEntry {
 
 /** "🚀 NATHAN CALLED HIS SHOT · HADJAR — PODIUM · 200 POINTS AT RISK · MODEL CHANCE 11% · REWARD 5× · Potential Gain +1,000" (SPEC §16, without the pronoun). */
 export function declarationLine(call: MoonshotCall, driverName: string, who: string, cfg?: Pick<MoonshotClientConfig, 'copy'> | null): string {
-  return `🚀 ${who.toUpperCase()} CALLED A MOONSHOT · ${driverName.toUpperCase()} — ${predictionLabel(call.predictionType, call.predictionTarget)} · ${call.stakeAmount.toLocaleString()} ${currencyWord(call.stakeCurrency)} ${copyText(cfg, 'atRisk')} · ${copyText(cfg, 'modelChance')} ${chancePct(call.modelProbability)} · ${copyText(cfg, 'reward')} ${multiplierLabel(call.multiplier)} · ${copyText(cfg, 'hit')} ${signed(call.potentialReward)}`;
+  return `${UNDERCUT_GLYPH} ${who.toUpperCase()} CALLED AN UNDERCUT · ${driverName.toUpperCase()} — ${predictionLabel(call.predictionType, call.predictionTarget)} · ${call.stakeAmount.toLocaleString()} ${currencyWord(call.stakeCurrency)} ${copyText(cfg, 'atRisk')} · ${copyText(cfg, 'modelChance')} ${chancePct(call.modelProbability)} · ${copyText(cfg, 'reward')} ${multiplierLabel(call.multiplier)} · ${copyText(cfg, 'hit')} ${signed(call.potentialReward)}`;
 }
 
 /**
@@ -458,21 +486,21 @@ export function declarationLine(call: MoonshotCall, driverName: string, who: str
  *   history: "🔥 MOONSHOT +1,000 POINTS · BOX BOX BOYS" / "💥 MOONSHOT −200 POINTS · …" / "↩ MOONSHOT VOID · …"
  */
 export function boardShortLine(call: Pick<MoonshotCall, 'potentialReward' | 'stakeCurrency'>, team: string, cfg?: Pick<MoonshotClientConfig, 'copy'> | null): string {
-  return `🚀 ${copyText(cfg, 'tabTitle')} ${signed(call.potentialReward)} ${currencyWord(call.stakeCurrency)} · ${team.toUpperCase()}`;
+  return `${UNDERCUT_GLYPH} ${copyText(cfg, 'callName')} ${signed(call.potentialReward)} ${currencyWord(call.stakeCurrency)} · ${team.toUpperCase()}`;
 }
 
 export function activityShortLine(e: Pick<ActivityEntry, 'type' | 'adjustmentAmount' | 'stakeCurrency'>, team: string, cfg?: Pick<MoonshotClientConfig, 'copy'> | null): string {
-  const title = copyText(cfg, 'tabTitle');
+  const title = copyText(cfg, 'callName');
   if (e.type === 'MOONSHOT_VOID') return `↩ ${title} VOID · ${team.toUpperCase()}`;
-  const glyph = e.type === 'MOONSHOT_HIT' ? '🔥' : e.type === 'MOONSHOT_MISSED' ? '💥' : '🚀';
+  const glyph = e.type === 'MOONSHOT_HIT' ? '🔥' : e.type === 'MOONSHOT_MISSED' ? '💥' : UNDERCUT_GLYPH;
   return `${glyph} ${title} ${signed(e.adjustmentAmount)} ${currencyWord(e.stakeCurrency)} · ${team.toUpperCase()}`;
 }
 
 /** "🔥 MOONSHOT HIT · Nathan called Hadjar Podium. Hadjar finished P3. +1,000 Points" (SPEC §29). An entry of a kind this build does not know reads as a plain Moonshot line. */
 export function activityLine(e: ActivityEntry, driverName: string, who: string, cfg?: Pick<MoonshotClientConfig, 'copy'> | null): string {
   const known = e.type === 'MOONSHOT_HIT' || e.type === 'MOONSHOT_MISSED' || e.type === 'MOONSHOT_VOID';
-  const glyph = e.type === 'MOONSHOT_HIT' ? '🔥' : e.type === 'MOONSHOT_MISSED' ? '💥' : known ? '↩' : '🚀';
-  const head = e.type === 'MOONSHOT_HIT' ? copyText(cfg, 'resultHit') : e.type === 'MOONSHOT_MISSED' ? copyText(cfg, 'resultMissed') : known ? copyText(cfg, 'resultVoid') : copyText(cfg, 'tabTitle');
+  const glyph = e.type === 'MOONSHOT_HIT' ? '🔥' : e.type === 'MOONSHOT_MISSED' ? '💥' : known ? '↩' : UNDERCUT_GLYPH;
+  const head = e.type === 'MOONSHOT_HIT' ? copyText(cfg, 'resultHit') : e.type === 'MOONSHOT_MISSED' ? copyText(cfg, 'resultMissed') : known ? copyText(cfg, 'resultVoid') : copyText(cfg, 'callName');
   const what = predictionLabel(e.predictionType, e.predictionTarget);
   const finish = e.officialDriverFinish ? `${driverName} finished P${e.officialDriverFinish}.` : `${driverName} was not classified.`;
   const amount = e.type === 'MOONSHOT_VOID' ? '' : ` ${signed(e.adjustmentAmount)} ${e.stakeCurrency === 'POINTS' ? 'Points' : 'Cash'}`;

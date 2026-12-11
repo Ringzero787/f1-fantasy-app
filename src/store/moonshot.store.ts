@@ -187,7 +187,7 @@ useAuthStore.subscribe((state, prev) => { if (state.user?.id !== prev.user?.id) 
 const DEMO_PREDICTIONS = [
   { type: 'TOP_5' as const, probability: 0.76, band: 'SAFE', multiplier: 0.5 },
   { type: 'PODIUM' as const, probability: 0.43, band: 'BOLD', multiplier: 1.25 },
-  { type: 'WIN' as const, probability: 0.16, band: 'MOONSHOT', multiplier: 5 },
+  { type: 'WIN' as const, probability: 0.16, band: 'FULL SEND', multiplier: 5 },
 ];
 const demoCalls = new Map<string, MoonshotCall>();
 let demoSeq = 1;
@@ -225,7 +225,7 @@ const DEMO: { lastRequest: QuoteRequest | null; [k: string]: unknown } & Record<
   },
   cancel: (id: string) => { const c = demoCalls.get(id); if (c) demoCalls.set(id, { ...c, status: 'CANCELLED' }); },
   board: (raceId: string): BoardCall[] => [
-    { id: 'demo-b1', teamId: 'demo-t2', userId: 'demo-u2', displayName: 'Mike', teamName: 'LATE BRAKERS', raceId, roundNumber: 19, driverId: 'hadjar', predictionType: 'PODIUM', predictionTarget: null, stakeCurrency: 'POINTS', stakeAmount: 200, modelProbability: 0.11, rewardBand: 'MOONSHOT', multiplier: 5, potentialReward: 1000, ownsDriver: false, status: 'LOCKED', lockAtMs: Date.now() - 60 * 60 * 1000, result: null, officialDriverFinish: null, adjustmentAmount: null },
+    { id: 'demo-b1', teamId: 'demo-t2', userId: 'demo-u2', displayName: 'Mike', teamName: 'LATE BRAKERS', raceId, roundNumber: 19, driverId: 'hadjar', predictionType: 'PODIUM', predictionTarget: null, stakeCurrency: 'POINTS', stakeAmount: 200, modelProbability: 0.11, rewardBand: 'FULL SEND', multiplier: 5, potentialReward: 1000, ownsDriver: false, status: 'LOCKED', lockAtMs: Date.now() - 60 * 60 * 1000, result: null, officialDriverFinish: null, adjustmentAmount: null },
     { id: 'demo-b2', teamId: 'demo-t3', userId: 'demo-u3', displayName: 'Sam', teamName: 'DIRTY AIR', raceId, roundNumber: 19, driverId: 'norris', predictionType: 'WIN', predictionTarget: null, stakeCurrency: 'CASH', stakeAmount: 100, modelProbability: 0.22, rewardBand: 'LONGSHOT', multiplier: 2.5, potentialReward: 250, ownsDriver: true, status: 'LOCKED', lockAtMs: Date.now() - 60 * 60 * 1000, result: null, officialDriverFinish: null, adjustmentAmount: null },
   ],
   activity: (): ActivityEntry[] => [

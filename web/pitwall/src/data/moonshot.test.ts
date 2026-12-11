@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  callOpen, callSummary, chancePct, coveredPositions, declarationLine, distributionBars, moonshotErrorText, multiplierLabel, outcomeLine,
+  bandLabel, callOpen, callSummary, chancePct, coveredPositions, declarationLine, distributionBars, moonshotErrorText, multiplierLabel, outcomeLine,
   liveChip, liveState, predictionLabel, quoteFresh, sameTerms, settledLine, signed, stakeOptions, statsLines, toCall, toLiveDoc, usesForbiddenTerm, type BoardCall, type MoonshotCall,
 } from './moonshot';
 
@@ -19,15 +19,15 @@ describe('formatting', () => {
   });
   it('the summary, settled and declaration lines', () => {
     expect(callSummary(call(), 'Hadjar')).toBe('Hadjar — Podium · 200 points at risk · 5× · Hit +1,000 · Miss −200');
-    expect(settledLine(call({ result: 'HIT', officialDriverFinish: 3, adjustmentAmount: 1000 }), 'Hadjar')).toBe('Moonshot hit · Hadjar — Podium · finished P3 · +1,000 points');
-    expect(settledLine(call({ result: 'VOID', adjustmentAmount: 0 }), 'Hadjar')).toBe('Moonshot void · token returned · Hadjar — Podium · not classified');
+    expect(settledLine(call({ result: 'HIT', officialDriverFinish: 3, adjustmentAmount: 1000 }), 'Hadjar')).toBe('Undercut hit · Hadjar — Podium · finished P3 · +1,000 points');
+    expect(settledLine(call({ result: 'VOID', adjustmentAmount: 0 }), 'Hadjar')).toBe('Undercut void · token returned · Hadjar — Podium · not classified');
     const b: BoardCall = { ...call(), userId: 'u2', displayName: 'Mike', teamName: 'Turn One', status: 'LOCKED' };
     expect(declarationLine(b, 'Hadjar')).toBe('Turn One called Hadjar Podium · 200 pts · 5×');
     for (const l of [callSummary(call(), 'Hadjar'), settledLine(call({ result: 'MISSED', officialDriverFinish: 4, adjustmentAmount: -200 }), 'Hadjar'), declarationLine(b, 'Hadjar')]) expect(usesForbiddenTerm(l)).toBeNull();
   });
   it('the season record', () => {
     const lines = statsLines({ used: 3, hit: 1, missed: 2, voided: 0, pointsRisked: 500, pointsWon: 1000, cashRisked: 0, cashWon: 0, biggestHit: { adjustmentAmount: 1000, driverId: 'hadjar', predictionType: 'PODIUM' } }, (id) => (id === 'hadjar' ? 'Hadjar' : id));
-    expect(lines.map((l) => l[0])).toEqual(['Moonshots used', 'Hit · missed', 'Hit rate', 'Points risked · won', 'Biggest hit']);
+    expect(lines.map((l) => l[0])).toEqual(['Undercuts used', 'Hit · missed', 'Hit rate', 'Points risked · won', 'Biggest hit']);
     expect(lines[2][1]).toBe('33%'); expect(lines[4][1]).toBe('Hadjar Podium · +1,000');
     expect(statsLines(null, (id) => id)).toEqual([]);
   });
@@ -75,5 +75,13 @@ describe('race day', () => {
     expect(liveChip('CLOSE')).toBe('One position away');
     expect(toLiveDoc({ raceId: 'r', sessionKey: 2, byDriver: { hadjar: 4, bad: 'x', zero: 0 }, at: { toMillis: () => 5_000 } })).toEqual({ raceId: 'r', sessionKey: 2, byDriver: { hadjar: 4 }, atMs: 5_000 });
     expect(toLiveDoc(undefined)).toBeNull();
+  });
+});
+
+describe('bandLabel (F-190)', () => {
+  it('shows the old MOONSHOT tier as FULL SEND and leaves the others alone', () => {
+    expect(bandLabel('MOONSHOT')).toBe('FULL SEND');
+    expect(bandLabel('FULL SEND')).toBe('FULL SEND');
+    expect(bandLabel('LONGSHOT')).toBe('LONGSHOT');
   });
 });
