@@ -289,7 +289,7 @@ export const moonshotCancel = functions.https.onCall(async (data, context) => {
   await db.runTransaction(async (tx) => {
     const ref = db.doc(`moonshots/${moonshotId}`);
     const snap = await tx.get(ref);
-    if (!snap.exists || snap.data()?.userId !== uid) throw new functions.https.HttpsError('not-found', 'Undercut not found');
+    if (!snap.exists || snap.data()?.userId !== uid) throw new functions.https.HttpsError('not-found', 'That Undercut was not found.');
     const m = snap.data()!;
     if (m.status !== 'CONFIRMED') throw new functions.https.HttpsError('failed-precondition', 'This Undercut can no longer be changed.');
     // the earlier of the call's lock and the race's live lock wins

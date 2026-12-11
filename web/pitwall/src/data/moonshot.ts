@@ -131,7 +131,7 @@ export function stakeOptions(levels: number[]): Array<{ amount: number; label: s
 
 export const quoteFresh = (quote: { expiresAt: number } | null | undefined, nowMs: number): boolean => !!quote && quote.expiresAt > nowMs;
 export const sameTerms = (a: Pick<MoonshotQuote, 'multiplier' | 'potentialReward' | 'rewardBand'>, b: Pick<MoonshotQuote, 'multiplier' | 'potentialReward' | 'rewardBand'>): boolean =>
-  a.multiplier === b.multiplier && a.potentialReward === b.potentialReward && a.rewardBand === b.rewardBand;
+  a.multiplier === b.multiplier && a.potentialReward === b.potentialReward && bandLabel(a.rewardBand) === bandLabel(b.rewardBand);
 
 /** Before lock a call can be cancelled; the server is the judge, this only shows the control. */
 export const callOpen = (call: MoonshotCall, nowMs: number): boolean => call.status === 'CONFIRMED' && (call.lockAtMs == null || call.lockAtMs > nowMs);

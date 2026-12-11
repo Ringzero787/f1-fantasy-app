@@ -332,7 +332,7 @@ export const currencyWord = (c: StakeCurrency): string => (c === 'POINTS' ? 'POI
 
 /** Did a re-fetched quote keep the terms the player was looking at? If not, they confirm the new ones. */
 export const sameTerms = (a: Pick<MoonshotQuote, 'multiplier' | 'potentialReward' | 'rewardBand'>, b: Pick<MoonshotQuote, 'multiplier' | 'potentialReward' | 'rewardBand'>): boolean =>
-  a.multiplier === b.multiplier && a.potentialReward === b.potentialReward && a.rewardBand === b.rewardBand;
+  a.multiplier === b.multiplier && a.potentialReward === b.potentialReward && bandLabel(a.rewardBand) === bandLabel(b.rewardBand);
 
 /** A quote may be confirmed only while the server says it is fresh. */
 export const quoteFresh = (quote: { expiresAt: number } | null | undefined, nowMs: number): boolean => !!quote && quote.expiresAt > nowMs;
@@ -356,7 +356,7 @@ export const tokensLeftOf = (total: number, calls: MoonshotCall[], nowMs: number
   Math.max(0, total - calls.filter((c) => tokenSpent(c, nowMs)).length);
 
 /**
- * The Team screen's counter: "MOONSHOTS 2/3" and the note that says why it just moved. `current` is
+ * The Team screen's counter: "UNDERCUTS 2/3" and the note that says why it just moved. `current` is
  * this race's call, if any: open, it is in play and the count has not moved yet; locked and not yet
  * settled, the count moved this weekend and the note says so, so the player knows a shot went.
  */
@@ -415,7 +415,7 @@ export interface RecapMoonshotLines {
   finish: string;
   /** "−200 POINTS" / "+1,000 CASH"; nothing for a void */
   amount: string | null;
-  /** "ROSTER +283 · MOONSHOT −200 · WEEKEND +83" (points stakes); a cash stake cannot be added to points, so it is named as cash; nothing for a void */
+  /** "ROSTER +283 · UNDERCUT −200 · WEEKEND +83" (points stakes); a cash stake cannot be added to points, so it is named as cash; nothing for a void */
   total: string | null;
   /** the whole card in one sentence, for a screen reader */
   spoken: string;
@@ -473,7 +473,7 @@ export interface ActivityEntry {
   settledOnDriverId?: string | null;
 }
 
-/** "🚀 NATHAN CALLED HIS SHOT · HADJAR — PODIUM · 200 POINTS AT RISK · MODEL CHANCE 11% · REWARD 5× · Potential Gain +1,000" (SPEC §16, without the pronoun). */
+/** "🛞 NATHAN CALLED HIS SHOT · HADJAR — PODIUM · 200 POINTS AT RISK · MODEL CHANCE 11% · REWARD 5× · Potential Gain +1,000" (SPEC §16, without the pronoun). */
 export function declarationLine(call: MoonshotCall, driverName: string, who: string, cfg?: Pick<MoonshotClientConfig, 'copy'> | null): string {
   return `${UNDERCUT_GLYPH} ${who.toUpperCase()} CALLED AN UNDERCUT · ${driverName.toUpperCase()} — ${predictionLabel(call.predictionType, call.predictionTarget)} · ${call.stakeAmount.toLocaleString()} ${currencyWord(call.stakeCurrency)} ${copyText(cfg, 'atRisk')} · ${copyText(cfg, 'modelChance')} ${chancePct(call.modelProbability)} · ${copyText(cfg, 'reward')} ${multiplierLabel(call.multiplier)} · ${copyText(cfg, 'hit')} ${signed(call.potentialReward)}`;
 }
@@ -482,8 +482,8 @@ export function declarationLine(call: MoonshotCall, driverName: string, who: str
  * F-142: the league feed's one-liners — the call's points and the team, nothing else. The owner
  * found the full declaration (stake, risk, model chance, reward) too much for a list, and it named
  * the player rather than the team. The full lines above stay for the sheets.
- *   board:   "🚀 MOONSHOT +1,000 POINTS · BOX BOX BOYS"   (what it pays if it hits)
- *   history: "🔥 MOONSHOT +1,000 POINTS · BOX BOX BOYS" / "💥 MOONSHOT −200 POINTS · …" / "↩ MOONSHOT VOID · …"
+ *   board:   "🛞 UNDERCUT +1,000 POINTS · BOX BOX BOYS"   (what it pays if it hits)
+ *   history: "🔥 UNDERCUT +1,000 POINTS · BOX BOX BOYS" / "💥 UNDERCUT −200 POINTS · …" / "↩ UNDERCUT VOID · …"
  */
 export function boardShortLine(call: Pick<MoonshotCall, 'potentialReward' | 'stakeCurrency'>, team: string, cfg?: Pick<MoonshotClientConfig, 'copy'> | null): string {
   return `${UNDERCUT_GLYPH} ${copyText(cfg, 'callName')} ${signed(call.potentialReward)} ${currencyWord(call.stakeCurrency)} · ${team.toUpperCase()}`;
@@ -496,7 +496,7 @@ export function activityShortLine(e: Pick<ActivityEntry, 'type' | 'adjustmentAmo
   return `${glyph} ${title} ${signed(e.adjustmentAmount)} ${currencyWord(e.stakeCurrency)} · ${team.toUpperCase()}`;
 }
 
-/** "🔥 MOONSHOT HIT · Nathan called Hadjar Podium. Hadjar finished P3. +1,000 Points" (SPEC §29). An entry of a kind this build does not know reads as a plain Moonshot line. */
+/** "🔥 UNDERCUT HIT · Nathan called Hadjar Podium. Hadjar finished P3. +1,000 Points" (SPEC §29). An entry of a kind this build does not know reads as a plain Undercut line. */
 export function activityLine(e: ActivityEntry, driverName: string, who: string, cfg?: Pick<MoonshotClientConfig, 'copy'> | null): string {
   const known = e.type === 'MOONSHOT_HIT' || e.type === 'MOONSHOT_MISSED' || e.type === 'MOONSHOT_VOID';
   const glyph = e.type === 'MOONSHOT_HIT' ? '🔥' : e.type === 'MOONSHOT_MISSED' ? '💥' : known ? '↩' : UNDERCUT_GLYPH;

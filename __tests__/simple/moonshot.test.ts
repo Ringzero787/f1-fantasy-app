@@ -274,3 +274,10 @@ describe('bandLabel (F-190)', () => {
     expect(bandLabel('LONGSHOT')).toBe('LONGSHOT');
   });
 });
+
+describe('sameTerms across the tier rename (F-190)', () => {
+  it('treats a stored MOONSHOT tier and a new FULL SEND quote as the same terms', () => {
+    expect(sameTerms({ multiplier: 5, potentialReward: 500, rewardBand: 'MOONSHOT' }, { multiplier: 5, potentialReward: 500, rewardBand: 'FULL SEND' })).toBe(true);
+    expect(sameTerms({ multiplier: 5, potentialReward: 500, rewardBand: 'MOONSHOT' }, { multiplier: 5, potentialReward: 500, rewardBand: 'EXTREME' })).toBe(false);
+  });
+});
