@@ -85,10 +85,11 @@ function evaluate(state, now = new Date()) {
   const cur = currentRound(state.races);
   const last = state.races.filter((r) => r.status === 'completed').sort((a, b) => Number(b.round) - Number(a.round))[0];
   const parked = state.workerUnit === 'disabled';
+  const restart = `sudo systemctl enable --now ${state.workerUnitName || 'pitwall-worker'}`;
   const beat = state.worker && state.worker.lastTickAt ? t - state.worker.lastTickAt : null;
   if (beat === null) add('fail', 'worker', 'no heartbeat document');
-  else if (beat > 20 * 60 * 1000 && parked && !cur && last) add('ok', 'worker', `parked for the off-season (systemd unit disabled, last tick ${fmtAge(beat)} ago); start it when the next calendar is seeded: sudo systemctl enable --now pitwall-worker`);
-  else if (beat > 20 * 60 * 1000 && parked) add('fail', 'worker', `the worker is disabled (last tick ${fmtAge(beat)} ago) but ${cur ? `round ${cur.round} ${cur.id} is on the calendar` : 'the registry has no scored round'}: sudo systemctl enable --now pitwall-worker`);
+  else if (beat > 20 * 60 * 1000 && parked && !cur && last) add('ok', 'worker', `parked for the off-season (systemd unit disabled, last tick ${fmtAge(beat)} ago); start it when the next calendar is seeded: ${restart}`);
+  else if (beat > 20 * 60 * 1000 && parked) add('fail', 'worker', `the worker is disabled (last tick ${fmtAge(beat)} ago) but ${cur ? `round ${cur.round} ${cur.id} is on the calendar` : 'the registry has no scored round'}: ${restart}`);
   else if (beat > 20 * 60 * 1000) add('fail', 'worker', `last tick ${fmtAge(beat)} ago (should be under 5 min); the worker is hung or stopped`);
   else add('ok', 'worker', `last tick ${fmtAge(beat)} ago, round ${state.worker.round}`);
   if (state.worker && state.worker.lastRun && state.worker.lastRun.ok === false) add('warn', 'worker', `last job ${state.worker.lastRun.jobId} failed: ${state.worker.lastRun.error}`);

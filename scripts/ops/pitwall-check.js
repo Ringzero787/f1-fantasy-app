@@ -119,6 +119,7 @@ async function collect() {
     resultDrift,
     worker: worker.exists ? worker.data() : null,
     workerUnit: workerUnitState(),
+    workerUnitName: process.env.PW_WORKER_UNIT || 'pitwall-worker',
     races,
     newestPublic: pubSnap.docs[0] ? pubSnap.docs[0].data() : null,
     projectionRounds,
@@ -139,10 +140,11 @@ async function collect() {
 // systemctl) is treated as running, so a hang is still a FAIL.
 function workerUnitState() {
   const unit = process.env.PW_WORKER_UNIT || 'pitwall-worker';
-  try {
-    const r = require('child_process').spawnSync('systemctl', ['is-enabled', unit], { encoding: 'utf8', timeout: 10000 });
-    return String(r.stdout || '').trim() || null;
-  } catch { return null; }
+  if (!/^[A-Za-z0-9][A-Za-z0-9@._-]*$/.test(unit)) return null; // a unit name, never a systemctl flag
+  // `is-enabled` exits non-zero for 'disabled' but still prints it: read stdout, not the status.
+  // spawnSync reports a missing binary or the timeout in r.error and leaves stdout empty (null).
+  const r = require('child_process').spawnSync('systemctl', ['is-enabled', unit], { encoding: 'utf8', timeout: 10000 });
+  return String(r.stdout || '').trim() || null;
 }
 
 (async () => {

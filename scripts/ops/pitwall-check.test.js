@@ -259,6 +259,16 @@ test('a parked worker FAILs once a round is on the calendar again', () => {
   assert.match(r.findings.find((f) => f.check === 'worker').text, /disabled .* round 1 australia_2027 is on the calendar: sudo systemctl enable --now pitwall-worker/);
 });
 
+test('a parked worker FAILs when the registry has no scored round', () => {
+  const { s, DEC } = offSeason();
+  s.worker.lastTickAt = DEC.getTime() - 5 * 24 * 3600 * 1000;
+  s.workerUnit = 'disabled';
+  s.races = [];
+  const r = evaluate(s, DEC);
+  assert.deepEqual(levels(r, 'worker'), ['fail']);
+  assert.match(r.findings.find((f) => f.check === 'worker').text, /disabled .* the registry has no scored round/);
+});
+
 test('a parked worker that is still ticking is just OK', () => {
   const { s, DEC } = offSeason();
   s.workerUnit = 'disabled';
