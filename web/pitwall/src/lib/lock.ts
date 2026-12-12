@@ -105,4 +105,15 @@ export function asOfLabel(iso: string): string {
 
 /** Older than this and the bar says so: the worker publishes at least daily. */
 export const STALE_AFTER_MS = 30 * 3600 * 1000;
+/**
+ * F-194: the payload is the season's final round (`rounds` lists only this round; an empty list is a broken publish, not the season's end) and that weekend is
+ * over. The worker is parked then (F-193) and the data stops moving on purpose, so the bar says
+ * "season final" instead of a stale warning that would stand for three months. During the final
+ * weekend itself a stall is still the stale warning.
+ */
+export const seasonFinal = (rounds: string[], firstSession: string, now: Date): boolean => {
+  const t = Date.parse(firstSession);
+  return Array.isArray(rounds) && rounds.length === 1 && Number.isFinite(t) && now.getTime() - t > 4 * 24 * 3600 * 1000;
+};
+
 export const isStale = (iso: string, now: Date): boolean => { const d = new Date(iso); return /^\d{4}-\d{2}-\d{2}T/.test(iso) && !Number.isNaN(d.getTime()) && now.getTime() - d.getTime() > STALE_AFTER_MS; };

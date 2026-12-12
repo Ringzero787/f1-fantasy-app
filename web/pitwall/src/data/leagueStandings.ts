@@ -104,3 +104,23 @@ export function exampleStandings(extra = 0): LeagueStandings {
   }
   return buildStandings({ id: 'example', name: 'Sunday Drivers', maxMembers: extra ? 10 + extra : 12 }, members, teams, 'ex-me');
 }
+
+/**
+ * F-194: the Briefing's league glance: your place, the gap to the leader and to the team directly
+ * above you, by team name (never the manager's). Null when the reader has no row; `leader` and
+ * `next` are null when you are the one leading.
+ */
+export interface LeagueGaps { rank: number; size: number; points: number; leader: { team: string; gap: number } | null; next: { team: string; gap: number } | null }
+export function leagueGaps(st: LeagueStandings): LeagueGaps | null {
+  const me = st.me;
+  if (!me) return null;
+  // only teams with more points are ahead: a tie on points is no gap to close
+  const ahead = st.rows.filter((r) => !r.me && r.points > me.points).sort((a, b) => b.points - a.points);
+  const lead = ahead[0] ?? null;
+  const above = ahead[ahead.length - 1] ?? null;  // a tie for the lead is one gap, not two
+  return {
+    rank: me.rank, size: st.size, points: me.points,
+    leader: lead ? { team: lead.team, gap: lead.points - me.points } : null,
+    next: above && lead && above.points < lead.points ? { team: above.team, gap: above.points - me.points } : null,
+  };
+}
