@@ -78,18 +78,26 @@ function evaluate(state, now = new Date()) {
   const t = now.getTime();
 
   // 1. the worker is alive
+  // F-193: in the off-season (nothing upcoming, the last round scored) the owner may park the worker
+  // with `systemctl disable --now pitwall-worker`: it has nothing to publish and its daily "published
+  // data is stale" mail is noise. A disabled unit is OK then; once a round is on the calendar again it
+  // is the FAIL that says to start it. An enabled unit that stopped ticking is still a hang.
+  const cur = currentRound(state.races);
+  const last = state.races.filter((r) => r.status === 'completed').sort((a, b) => Number(b.round) - Number(a.round))[0];
+  const parked = state.workerUnit === 'disabled';
+  const restart = `sudo systemctl enable --now ${state.workerUnitName || 'pitwall-worker'}`;
   const beat = state.worker && state.worker.lastTickAt ? t - state.worker.lastTickAt : null;
   if (beat === null) add('fail', 'worker', 'no heartbeat document');
+  else if (beat > 20 * 60 * 1000 && parked && !cur && last) add('ok', 'worker', `parked for the off-season (systemd unit disabled, last tick ${fmtAge(beat)} ago); start it when the next calendar is seeded: ${restart}`);
+  else if (beat > 20 * 60 * 1000 && parked) add('fail', 'worker', `the worker is disabled (last tick ${fmtAge(beat)} ago) but ${cur ? `round ${cur.round} ${cur.id} is on the calendar` : 'the registry has no scored round'}: ${restart}`);
   else if (beat > 20 * 60 * 1000) add('fail', 'worker', `last tick ${fmtAge(beat)} ago (should be under 5 min); the worker is hung or stopped`);
   else add('ok', 'worker', `last tick ${fmtAge(beat)} ago, round ${state.worker.round}`);
   if (state.worker && state.worker.lastRun && state.worker.lastRun.ok === false) add('warn', 'worker', `last job ${state.worker.lastRun.jobId} failed: ${state.worker.lastRun.error}`);
 
   // 2. the published payload is for the current round and fresh
-  const cur = currentRound(state.races);
   // F-147: after the last round nothing is upcoming. That is the off-season, not a fault: the
   // portal keeps the final round and the worker has no new round to publish, so the payload is
   // allowed to age. Only an empty registry (or one with nothing scored) is still the FAIL.
-  const last = state.races.filter((r) => r.status === 'completed').sort((a, b) => Number(b.round) - Number(a.round))[0];
   if (!cur && !last) add('fail', 'round', 'no upcoming race in the registry: the season is over or the registry is empty');
   else if (!cur) {
     const lastAt = ms(last.schedule && last.schedule.race);

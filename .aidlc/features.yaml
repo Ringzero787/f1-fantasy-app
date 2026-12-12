@@ -2478,3 +2478,14 @@ features:
       - copy
       - clipboard
       - share
+  - id: F-193
+    name: "UC: ops check accepts a parked worker in the off-season"
+    summary: "The hourly Pit Wall ops check reads whether the pitwall-worker systemd unit is disabled; in the off-season a disabled, silent worker is OK (parked), and once a round is on the calendar it is the FAIL that says to start it, so the owner can stop the worker's daily stale-data mail"
+    status: planned
+    spec: .aidlc/specs/F-193.md
+    created_at: 2026-12-12
+    keywords:
+      - pitwall
+      - worker
+      - ops-check
+      - off-season
