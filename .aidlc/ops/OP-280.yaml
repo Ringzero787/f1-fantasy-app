@@ -1,0 +1,38 @@
+id: OP-280
+title: "F-191: Pit Wall League tab, from master d4232a6"
+kind: pitwall-pages-deploy
+status: applied
+params:
+  pages_project: undercut-pitwall
+created_at: 2026-12-11T20:09:19.422Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-11T20:09:19.756Z
+    head_sha: d4232a6d27c18c4b41082f3e7b59d0eb3a796907
+    command: bash scripts/ops/pitwall-pages-deploy.sh dryrun
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-280/dry-run-2026-12-11T20-09-19-756Z.log
+    log_sha256: 5c5a89d6442607942eee69eedaa7c83c8663bf014ca598d66e8d9c08601dd1ba
+    lines: 92
+  - step: gates
+    at: 2026-12-12T16:39:38.843Z
+    head_sha: d4232a6d27c18c4b41082f3e7b59d0eb3a796907
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-12T16:39:38.848Z
+    head_sha: d4232a6d27c18c4b41082f3e7b59d0eb3a796907
+    command: bash scripts/ops/pitwall-pages-deploy.sh apply 'undercut-pitwall'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-280/apply-2026-12-12T16-39-38-848Z.log
+    log_sha256: 340b79c081f8ec25617479670667f738d6da0c7ace631cc140ec21c62f3da427
+    lines: 103
+  - step: gates
+    at: 2026-12-12T16:44:29.532Z
+    head_sha: d4232a6d27c18c4b41082f3e7b59d0eb3a796907
+    exit: 0
+    gates:
+      G15: skip
