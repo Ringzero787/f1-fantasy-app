@@ -1,0 +1,38 @@
+id: OP-281
+title: "F-192: Pit Wall League copy button, from master 6a0a174"
+kind: pitwall-pages-deploy
+status: applied
+params:
+  pages_project: undercut-pitwall
+created_at: 2026-12-12T17:22:21.062Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-12T17:22:23.623Z
+    head_sha: 6a0a174a272aced6cd06a7616e0e56bdd99e6089
+    command: bash scripts/ops/pitwall-pages-deploy.sh dryrun
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-281/dry-run-2026-12-12T17-22-23-623Z.log
+    log_sha256: 386bbc3ce53e47c7d8475b0c091eed78957765aff97fc0bb775af98f41f5081b
+    lines: 94
+  - step: gates
+    at: 2026-12-12T17:38:57.428Z
+    head_sha: 6a0a174a272aced6cd06a7616e0e56bdd99e6089
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-12T17:38:57.432Z
+    head_sha: 6a0a174a272aced6cd06a7616e0e56bdd99e6089
+    command: bash scripts/ops/pitwall-pages-deploy.sh apply 'undercut-pitwall'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-281/apply-2026-12-12T17-38-57-432Z.log
+    log_sha256: 3cdf28b6d8bd88db46f0eb70c7cb585d53b174f6f92a43dc5d42fb79d630def9
+    lines: 105
+  - step: gates
+    at: 2026-12-12T17:43:55.050Z
+    head_sha: 6a0a174a272aced6cd06a7616e0e56bdd99e6089
+    exit: 0
+    gates:
+      G15: skip
