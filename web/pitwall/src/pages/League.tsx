@@ -126,7 +126,7 @@ export function League() {
     const list = Array.isArray(results) ? results : [];
     const latest = list[0] ?? null;
     const report = latest ? buildRoundReport(latest, previousResult(list, latest.raceId), uid) : null;
-    return leagueCopyText({ leagueName: view.standings.name, rows: sortStandings(view.standings.rows, 'season'), report, roundLabel: latest && report ? raceLabel(latest) : null });
+    return leagueCopyText({ leagueName: view.standings.name, rows: sortStandings(view.standings.rows, 'season'), report, roundLabel: latest && report ? raceLabel(latest) : null, resultsRead: results !== null });
   } : null;
   // A paid frame the reader cannot open is drawn on the example league: its reads are never issued
   // and no real league data sits under the veil. While content is open every frame is the real one.

@@ -40,12 +40,33 @@ describe('the League copy text', () => {
     expect(text).not.toMatch(/Name |Manager |\bu\d\b|\bYou\b/);
   });
 
+  it('marks a gap only where rows were skipped, and adds no extra row for a viewer in the top ten', () => {
+    const at = (me: number) => leagueCopyText({ leagueName: 'L', rows: Array.from({ length: 14 }, (_, i) => row(i + 1, { me: i + 1 === me })), report: null, roundLabel: null });
+    expect(at(11)).toContain('10. Team 10 · 1,900 pts\n11. Team 11 (me)');
+    expect(at(11)).not.toContain('…');
+    expect(at(4).split('\n').filter((l) => /^\d+\. /.test(l))).toHaveLength(COPY_ROWS);
+    expect(at(4)).toContain('4. Team 4 (me)');
+  });
+
+  it('says nothing about round 1 when the results could not be read', () => {
+    const text = leagueCopyText({ leagueName: 'L', rows: [row(1)], report: null, roundLabel: null, resultsRead: false });
+    expect(text).not.toContain('round 1');
+    expect(text.endsWith(COPY_LINK)).toBe(true);
+  });
+
   it('says when there is no podium, marks an estimated round, and handles an empty league', () => {
     const r = buildRoundReport({ ...doc(3, [e('a', 0, 1), e('b', -5, 2)]), estimated: true }, null, null);
     const text = leagueCopyText({ leagueName: 'L', rows: [row(1)], report: r, roundLabel: 'RD 3' });
     expect(text).toContain('Nobody scored above zero, so no podium.');
     expect(text).toContain('(Estimated');
     expect(leagueCopyText({ leagueName: 'L', rows: [], report: null, roundLabel: null })).toContain('No approved members yet.');
+  });
+
+  it('never falls back to a display name when a result entry has no team name', () => {
+    const now = doc(5, [{ userId: 'x', displayName: 'Real Person', teamName: '', points: 50, rank: 1 }, e('y', 40, 2)]);
+    const text = leagueCopyText({ leagueName: 'L', rows: [row(1)], report: buildRoundReport(now, null, null), roundLabel: 'RD 5' });
+    expect(text).toContain('🥇 A team +50');
+    expect(text).not.toContain('Real Person');
   });
 
   it('names ties by team, the viewer marked, and folds three or more', () => {
