@@ -466,4 +466,16 @@ test('(h) past-race mode refuses a race no team has a snapshot for, and writes n
   assert.deepEqual(await dumpAll(), before);
 });
 
+test('(i) recomputeBestRace (the resume path) picks the highest race phase across all snapshots', async () => {
+  const { recomputeBestRace } = require('../../lib/scoring/raceCorrection.js');
+  await seed();
+  // tA's Vegas snapshot was corrected by an interrupted run and dropped below Brazil, but its best race still says Vegas
+  const ref = db.doc('fantasyTeams/tA');
+  await ref.collection('raceSnapshots').doc(RACE_ID).update({ 'phases.race.points': racePhase('tA').points - 5 });
+  const best = await recomputeBestRace(ref);
+  assert.deepEqual(best, { bestRaceId: 'brazil_2026', bestRacePoints: racePhase('tA').points - 2 });
+  const t = await data('fantasyTeams/tA');
+  assert.deepEqual([t.bestRaceId, t.bestRacePoints], ['brazil_2026', racePhase('tA').points - 2]);
+});
+
 test.after(() => fft.cleanup());

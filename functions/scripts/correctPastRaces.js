@@ -73,7 +73,7 @@ async function main() {
   const { sessionsBySeason } = require('../lib/ingestion/season.js');
   const { fetchSessions } = require('../lib/ingestion/openf1Client.js');
   const { loadRoster } = require('../lib/ingestion/resolveCars.js');
-  const { applyRaceCorrection, resultsSignature, classificationOnly } = require('../lib/scoring/raceCorrection.js');
+  const { applyRaceCorrection, resultsSignature, classificationOnly, recomputeBestRace } = require('../lib/scoring/raceCorrection.js');
   const { syncLeaguesForPastRace } = require('../lib/scoring/calculatePoints.js');
   const { currentSeason } = require('../lib/season/current.js');
 
@@ -142,16 +142,19 @@ async function main() {
 
     if (!APPLY) continue;
     // A run stopped between the team transactions and this record: the teams it reached are
-    // skipped as already corrected, so their leagues were not synced by applyRaceCorrection. Sync
-    // every league that has a team on the corrected version before the record says "done".
+    // skipped as already corrected, so applyRaceCorrection neither re-checked their best race nor
+    // synced their leagues. Do both for every team on the corrected version before the record
+    // says "done". (A first run has none skipped, so this only runs on a resume.)
+    let resumed = 0;
     if (summary.skippedAlreadyCorrected > 0) {
       const done = new Set(leagues);
       const updates = [];
       for (const t of (await db.collection('fantasyTeams').get()).docs) {
         const x = t.data();
-        if (!x.leagueId || !x.userId) continue;
         const s = await t.ref.collection('raceSnapshots').doc(raceId).get();
         if (!s.exists || s.data().resultsSig !== newSig) continue;
+        if (!summary.teams.some((c) => c.teamId === t.id)) { await recomputeBestRace(t.ref); resumed++; }
+        if (!x.leagueId || !x.userId) continue;
         updates.push({ leagueId: x.leagueId, userId: x.userId, points: (s.data().phases && s.data().phases.race && s.data().phases.race.points) || 0 });
       }
       const resynced = await syncLeaguesForPastRace(raceId, { season: race.seasonId, round: race.round, name: race.name ?? null }, updates.filter((u) => !done.has(u.leagueId)));
@@ -161,6 +164,8 @@ async function main() {
       raceId, seasonId: race.seasonId ?? null, round: race.round ?? null,
       raceResults: built.results, resultsSig: newSig, previousSig: resultsSignature(old),
       teamsChanged: summary.teams.length, absolutePoints: abs, leagues,
+      // on a resume these count this run only; resumedTeams were corrected by the interrupted run
+      ...(resumed ? { resumedTeams: resumed } : {}),
       moonshotsToReview: summary.moonshotsToReview,
       source: 'provider classification (position and status), F-173 correctPastRaces.js',
       appliedAt: admin.firestore.FieldValue.serverTimestamp(),

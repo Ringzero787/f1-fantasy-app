@@ -37,6 +37,7 @@ test('refuses a provider list that is not the scored cars, a duplicate, or broke
   assert.match(classificationOnly(stored, [...ok, { driverId: 'a', position: 0, status: 'dnf' }]).refused, /twice/);
   assert.match(classificationOnly(stored, [{ driverId: 'a', position: 1, status: 'finished' }, { driverId: 'b', position: 1, status: 'finished' }, { driverId: 'c', position: 3, status: 'finished' }, { driverId: 'd', position: 0, status: 'dnf' }]).refused, /1\.\.K/);
   assert.match(classificationOnly([], ok).refused, /no classification/);
+  assert.match(classificationOnly(stored, [...ok, { driverId: 'd', position: 0, status: 'retired' }]).refused, /unknown status "retired"/);
 });
 
 test('a race weekend under way refuses the run; the off-season does not', () => {
@@ -51,4 +52,28 @@ test('a race weekend under way refuses the run; the off-season does not', () => 
 
 test('the owner-approved races, in round order', () => {
   assert.deepEqual(PAST_RACES, ['azerbaijan_2026', 'mexico_2026']);
+});
+
+const { planTeamCorrection } = require('../lib/scoring/raceCorrection.js');
+
+test('past race: a pick sold and bought again since is banked, not credited to the new contract', () => {
+  // round 17 snapshot: hadjar fielded with 1 race held; today he is back on a new contract added at round 22
+  const snap = { roster: { drivers: [{ driverId: 'hadjar', racesHeld: 1 }], constructor: null }, phases: { race: { entities: { hadjar: 10 }, points: 10 } } };
+  const team = { drivers: [{ driverId: 'hadjar', racesHeld: 3, addedAtRace: 22, pointsScored: 30 }], constructor: null, totalPoints: 30, lockedPoints: 200 };
+  const deltas = new Map([['hadjar', { race: -4, quali: 0, sprint: 0 }]]);
+  const price = () => 150;
+  // the latest-race rule (racesHeld 3 >= 1 + 1) would have credited the new contract
+  assert.equal(planTeamCorrection(snap, team, deltas, price).activeDelta, -4);
+  const past = planTeamCorrection(snap, team, deltas, price, undefined, 17);
+  assert.equal(past.activeDelta, 0);
+  assert.equal(past.bankedDelta, -4);
+  assert.equal(past.drivers[0].pointsScored, 30, 'the new contract keeps its points');
+});
+
+test('past race: a pick held since before the race is still the same contract', () => {
+  const snap = { roster: { drivers: [{ driverId: 'hadjar', racesHeld: 1 }], constructor: null }, phases: { race: { entities: { hadjar: 10 }, points: 10 } } };
+  const team = { drivers: [{ driverId: 'hadjar', racesHeld: 5, addedAtRace: 16, pointsScored: 60 }], constructor: null, totalPoints: 60, lockedPoints: 0 };
+  const past = planTeamCorrection(snap, team, new Map([['hadjar', { race: 3, quali: 0, sprint: 0 }]]), () => 150, undefined, 17);
+  assert.equal(past.activeDelta, 3);
+  assert.equal(past.drivers[0].pointsScored, 63);
 });
