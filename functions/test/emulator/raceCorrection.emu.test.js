@@ -401,4 +401,69 @@ test('(f) repairExpirySale: planTeam + its transaction write commit for a team w
   assert.ok(s.roster, 'snapshot fields kept');
 });
 
+// ── (g) F-173: a past race, corrected after a later race has scored ─────────────────────────
+test('(g) past-race mode: teams and season totals move; lastRace fields, previousRank and the race doc do not', async () => {
+  const { syncLeaguesForPastRace } = require('../../lib/scoring/calculatePoints.js');
+  await seed();
+  // a later race has scored since: Abu Dhabi now owns lastRacePoints and the rank arrows
+  const w = db.batch();
+  w.set(db.doc('races/abu_dhabi_2026'), { seasonId: '2026', round: 24, status: 'completed', name: 'Abu Dhabi', totalLaps: 58 });
+  for (const [i, spec] of Object.values(TEAMS).entries()) {
+    w.set(db.doc(`leagues/L1/members/${spec.userId}`), { lastRacePoints: 70 + i, lastRaceId: 'abu_dhabi_2026', previousRank: 4 - i, previousRankRaceId: 'abu_dhabi_2026', rank: i + 1 }, { merge: true });
+  }
+  // a member whose team has no Vegas snapshot keeps the stored leaderboard's points
+  w.set(db.doc('leagues/L1/members/u9'), { userId: 'u9', displayName: 'Late Joiner', status: 'approved', totalPoints: 5, lastRacePoints: 1, lastRaceId: 'abu_dhabi_2026', rank: 5, previousRank: 5, previousRankRaceId: 'abu_dhabi_2026' });
+  w.set(db.doc('fantasyTeams/t9'), { userId: 'u9', leagueId: 'L1', name: 'No Snapshot', totalPoints: 5, lockedPoints: 0, drivers: [], constructor: null });
+  w.set(db.doc(`leagues/L1/raceResults/${RACE_ID}`), { raceId: RACE_ID, entries: [{ userId: 'u9', points: 33 }], winners: [], topPoints: 33 });
+  await w.commit();
+  const raceBefore = (await db.doc(`races/${RACE_ID}`).get()).data();
+
+  // the latest-race mode refuses it; the past-race mode applies it
+  const refused = await applyRaceCorrection(db, RACE_ID, raceBefore, OLD, NEW, opts());
+  assert.match(refused.refused, /later race has already scored/);
+  const s = await applyRaceCorrection(db, RACE_ID, raceBefore, OLD, NEW, { dryRun: false, pastRace: true, syncLeagues: syncLeaguesForPastRace, log: () => {} });
+  assert.equal(s.refused, undefined);
+  assert.equal(s.snapshotsSeen, 4);
+  assert.deepEqual(s.teams.map((t) => [t.teamId, t.activeDelta, t.bankedDelta]).sort(), [['tA', -5, 0], ['tB', 3, 0], ['tC', 4, -3]]);
+  assert.deepEqual(s.leaguesSynced, ['L1']);
+
+  for (const [i, [id, spec]] of Object.entries(TEAMS).entries()) {
+    const team = await data(`fantasyTeams/${id}`);
+    assert.equal(team.totalPoints, spec.team.totalPoints + EXPECTED[id].total, `${id}: totalPoints`);
+    assert.equal(team.lockedPoints, spec.team.lockedPoints + EXPECTED[id].locked, `${id}: lockedPoints`);
+    const m = await data(`leagues/L1/members/${spec.userId}`);
+    assert.equal(m.totalPoints, team.totalPoints + team.lockedPoints + (team.moonshotPoints || 0), `${id}: member season total`);
+    assert.equal(m.lastRacePoints, 70 + i, `${id}: lastRacePoints untouched`);
+    assert.equal(m.lastRaceId, 'abu_dhabi_2026', `${id}: lastRaceId untouched`);
+    assert.equal(m.previousRank, 4 - i, `${id}: previousRank untouched`);
+    assert.equal(m.previousRankRaceId, 'abu_dhabi_2026', `${id}: previousRankRaceId untouched`);
+  }
+  const members = (await db.collection('leagues/L1/members').get()).docs.map((d) => d.data());
+  const order = [...members].sort((a, b) => b.totalPoints - a.totalPoints).map((m) => m.userId);
+  assert.deepEqual(members.sort((a, b) => a.rank - b.rank).map((m) => m.userId), order, 'members re-ranked by the corrected totals');
+
+  // the corrected race's own leaderboard is rewritten; u9 keeps its stored points
+  const lr = await data(`leagues/L1/raceResults/${RACE_ID}`);
+  for (const [id, spec] of Object.entries(TEAMS)) {
+    assert.equal(lr.entries.find((e) => e.userId === spec.userId).points, racePhase(id).points + sum(EXPECTED[id].pick) + qualiPhase(id).points, `${id}: weekend points`);
+  }
+  assert.equal(lr.entries.find((e) => e.userId === 'u9').points, 33);
+  // the race document is never written in past-race mode (Track Limits re-grades from it)
+  assert.deepEqual(JSON.stringify((await db.doc(`races/${RACE_ID}`).get()).data()), JSON.stringify(raceBefore));
+  // and running it again changes nothing
+  const again = await applyRaceCorrection(db, RACE_ID, raceBefore, OLD, NEW, { dryRun: false, pastRace: true, syncLeagues: syncLeaguesForPastRace, log: () => {} });
+  assert.equal(again.teams.length, 0);
+  assert.equal(again.skippedAlreadyCorrected, 4);
+});
+
+test('(h) past-race mode refuses a race no team has a snapshot for, and writes nothing', async () => {
+  const { syncLeaguesForPastRace } = require('../../lib/scoring/calculatePoints.js');
+  await seed();
+  for (const id of Object.keys(TEAMS)) await db.doc(`fantasyTeams/${id}/raceSnapshots/${RACE_ID}`).delete();
+  const before = await dumpAll();
+  const s = await applyRaceCorrection(db, RACE_ID, await raceMeta(), OLD, NEW, { dryRun: false, pastRace: true, syncLeagues: syncLeaguesForPastRace, log: () => {} });
+  assert.match(s.refused, /no team has a snapshot/);
+  assert.deepEqual(await dumpAll(), before);
+});
+
 test.after(() => fft.cleanup());
