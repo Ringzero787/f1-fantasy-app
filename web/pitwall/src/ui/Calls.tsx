@@ -54,7 +54,7 @@ export function Calls({ recs }: { recs: Rec[] }) {
     // a phone has no hover and no Escape: the slide-over is the whole interaction, so nothing is
     // left locked behind it when it closes
     if (!hoverable) { set('recOver', i); return; }
-    if (pinned === i) unlock(); else { set('rec', i); set('recExpanded', false); }
+    if (pinned === i) unlock(); else { set('rec', i); set('recExpanded', false); if (i >= CALLS_SHOWN) setAllCalls(true); }
   };
   // Escape unlocks from anywhere on the page: the button that had focus unmounts with the callout,
   // so a listener on the strip itself would miss the key. The slide-over owns Escape while it is open.

@@ -401,3 +401,17 @@ export function percentileOf(value: number, field: number[], lowerIsBetter = fal
   const beaten = others.filter((v) => (lowerIsBetter ? v > value : v < value)).length;
   return Math.round((beaten / (others.length - 1)) * 100);
 }
+
+/** F-194: the rivals tile opens on threats first, then the likeliest movers; this is the order its cap keeps. */
+export const orderRivals = (moves: RivalMove[]): RivalMove[] =>
+  [...moves].sort((a, b) => Number(b.tag === 'THREAT') - Number(a.tag === 'THREAT') || b.likely - a.likely);
+
+/**
+ * F-194: the Briefing lineup's tiles. Two or more open seats become one tile (`openSeats`, drawn
+ * first) and drop out of `ids`; a single open seat stays in place as its own '' entry.
+ */
+export function seatLayout(seats: string[], ctor: string | null): { openSeats: number; ids: string[] } {
+  const open = seats.filter((s) => !s).length;
+  const merged = open >= 2;
+  return { openSeats: merged ? open : 0, ids: [...(merged ? seats.filter(Boolean) : seats), ...(ctor ? [ctor] : [])] };
+}

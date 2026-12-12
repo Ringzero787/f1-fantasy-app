@@ -117,10 +117,10 @@ export function leagueGaps(st: LeagueStandings): LeagueGaps | null {
   // only teams with more points are ahead: a tie on points is no gap to close
   const ahead = st.rows.filter((r) => !r.me && r.points > me.points).sort((a, b) => b.points - a.points);
   const lead = ahead[0] ?? null;
-  const above = ahead[ahead.length - 1] ?? null;
+  const above = ahead[ahead.length - 1] ?? null;  // a tie for the lead is one gap, not two
   return {
     rank: me.rank, size: st.size, points: me.points,
     leader: lead ? { team: lead.team, gap: lead.points - me.points } : null,
-    next: above && above !== lead ? { team: above.team, gap: above.points - me.points } : null,
+    next: above && lead && above.points < lead.points ? { team: above.team, gap: above.points - me.points } : null,
   };
 }

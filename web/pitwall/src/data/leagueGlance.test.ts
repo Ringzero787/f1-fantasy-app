@@ -6,8 +6,8 @@ const league = (rows: StandingRow[]): LeagueStandings => ({ id: 'l', name: 'L', 
 
 describe('leagueGaps (F-194)', () => {
   it('gives the gap to the leader and to the team directly above, by team name', () => {
-    const g = leagueGaps(league([row('Lead', 1, 4540), row('Mid', 2, 4300), row('Above', 3, 4252), row('Me', 4, 4175, true), row('Below', 5, 4000)]));
-    expect(g).toEqual({ rank: 4, size: 5, points: 4175, leader: { team: 'Lead', gap: 365 }, next: { team: 'Above', gap: 77 } });
+    const g = leagueGaps(league([row('Lead', 1, 1000), row('Mid', 2, 900), row('Above', 3, 880), row('Me', 4, 800, true), row('Below', 5, 700)]));
+    expect(g).toEqual({ rank: 4, size: 5, points: 800, leader: { team: 'Lead', gap: 200 }, next: { team: 'Above', gap: 80 } });
     expect(JSON.stringify(g)).not.toContain('M Lead'); // never the manager's name
   });
   it('drops the next target when it is the leader', () => {
@@ -21,5 +21,13 @@ describe('leagueGaps (F-194)', () => {
   });
   it('is null without a row of yours', () => {
     expect(leagueGaps(league([row('A', 1, 10)]))).toBeNull();
+  });
+});
+
+describe('leagueGaps ties (F-194)', () => {
+  it('two teams tied for the lead are one gap, not "leader" and "next" with the same number', () => {
+    const g = leagueGaps(league([row('A', 1, 500), row('B', 2, 500), row('Me', 3, 400, true)]));
+    expect(g?.leader?.gap).toBe(100);
+    expect(g?.next).toBeNull();
   });
 });

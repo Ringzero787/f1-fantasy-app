@@ -86,5 +86,6 @@ describe('seasonFinal (F-194)', () => {
   it('is not while later rounds are listed, or when the date is unreadable', () => {
     expect(seasonFinal(['LVG', 'QAT', 'YAS'], abuDhabi, new Date('2026-12-12T00:00:00Z'))).toBe(false);
     expect(seasonFinal(['YAS'], '', new Date('2026-12-12T00:00:00Z'))).toBe(false);
+    expect(seasonFinal([], abuDhabi, new Date('2026-12-12T00:00:00Z'))).toBe(false); // a broken publish, not the end
   });
 });

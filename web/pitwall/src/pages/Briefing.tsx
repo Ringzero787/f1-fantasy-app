@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { briefRecs, money, rivalMove } from '../data/logic';
+import { briefRecs, money, orderRivals, rivalMove } from '../data/logic';
 import { useStore } from '../state';
 import { Arrow, Empty, Money, Pill, Row, Tabs, TeamBar, Tile } from '../ui/bits';
 import { NOT_PUBLISHED } from '../data/coverage';
@@ -35,8 +35,7 @@ export function Briefing() {
     </Row>
   ));
   // threats first, then the likeliest movers: the order the three-row cap keeps
-  const rivals = p.rivals.map((r) => rivalMove(p, ui.lineup, r)).filter((v) => v !== null)
-    .sort((a, b) => Number(b.tag === 'THREAT') - Number(a.tag === 'THREAT') || b.likely - a.likely);
+  const rivals = orderRivals(p.rivals.map((r) => rivalMove(p, ui.lineup, r)).filter((v) => v !== null));
   const rivalsShown = allRivals ? rivals : rivals.slice(0, RIVALS_SHOWN);
   const rivalsBody = !has.rivals ? <Empty>{NOT_PUBLISHED.rivals} Likely moves need every rival's lineup and bank, which the worker does not collect yet.</Empty> : (
     <>
