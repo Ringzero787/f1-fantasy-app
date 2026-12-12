@@ -235,6 +235,36 @@ test('off-season: a hung worker still FAILs, a portal on an older round WARNs', 
   assert.deepEqual(levels(r, 'payload'), ['warn']);
 });
 
+// F-193: the owner parks the worker for the off-season with `systemctl disable --now`.
+test('off-season: a parked (disabled) worker is OK, an enabled one that stopped is still the FAIL', () => {
+  const { s, DEC } = offSeason();
+  s.worker.lastTickAt = DEC.getTime() - 5 * 24 * 3600 * 1000;
+  s.workerUnit = 'disabled';
+  const r = evaluate(s, DEC);
+  assert.equal(r.worst, 'ok', JSON.stringify(r.findings));
+  assert.match(r.findings.find((f) => f.check === 'worker').text, /parked for the off-season .* enable --now pitwall-worker/);
+  s.workerUnit = 'enabled';
+  assert.deepEqual(levels(evaluate(s, DEC), 'worker'), ['fail']);
+  s.workerUnit = null; // no systemctl, unit not found: treated as running
+  assert.deepEqual(levels(evaluate(s, DEC), 'worker'), ['fail']);
+});
+
+test('a parked worker FAILs once a round is on the calendar again', () => {
+  const { s, DEC } = offSeason();
+  s.worker.lastTickAt = DEC.getTime() - 60 * 24 * 3600 * 1000;
+  s.workerUnit = 'disabled';
+  s.races.push(race('australia_2027', 1, 'upcoming', '2027-03-14T04:00:00.000Z'));
+  const r = evaluate(s, DEC);
+  assert.equal(r.worst, 'fail');
+  assert.match(r.findings.find((f) => f.check === 'worker').text, /disabled .* round 1 australia_2027 is on the calendar: sudo systemctl enable --now pitwall-worker/);
+});
+
+test('a parked worker that is still ticking is just OK', () => {
+  const { s, DEC } = offSeason();
+  s.workerUnit = 'disabled';
+  assert.deepEqual(levels(evaluate(s, DEC), 'worker'), ['ok']);
+});
+
 test('off-season does not hide an unscored final round or an empty registry', () => {
   const { s, DEC } = offSeason();
   s.races[1].status = 'upcoming'; // Abu Dhabi raced two weeks ago and was never scored

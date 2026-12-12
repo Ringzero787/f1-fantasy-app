@@ -118,6 +118,7 @@ async function collect() {
   return {
     resultDrift,
     worker: worker.exists ? worker.data() : null,
+    workerUnit: workerUnitState(),
     races,
     newestPublic: pubSnap.docs[0] ? pubSnap.docs[0].data() : null,
     projectionRounds,
@@ -131,6 +132,17 @@ async function collect() {
     }).filter((r) => r.lines.length > 0),
     meetings,
   };
+}
+
+// F-193: whether the systemd unit is enabled on this box. The check runs where the worker runs
+// (forge); 'disabled' means the owner parked it on purpose, anything else (enabled, not found, no
+// systemctl) is treated as running, so a hang is still a FAIL.
+function workerUnitState() {
+  const unit = process.env.PW_WORKER_UNIT || 'pitwall-worker';
+  try {
+    const r = require('child_process').spawnSync('systemctl', ['is-enabled', unit], { encoding: 'utf8', timeout: 10000 });
+    return String(r.stdout || '').trim() || null;
+  } catch { return null; }
 }
 
 (async () => {
