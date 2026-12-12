@@ -2489,3 +2489,15 @@ features:
       - worker
       - ops-check
       - off-season
+  - id: F-194
+    name: "UC: Pit Wall Briefing declutter and league glance"
+    summary: "From the second design team's review: scroll-budget meter only in the preview build, 'Season final' instead of a months-long stale warning, two calls and three rivals by default with show-all toggles, one open-seats tile with the bank, and a free league glance (rank, points, gap to the leader and to the next team by team name)"
+    status: planned
+    spec: .aidlc/specs/F-194.md
+    created_at: 2026-12-12
+    keywords:
+      - pitwall
+      - briefing
+      - declutter
+      - league
+      - calls

@@ -11,31 +11,64 @@ import { useStore } from '../state';
 import { auth } from '../lib/firebase';
 import { hasFirebaseConfig } from '../lib/env';
 import { loadLeagueStandings } from '../lib/leagueApi';
-import { exampleStandings, moveLabel, visibleRows, type LeagueStandings } from '../data/leagueStandings';
+import { exampleStandings, leagueGaps, moveLabel, visibleRows, type LeagueStandings } from '../data/leagueStandings';
 import { Lbl, Pill, UndercutGlyph } from './bits';
 import { can } from '../data/access';
 
 const EXAMPLE = exampleStandings();
 
-export function LeagueTile() {
-  const { payload: p, real, pass } = useStore();
+/** The standings for the reader's team: the example league on example data, null while loading or when there is none to read. */
+function useStandings(): { example: boolean; leagueId: string | null; st: LeagueStandings | 'loading' | null } {
+  const { payload: p, real } = useStore();
   const uid = hasFirebaseConfig ? auth().currentUser?.uid ?? null : null;
   const leagueId = real?.team.leagueId ?? null;
   const [st, setSt] = useState<LeagueStandings | 'loading' | null>('loading');
-  const [all, setAll] = useState(false);
   // only the example payload shows the example league: a signed-in reader whose team has not
   // loaded yet, or who owns none, must not see a fake table that then swaps or never goes away
   const example = p.example || !hasFirebaseConfig;
   const active = !example && !!uid && !!leagueId;
-
   useEffect(() => {
     let live = true;
-    setAll(false);
     if (!active || !uid || !leagueId) { setSt(null); return; }
     setSt('loading');
     loadLeagueStandings(leagueId, uid).then((s) => { if (live) setSt(s); });
     return () => { live = false; };
   }, [active, uid, leagueId]);
+  return { example, leagueId, st: example ? EXAMPLE : st };
+}
+
+/**
+ * F-194: the Briefing's one-glance league summary: your place, season points, and how far the
+ * leader and the team directly above you are. Free (`league.standings`), team names only; the
+ * League tab has the table. Renders nothing until there is a row of yours to show.
+ */
+export function LeagueGlance() {
+  const { pass, go } = useStore();
+  const { st } = useStandings();
+  if (!can(pass, 'league.standings') || !st || st === 'loading') return null;
+  const g = leagueGaps(st);
+  if (!g) return null;
+  return (
+    <section className="tile" aria-label={`League summary: ${st.name}`}>
+      <div className="th">
+        <Lbl>{st.name}</Lbl>
+        <span className="srow"><Pill gold={g.rank === 1}>{`P${g.rank} of ${g.size}`}</Pill><button type="button" className="linkish lbl gold" onClick={() => go('LEAGUE')}>League →</button></span>
+      </div>
+      <div className="glance">
+        <span><span className="lbl">Season pts</span><b className="num">{g.points.toLocaleString()}</b></span>
+        {g.leader ? <span><span className="lbl">Leader</span><b className="num neg">−{g.leader.gap.toLocaleString()}</b><span className="mut nm1">{g.leader.team}</span></span> : <span><span className="lbl">Leader</span><b className="gold">You</b></span>}
+        {g.next ? <span><span className="lbl">Next</span><b className="num warn">−{g.next.gap.toLocaleString()}</b><span className="mut nm1">{g.next.team}</span></span> : null}
+      </div>
+    </section>
+  );
+}
+
+export function LeagueTile() {
+  const { real, pass } = useStore();
+  const uid = hasFirebaseConfig ? auth().currentUser?.uid ?? null : null;
+  const { example, leagueId, st: shown } = useStandings();
+  const [all, setAll] = useState(false);
+  useEffect(() => { setAll(false); }, [leagueId]);
 
   // free by key, not by omission: the player's own league is never behind the pass
   if (!can(pass, 'league.standings')) return null;
@@ -48,7 +81,6 @@ export function LeagueTile() {
       </section>
     );
   }
-  const shown = example ? EXAMPLE : st;
   if (shown === 'loading') return <section className="tile" aria-label="Your league"><div className="th"><Lbl>League</Lbl></div><span className="mut">Loading the table…</span></section>;
   if (!shown) return <section className="tile" aria-label="Your league"><div className="th"><Lbl>League</Lbl></div><span className="mut">The league could not be read. Open it in the app to check your membership.</span></section>;
 

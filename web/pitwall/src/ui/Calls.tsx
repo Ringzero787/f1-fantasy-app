@@ -20,9 +20,16 @@ import { Pill, Range, TeamBar } from './bits';
  *
  * Nothing is locked at rest: the page opens readable, with no callout over the wire.
  */
+export const CALLS_SHOWN = 2;
+
 export function Calls({ recs }: { recs: Rec[] }) {
   const { payload: p, ui, set, undoCall, dismissCall, saving } = useStore();
   const [hover, setHover] = useState<number | null>(null);
+  // F-194: the two highest-impact calls by default (briefRecs already orders them); the rest one
+  // tap away. A locked call further down keeps the list open, so it never vanishes under the toggle.
+  const [allCalls, setAllCalls] = useState(false);
+  const showAll = allCalls || ui.rec >= CALLS_SHOWN;
+  const hidden = Math.max(0, recs.length - CALLS_SHOWN);
   // which edge the callout hangs from: the tile's own position decides, not its index, because
   // the grid's column count changes with the viewport
   const [side, setSide] = useState<'left' | 'right'>('left');
@@ -91,6 +98,7 @@ export function Calls({ recs }: { recs: Rec[] }) {
           );
         })}
         {recs.map((r, i) => {
+          if (!showAll && i >= CALLS_SHOWN) return null;
           const locked = pinned === i;
           // no peek while any call is locked: a second callout over the locked one, or over the
           // expanded panel, is two things open at once
@@ -143,8 +151,11 @@ export function Calls({ recs }: { recs: Rec[] }) {
           );
         })}
       </div>
-      {/* F-096: the ordering is a lean from our published band, said next to the calls it orders */}
-      <p className="mut calls-note">Swaps come first, ordered by projected gain discounted for how wide the incoming pick's range is; then one ace, value, risk and team call. The discount is a lean from the published floor-to-ceiling band, not a calibrated model.</p>
+      <div className="srow calls-foot">
+        {hidden > 0 ? <button type="button" className="chip" aria-expanded={showAll} onClick={() => { if (showAll) { setAllCalls(false); if (ui.rec >= CALLS_SHOWN) unlock(); } else setAllCalls(true); }}>{showAll ? 'Show fewer' : `Show all ${recs.length} calls`}</button> : null}
+        {/* F-096: the ordering is a lean from our published band, said next to the calls it orders (F-194: one tap away) */}
+        <details className="mut calls-note"><summary>How the calls are ordered</summary>Swaps come first, ordered by projected gain discounted for how wide the incoming pick's range is; then one ace, value, risk and team call. The discount is a lean from the published floor-to-ceiling band, not a calibrated model.</details>
+      </div>
       {expanded && recs[pinned] && comparable(recs[pinned]) ? (
         <div className="callx">
           <div className="th">

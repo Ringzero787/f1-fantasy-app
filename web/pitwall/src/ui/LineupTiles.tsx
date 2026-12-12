@@ -1,4 +1,4 @@
-import { LINEUP_DRIVER_SLOTS, entity, shortName, shortTeamName } from '../data/logic';
+import { LINEUP_DRIVER_SLOTS, entity, money, shortName, shortTeamName } from '../data/logic';
 import { isCtor } from '../data/types';
 import { useStore } from '../state';
 import { Arrow, Pill, TeamBar, UndercutGlyph } from './bits';
@@ -13,12 +13,15 @@ import { useMoonshot } from '../lib/moonshotStore';
  * it inside the scroll budget.
  */
 export function LineupTiles() {
-  const { payload: p, ui, has, real, open, go } = useStore();
+  const { payload: p, ui, has, real, purse, open, go } = useStore();
   const ms = useMoonshot();
   const moonshotDriver = ms?.current?.driverId ?? null;
   const seats = [...ui.lineup.drivers];
   while (seats.length < LINEUP_DRIVER_SLOTS) seats.push('');
-  const ids = [...seats, ...(ui.lineup.ctor ? [ui.lineup.ctor] : [])];
+  // F-194: two or more open seats are one tile with the bank to fill them, not a row of identical
+  // OPEN SEAT tiles; a single open seat keeps its own tile
+  const openSeats = seats.filter((s) => !s).length;
+  const ids = [...(openSeats >= 2 ? seats.filter(Boolean) : seats), ...(ui.lineup.ctor ? [ui.lineup.ctor] : [])];
   const ace = ui.lineup.ace ? entity(p, ui.lineup.ace) : undefined;
   return (
     <section className="tile only-wide" aria-label="Your lineup">
@@ -30,6 +33,7 @@ export function LineupTiles() {
         </span>
       </div>
       <div className="ltiles">
+        {openSeats >= 2 ? <button type="button" className="ltile open many" onClick={() => go('LINEUP LAB')} aria-label={`${openSeats} open seats, ${money(purse.room)} in the bank. Fill them in the Lineup Lab`}><span className="mut">{openSeats} OPEN SEATS</span><span><span className="num gold">{money(purse.room)}</span> <span className="mut">bank</span></span><span className="mut">Fill them in the Lab →</span></button> : null}
         {ids.map((id, i) => {
           if (!id) return <button key={`open-${i}`} type="button" className="ltile open" onClick={() => go('LINEUP LAB')} aria-label="Open seat. Fill it in the Lineup Lab"><span className="mut">OPEN SEAT</span><span className="mut">Fill it in the Lab →</span></button>;
           const e = entity(p, id);

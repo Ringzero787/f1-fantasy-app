@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { bank, money, projectedLineup } from '../data/logic';
 import type { Account } from '../lib/account';
-import { aceFreezeLine, asOfLabel, isStale } from '../lib/lock';
+import { aceFreezeLine, asOfLabel, isStale, seasonFinal } from '../lib/lock';
+import { PREVIEW } from '../lib/env';
 import { PAGES, type PageName } from '../lib/router';
 import { toggleTheme } from '../lib/theme';
 import { useStore } from '../state';
@@ -26,7 +27,12 @@ export function ContextBar({ page, account, onSignOut }: { page: PageName; accou
       <div className="ctxrow">
         <div className="brand"><h1>Pit Wall</h1><span className="lbl only-wide">Undercut · analytics</span>{p.example ? <Pill gold>Example data</Pill> : null}</div>
         <div className="grp">
-          <span className={`only-wide ${isStale(p.asOf, new Date()) ? 'warn' : 'mut'}`} title={isStale(p.asOf, new Date()) ? 'The worker has not published for more than a day' : undefined}>Data as of {asOfLabel(p.asOf)}{isStale(p.asOf, new Date()) ? ' · stale' : ''}</span>
+          {(() => {
+            const now = new Date();
+            if (!p.example && seasonFinal(p.rounds, p.round.firstSession, now)) return <span className="only-wide mut">Season final · {p.round.name}</span>;
+            const stale = isStale(p.asOf, now);
+            return <span className={`only-wide ${stale ? 'warn' : 'mut'}`} title={stale ? 'The worker has not published for more than a day' : undefined}>Data as of {asOfLabel(p.asOf)}{stale ? ' · stale' : ''}</span>;
+          })()}
           <button className="ghost" type="button" onClick={() => toggleTheme()}>Light / dark</button>
           {onSignOut ? <button className="ghost" type="button" onClick={onSignOut}>Sign out</button> : null}
         </div>
@@ -69,10 +75,11 @@ export function ContextBar({ page, account, onSignOut }: { page: PageName; accou
   );
 }
 
-/** Footer: the live scroll budget (no page may pass three screens) and the unofficial notice. */
+/** Footer: the unofficial notice, and in the preview build only the live scroll budget (no page may pass three screens; F-194: readers never see it). */
 export function Footer({ page }: { page: PageName }) {
   const [ratio, setRatio] = useState(1);
   useEffect(() => {
+    if (!PREVIEW) return;
     const measure = () => setRatio(document.documentElement.scrollHeight / window.innerHeight);
     const id = window.requestAnimationFrame(measure);
     window.addEventListener('resize', measure);
@@ -81,7 +88,7 @@ export function Footer({ page }: { page: PageName }) {
   }, [page]);
   return (
     <footer className="foot">
-      <span data-scroll-ratio={ratio.toFixed(2)}>Scroll budget · {ratio.toFixed(1)} / 3.0 screens {ratio <= 3 ? <span className="pos">✓ within</span> : <span className="neg">over</span>}</span>
+      {PREVIEW ? <span data-scroll-ratio={ratio.toFixed(2)}>Scroll budget · {ratio.toFixed(1)} / 3.0 screens {ratio <= 3 ? <span className="pos">✓ within</span> : <span className="neg">over</span>}</span> : null}
       <span>{DISCLAIMER}</span>
     </footer>
   );

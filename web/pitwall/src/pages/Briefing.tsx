@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { briefRecs, money, rivalMove } from '../data/logic';
 import { useStore } from '../state';
 import { Arrow, Empty, Money, Pill, Row, Tabs, TeamBar, Tile } from '../ui/bits';
@@ -11,9 +12,14 @@ import { PassBar } from '../ui/PassBar';
 import { Hero } from '../ui/Hero';
 import { LineupTiles } from '../ui/LineupTiles';
 import { MoonshotTile, MoonshotRivals } from '../ui/Moonshot';
+import { LeagueGlance } from '../ui/LeagueTile';
+
+/** F-194: the rivals tile opens on the three biggest threats; the rest of the league is one tap away. */
+export const RIVALS_SHOWN = 3;
 
 export function Briefing() {
   const { payload: p, has, pass, wire, purse, ui, set, open } = useStore();
+  const [allRivals, setAllRivals] = useState(false);
   // the next ten this reader has not marked read, in their order
   const briefing = forBriefing(p.news, wire, 10);
   const recs = briefRecs(p, ui.lineup, purse);
@@ -28,10 +34,13 @@ export function Briefing() {
       <span className="num">{d.med}</span>
     </Row>
   ));
-  const rivals = p.rivals.map((r) => rivalMove(p, ui.lineup, r)).filter((v) => v !== null);
+  // threats first, then the likeliest movers: the order the three-row cap keeps
+  const rivals = p.rivals.map((r) => rivalMove(p, ui.lineup, r)).filter((v) => v !== null)
+    .sort((a, b) => Number(b.tag === 'THREAT') - Number(a.tag === 'THREAT') || b.likely - a.likely);
+  const rivalsShown = allRivals ? rivals : rivals.slice(0, RIVALS_SHOWN);
   const rivalsBody = !has.rivals ? <Empty>{NOT_PUBLISHED.rivals} Likely moves need every rival's lineup and bank, which the worker does not collect yet.</Empty> : (
     <>
-      {rivals.map((v) => (
+      {rivalsShown.map((v) => (
         <Row key={v.name} two cols="1fr auto" onClick={() => open(v.in.id)} label={`${v.name}: likely ${v.out.name} to ${v.in.name}, ${v.likely}% likely`}
           tip={`${v.name} · ${v.activity < 0.35 ? 'rarely edits their lineup' : 'edits most weeks'}\nBank ${money(v.bank)} · best affordable gain +${v.gain} pts`}>
           <span><b>{v.name}</b> <span className="mut">P{v.rank} · {v.gap > 0 ? `+${v.gap} ahead` : `${-v.gap} behind`}</span><br />
@@ -39,6 +48,7 @@ export function Briefing() {
           <span><Pill neg={v.tag === 'THREAT'}>{v.tag}</Pill></span>
         </Row>
       ))}
+      {rivals.length > RIVALS_SHOWN ? <button type="button" className="chip" style={{ alignSelf: 'flex-start' }} aria-expanded={allRivals} onClick={() => setAllRivals((v) => !v)}>{allRivals ? 'Show fewer' : `Show all ${rivals.length} rivals`}</button> : null}
       <span className="mut">{has.league ? `${p.league.name} · you are P${p.league.myRank}. ` : ''}Based on each rival's bank, best swap and how often they edit.</span>
     </>
   );
@@ -87,6 +97,7 @@ export function Briefing() {
       <div className="cols">
       <div className="stack side">
       <LineupTiles />
+      <LeagueGlance />
       <MoonshotTile />
       <Tile span="only-wide" label="Price movers · predicted"><div className="list">{moversBody}</div></Tile>
       <Tile span="only-wide" label={`Top ten for ${p.round.name || 'this round'}`} right={<span className="mut only-wide">Projected points for the coming round</span>}>

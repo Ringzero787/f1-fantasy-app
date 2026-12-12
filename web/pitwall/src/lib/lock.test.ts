@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countdown, lockTime, nextSession, asOfLabel, isStale } from './lock';
+import { countdown, lockTime, nextSession, asOfLabel, isStale, seasonFinal } from './lock';
 import { pageFor, pathFor, isHandoffPath, PAGES } from './router';
 
 describe('lock countdown', () => {
@@ -72,5 +72,19 @@ describe('isStale', () => {
     expect(isStale('2026-09-25T06:00:00.000Z', new Date('2026-09-26T13:00:00Z'))).toBe(true);
     expect(isStale('2026-09-26T06:00:00.000Z', new Date('2026-09-26T13:00:00Z'))).toBe(false);
     expect(isStale('19 Sep 06:00 UTC', new Date('2026-09-26T13:00:00Z'))).toBe(false);   // the example set is never "stale"
+  });
+});
+
+describe('seasonFinal (F-194)', () => {
+  const abuDhabi = '2026-12-04T09:30:00.000Z';
+  it('is the final round once its weekend is over', () => {
+    expect(seasonFinal(['YAS'], abuDhabi, new Date('2026-12-12T00:00:00Z'))).toBe(true);
+  });
+  it('is not during the final weekend, so a stall there still reads stale', () => {
+    expect(seasonFinal(['YAS'], abuDhabi, new Date('2026-12-06T12:00:00Z'))).toBe(false);
+  });
+  it('is not while later rounds are listed, or when the date is unreadable', () => {
+    expect(seasonFinal(['LVG', 'QAT', 'YAS'], abuDhabi, new Date('2026-12-12T00:00:00Z'))).toBe(false);
+    expect(seasonFinal(['YAS'], '', new Date('2026-12-12T00:00:00Z'))).toBe(false);
   });
 });
