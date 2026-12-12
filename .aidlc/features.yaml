@@ -2466,3 +2466,15 @@ features:
       - standings
       - round report
       - rivals
+  - id: F-192
+    name: "UC: Pit Wall League copy button"
+    summary: "A Copy button on the Pit Wall League tab that puts the standings and the latest round report on the clipboard as plain text for a group chat, with the portal link; free content only, team names only"
+    status: planned
+    spec: .aidlc/specs/F-192.md
+    created_at: 2026-12-12
+    keywords:
+      - pitwall
+      - league
+      - copy
+      - clipboard
+      - share

@@ -31,6 +31,8 @@ import { cacheOwner, readBoard, readLeagueResults, readLeagueView, readOwnership
 import type { LeagueView } from '../lib/leagueApi';
 import type { LeagueDoc } from '../data/league';
 import { useNarrow } from '../lib/useNarrow';
+import { CopyButton } from '../ui/CopyButton';
+import { leagueCopyText } from '../data/leagueCopy';
 
 const ProgressionChart = lazy(() => import('../ui/ProgressionChart'));
 
@@ -118,6 +120,14 @@ export function League() {
   if (!view) return <div className="page"><Header options={options} chosen={chosen} onPick={(id) => { setChosenId(id); remember(id); }} view={null} example={example} sec={sec} setSec={setSec} /><section className="tile c12"><Empty>The league could not be read. If your request to join is still waiting for the owner, it appears once you are approved; otherwise open the league in the app to check your membership.</Empty></section></div>;
 
   const ctx: Ctx = { example, uid, leagueId: chosen.leagueId, view, results, names, ex, sample: false };
+  // F-192: the free part of the page as text for a group chat, built when the button is pressed;
+  // the latest round's report without its activity read (the calls list is the paid board's)
+  const copy = Array.isArray(results) || results === null ? () => {
+    const list = Array.isArray(results) ? results : [];
+    const latest = list[0] ?? null;
+    const report = latest ? buildRoundReport(latest, previousResult(list, latest.raceId), uid) : null;
+    return leagueCopyText({ leagueName: view.standings.name, rows: sortStandings(view.standings.rows, 'season'), report, roundLabel: latest && report ? raceLabel(latest) : null, resultsRead: results !== null });
+  } : null;
   // A paid frame the reader cannot open is drawn on the example league: its reads are never issued
   // and no real league data sits under the veil. While content is open every frame is the real one.
   const sample: Ctx = { example: true, uid: 'ex-me', leagueId: 'example', view: { standings: sampleEx.standings, resultIds: null, teams: sampleEx.teams }, results: sampleEx.results, names, ex: sampleEx, sample: !example };
@@ -131,7 +141,7 @@ export function League() {
   const col = { display: 'flex', flexDirection: 'column', gap: 10 } as const;
   return (
     <div className="page">
-      <Header options={options} chosen={chosen} onPick={(id) => { setChosenId(id); remember(id); }} view={view} example={example} sec={sec} setSec={setSec} />
+      <Header options={options} chosen={chosen} onPick={(id) => { setChosenId(id); remember(id); }} view={view} example={example} sec={sec} setSec={setSec} copy={copy} />
       {/* wide: ownership sits under the standings so the two columns balance beside the tall report;
           phone: it belongs to the RIVALS section, after the lineups */}
       <div className={`c6 ${on('TABLE')}`} style={col}><StandingsTile ctx={ctx} />{narrow ? null : ownership}</div>
@@ -143,7 +153,7 @@ export function League() {
   );
 }
 
-function Header({ options, chosen, onPick, view, example, sec, setSec }: { options: LeagueOption[]; chosen: LeagueOption; onPick: (id: string) => void; view: LeagueView | null; example: boolean; sec: Section; setSec: (s: Section) => void }) {
+function Header({ options, chosen, onPick, view, example, sec, setSec, copy = null }: { options: LeagueOption[]; chosen: LeagueOption; onPick: (id: string) => void; view: LeagueView | null; example: boolean; sec: Section; setSec: (s: Section) => void; copy?: (() => string) | null }) {
   const st = view?.standings ?? null;
   const me = st?.me ?? null;
   return (
@@ -156,6 +166,7 @@ function Header({ options, chosen, onPick, view, example, sec, setSec }: { optio
         <span className="srow">
           {me ? <Pill gold={me.rank === 1}>{`P${me.rank} of ${st!.size}`}{me.move != null ? ` · ${moveLabel(me.move)}` : ''}</Pill> : null}
           {st ? <span className="mut">{st.size} team{st.size === 1 ? '' : 's'}{st.max ? ` of ${st.max}` : ''} · {chosen.teamName}</span> : null}
+          {copy ? <CopyButton text={copy} title="Copy the standings and the latest round report, to paste in a group chat" /> : null}
         </span>
       </div>
       {options.length > 1 ? (
