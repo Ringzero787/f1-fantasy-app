@@ -1,0 +1,47 @@
+id: OP-282
+title: Apply the Abu Dhabi 2026 corrected classification (Russell P4 / Norris P5)
+kind: uc-script
+status: applied
+params:
+  script: correctRaceResults.js
+  backup: fantasyTeams,raceScores,races/abu_dhabi_2026,leagues/fb0jfD7CswTcqip4ZAiB/members,leagues/7th2AsXN0X9e1LuSebDf/members,leagues/E77n3HKjz3FXASuSbTLJ/members
+created_at: 2026-12-12T19:20:06.424Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-12T19:20:12.932Z
+    head_sha: 6a0a174a272aced6cd06a7616e0e56bdd99e6089
+    command: node scripts/ops/run-script.js undercut 'correctRaceResults.js'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-282/dry-run-2026-12-12T19-20-12-932Z.log
+    log_sha256: e7276da4b2b386dcafb7e0a307c2e713b8e0c7db9b1ee767c3b974ffb407500a
+    lines: 34
+  - step: backup
+    at: 2026-12-12T19:30:50.932Z
+    head_sha: e4243cd76239003a82c7aae26ad87552bc42e669
+    command: node scripts/ops/firestore-backup.js --out=/mnt/smb/f1-app/aidlc-ops/'OP-282'/backup.json 'fantasyTeams,raceScores,races/abu_dhabi_2026,leagues/fb0jfD7CswTcqip4ZAiB/members,leagues/7th2AsXN0X9e1LuSebDf/members,leagues/E77n3HKjz3FXASuSbTLJ/members'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-282/backup-2026-12-12T19-30-50-932Z.log
+    log_sha256: 65c3f7a608843438fb3d833fe6e5a3df39a4f09d66a44861c60585f5ebc886ed
+    lines: 1
+  - step: gates
+    at: 2026-12-12T19:30:52.761Z
+    head_sha: e4243cd76239003a82c7aae26ad87552bc42e669
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-12T19:30:52.763Z
+    head_sha: e4243cd76239003a82c7aae26ad87552bc42e669
+    command: node scripts/ops/run-script.js undercut 'correctRaceResults.js' --apply
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-282/apply-2026-12-12T19-30-52-763Z.log
+    log_sha256: 2f165324f7829c23a4bcd02d08799c35d80bd28828b016d2dae05b05ea9d8202
+    lines: 34
+  - step: gates
+    at: 2026-12-12T19:31:22.446Z
+    head_sha: e4243cd76239003a82c7aae26ad87552bc42e669
+    exit: 0
+    gates:
+      G15: skip
