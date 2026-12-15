@@ -15,6 +15,8 @@ import { FillContext, autoFillTeamTx, loadFillContext } from '../teams/autoFill'
 import { sweepRaceTeams } from './lockSweep';
 import { isUsableLeagueId } from '../utils/leagueId';
 import { currentSeason, seasonId } from '../season/current';
+import { unlockOpen, unlockedForWeekend } from './unlockRules';
+import { isIncomplete } from '../teams/autoFill';
 
 const db = admin.firestore();
 
@@ -287,6 +289,11 @@ export const autoLockTeams = functions
  * F-020. Stamp every unlocked team for the live weekend. The main sweep only looks at
  * `upcoming` races, so once the race is `in_progress` an addDoc team would otherwise sit
  * unlocked until scoring. No auto-fill: a late join is locked empty.
+ *
+ * F-199: a team that reopened its lineup with an unlock is left alone while the unlock is open,
+ * and is locked again by this same sweep once it has closed (one hour before the race; the roster
+ * callables refuse it from that instant, so the up-to-15-minute wait for this sweep changes
+ * nothing a player can do). A seat it left empty is filled first, as at the first lock.
  */
 async function lockUnsweptTeamsForLiveWeekend(live: LockState): Promise<void> {
   const teamsSnapshot = await db.collection('fantasyTeams').get();
@@ -313,9 +320,41 @@ async function lockUnsweptTeamsForLiveWeekend(live: LockState): Promise<void> {
   let batch = db.batch();
   let ops = 0;
   let locked = 0;
+  let relocked = 0;
+  let fillCtx: Promise<FillContext> | null = null;
+  const nowMs = Date.now();
   for (const teamDoc of teamsSnapshot.docs) {
     const team = teamDoc.data();
     if (team.isLocked === true) continue;
+    if (unlockOpen(team, live, nowMs)) continue;
+    if (unlockedForWeekend(team, live)) {
+      // the unlock has closed: fill a seat left empty, then lock again for the race
+      if (isIncomplete(team)) {
+        try {
+          const ctx = await (fillCtx ??= loadFillContext(db));
+          await autoFillTeamTx(db, teamDoc.ref, ctx, live.raceId);
+        } catch (err) {
+          fillCtx = null;
+          console.error('F-199: auto-fill failed for team %s; locking it as-is', teamDoc.id, err);
+        }
+      }
+      batch.update(teamDoc.ref, {
+        isLocked: true,
+        'lockStatus.canModify': false,
+        'lockStatus.lockReason': raceName ? `Locked for ${raceName}` : 'Locked for the race',
+        'lockStatus.nextUnlockTime': live.aceLockUntil,
+        'lockStatus.unlockedUntil': null,
+        ...aceWindow,
+      });
+      relocked++;
+      ops++;
+      if (ops >= BATCH_OP_LIMIT) {
+        await batch.commit();
+        batch = db.batch();
+        ops = 0;
+      }
+      continue;
+    }
     const lockDeadline = leagueSettings.get(team.leagueId) || 'qualifying';
     if (lockDeadline !== 'qualifying') {
       batch.update(teamDoc.ref, { ...aceWindow, 'lockStatus.nextUnlockTime': live.aceLockUntil });
@@ -338,6 +377,7 @@ async function lockUnsweptTeamsForLiveWeekend(live: LockState): Promise<void> {
   }
   if (ops > 0) await batch.commit();
   if (locked > 0) console.log('F-020: locked %d unswept teams for live weekend %s', locked, live.raceId);
+  if (relocked > 0) console.log('F-199: locked %d teams again after their unlock closed for %s', relocked, live.raceId);
 }
 
 /**
@@ -385,6 +425,9 @@ export const autoUnlockTeams = functions.pubsub
         'lockStatus.aceLockUntil': null,
         'lockStatus.aceQualiKey': null,
         'lockStatus.aceSprintKey': null,
+        // F-199: the weekend's unlock marker goes with the weekend; the season count stays
+        'lockStatus.unlockedRaceId': null,
+        'lockStatus.unlockedUntil': null,
       });
       count++;
       opsInBatch++;

@@ -7,6 +7,7 @@ admin.initializeApp();
 export * from './scoring/calculatePoints';
 export * from './pricing/updatePrices';
 export * from './locks/teamLocks';
+export * from './locks/lineupUnlock';
 export * from './admin/setAdminClaim';
 export { aggregateAdminStats, getAdminStats } from './admin/adminStats';
 export * from './news/fetchNews';

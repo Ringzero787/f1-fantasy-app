@@ -5,6 +5,7 @@ import { isUsableLeagueId } from '../utils/leagueId';
 import { mayCreateTeamInLeague } from './teamLeagueAccess';
 import { LockState, creationLock, liveLockState, lockedTeamStatus, stampedForWeekend } from '../locks/lockState';
 import { pickDueRace } from '../utils/lockTime';
+import { unlockExpired } from '../locks/unlockRules';
 import { START_BUDGET, UNLOCKED_LOCK_STATUS } from '../season/rollover';
 import { completedRaceCount, currentSeason } from '../season/current';
 import { clientTag, isWarmup } from './lineupClient';
@@ -42,6 +43,12 @@ function assertOwnedUnlockedTeam(
   const team = teamSnap.data()!;
   if (team.userId !== userId) throw new functions.https.HttpsError('permission-denied', 'Not your team');
   if (team.isLocked) throw new functions.https.HttpsError('failed-precondition', 'Team is locked');
+  // F-199: a lineup reopened with an unlock closes one hour before the race, for everyone at the
+  // same instant. The sweep that sets isLocked again runs every 15 minutes, so the close is
+  // enforced here, on the clock, and the sweep only tidies up after it.
+  if (unlockExpired(team, liveLock, Date.now())) {
+    throw new functions.https.HttpsError('failed-precondition', 'Your unlock closed one hour before the race, so this lineup is locked.');
+  }
   // F-118: a team the lock sweep never reached is unlocked but must not be edited mid-weekend.
   // autoLockTeams only sweeps `upcoming` races, and locking a weekend takes that race out of the
   // set, so a team created afterwards keeps `isLocked: false` through the sprint and the race —
