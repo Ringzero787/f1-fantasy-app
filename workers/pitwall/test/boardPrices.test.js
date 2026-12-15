@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const D = '../dist/workers/pitwall/src/';
 const F = '../dist/functions/src/';
-const { boardMover, currentBoard, holdFinishes, impliedPoints, nextBoard } = require(D + 'model/boardPrices.js');
+const { boardMover, currentBoard, holdFinishes, impliedPoints, nextBoard, HOLD_ANY, HOLD_UNPRICED } = require(D + 'model/boardPrices.js');
 const { simulate, DEFAULT_SIM } = require(D + 'model/simulate.js');
 const { estimateForm, DEFAULT_FORM } = require(D + 'model/strength.js');
 const { runProjections, BOARD_PRICE_EVERY } = require(D + 'jobs/projections.js');
@@ -83,13 +83,17 @@ test('the finish that holds a price: at it the price holds, one place worse it f
   };
   let checked = 0;
   for (const [id, pos] of hold) {
-    assert.ok(pos >= 0 && pos <= IDS.length, `${id} ${pos}`);
+    assert.ok(pos === HOLD_ANY || (pos >= 0 && pos < IDS.length), `${id} ${pos}`);
+    if (pos === HOLD_ANY) { assert.ok(priceAt(id, IDS.length) >= prices.get(id), `${id} holds even last`); continue; }
     if (pos >= 1) assert.ok(priceAt(id, pos) >= prices.get(id), `${id} holds at P${pos}`);
+    if (pos === 0) assert.ok(priceAt(id, 1) < prices.get(id), `${id} falls even with a win`);
     if (pos >= 1 && pos < IDS.length) { assert.ok(priceAt(id, pos + 1) < prices.get(id), `${id} falls at P${pos + 1}`); checked++; }
+    for (let k = 1; k <= pos; k++) assert.ok(priceAt(id, k) >= prices.get(id), `${id} holds at every place down to P${pos}`);
   }
   assert.ok(checked >= 6, `${checked} drivers have a real threshold`);
   // the front of the grid has to finish near the front; a back marker holds from further back
   assert.ok(hold.get('a0') < hold.get('b5'), `a0 P${hold.get('a0')} against b5 P${hold.get('b5')}`);
+  assert.deepEqual([HOLD_ANY, HOLD_UNPRICED], [99, -1]);
 });
 
 test('a price stands for price / 5.25 / scale points', () => {
@@ -120,6 +124,10 @@ test('the simulation asks the board every Nth run and reports the spread of the 
   // without a mover the tier rule is asked every run and no spread is reported
   const tier = simulate(form, { totalLaps: 50, round: 1, seasonId: '2026', hasSprint: false, prices }, { ...DEFAULT_SIM, runs: 100 });
   assert.equal(tier.every((p) => p.priceLow === undefined && p.priceHigh === undefined), true);
+  // and the stride means nothing to it: every run is counted, as before F-200
+  const strided = simulate(form, { totalLaps: 50, round: 1, seasonId: '2026', hasSprint: false, prices, priceEvery: 4 }, { ...DEFAULT_SIM, runs: 100 });
+  assert.deepEqual(strided, tier);
+  for (const p of tier) for (const v of [p.pRise, p.pFall]) assert.ok(Math.abs(v * 100 - Math.round(v * 100)) < 1e-9, 'a share of all 100 runs');
   assert.equal(BOARD_PRICE_EVERY, 4);
 });
 
@@ -152,24 +160,62 @@ test('runProjections on the expected board publishes the price projection in the
   for (const d of full.drivers) {
     assert.equal(d.ptsRise, 0, 'no points threshold exists under the board');
     assert.equal(d.ptsHold, 0);
-    assert.ok(d.holdAt >= 0 && d.holdAt <= IDS.length, `${d.id} holdAt ${d.holdAt}`);
+    assert.ok(d.holdAt === HOLD_ANY || (d.holdAt >= 0 && d.holdAt < IDS.length), `${d.id} holdAt ${d.holdAt}`);
     assert.ok(d.dlo <= d.dhi, d.id);
     assert.ok(Number.isInteger(d.dprice) && Number.isInteger(d.dlo) && Number.isInteger(d.dhi));
     // price-implied points: what the price stands for on the board
-    assert.ok(Math.abs(d.pm - (d.med - Math.round(d.price / PRICE_PER_POINT))) < 1.01, `${d.id} pm ${d.pm}`);
+    assert.ok(Math.abs(d.pm - (d.med - d.price / PRICE_PER_POINT)) < 0.06, `${d.id} pm ${d.pm}`);
   }
-  assert.ok(full.drivers.some((d) => d.holdAt > 0));
+  assert.ok(full.drivers.some((d) => d.holdAt > 0 && d.holdAt < HOLD_ANY));
+  assert.deepEqual(Object.fromEntries(full.drivers.map((d) => [d.id, d.holdAt])), Object.fromEntries(holdFinishes(ctx)), 'the job chose the inputs this test chose');
   for (const d of free.drivers) assert.deepEqual([d.dprice, d.pRise, d.pFall, d.holdAt, d.dlo, d.dhi, d.pm], [0, 0, 0, 0, 0, 0, 0], d.id);
   assert.equal(run.projections.find((p) => p.entityId === 'a0').priceLow !== undefined, true);
 });
 
 test('a corrected classification on record is read in place of the stored one, as the server reads it', async () => {
-  const dbA = boardDb(); const a = capture(dbA); await runProjections(dbA, quick);
   // round 10 corrected: the whole order reversed
-  const dbB = boardDb({ raceCorrections: { r10_2026: { raceResults: results([...IDS].reverse()).raceResults } } });
-  const b = capture(dbB); await runProjections(dbB, quick);
-  const hold = (w) => Object.fromEntries(w['pw_pages/2027_1'].drivers.map((d) => [d.id, d.holdAt]));
-  assert.notDeepEqual(hold(a), hold(b));
+  const fixed = results([...IDS].reverse()).raceResults;
+  const db = boardDb({ raceCorrections: { r10_2026: { raceResults: fixed } } });
+  const wrote = capture(db); await runProjections(db, quick);
+  const correctedHistory = Object.entries(races2026).map(([id, r]) => historyRace(id, r, id === 'r10_2026' ? fixed : undefined));
+  const expected = holdFinishes({ ...ctx, history: correctedHistory });
+  const got = Object.fromEntries(wrote['pw_pages/2027_1'].drivers.map((d) => [d.id, d.holdAt]));
+  assert.deepEqual(got, Object.fromEntries(expected));
+  assert.notDeepEqual(got, Object.fromEntries(holdFinishes(ctx)), 'and it differs from the uncorrected board');
+});
+
+test('round 2: this season\'s race counts, a race with no season field is found by its id, and the budget scale reaches the implied points', async () => {
+  // round 1 of 2027 is completed and carries NO seasonId (the server reads the year off the id); the base is off 1.0 on purpose
+  const r1 = { round: 1, status: 'completed', circuitId: 'nowhere', totalLaps: 50, schedule: { race: stamp('2027-03-14T15:00:00Z') }, results: results([...IDS].reverse()) };
+  const base = Math.round(opening.rawTotal * 1.4);
+  const db = boardDb({
+    races: { ...races2026, opener_2027: r1, second_2027: { seasonId: '2027', round: 2, status: 'upcoming', circuitId: 'nowhere', name: 'Second', totalLaps: 50, schedule: { race: stamp('2027-03-28T15:00:00Z') } } },
+    seasons: { 2027: { priceModel: 'expected', priceBase: { driverTotal: base, round: 1 } } },
+  });
+  const wrote = capture(db); await runProjections(db, quick);
+  const full = wrote['pw_pages/2027_2'];
+  assert.ok(full, 'published for round 2');
+  const ctx2 = { ...ctx, round: 2, baseTotal: base, history: [...history, historyRace('opener_2027', r1)] };
+  assert.equal(historyRace('opener_2027', r1).seasonId, '2027');
+  assert.deepEqual(Object.fromEntries(full.drivers.map((d) => [d.id, d.holdAt])), Object.fromEntries(holdFinishes(ctx2)));
+  const scale = currentBoard(ctx2).scale;
+  assert.ok(Math.abs(scale - 1) > 0.2, `scale ${scale}`);
+  for (const d of full.drivers) assert.ok(Math.abs(d.pm - (d.med - d.price / (PRICE_PER_POINT * scale))) < 0.06, `${d.id} pm ${d.pm}`);
+  // no base on the season document: priced on its own total, as the server does (with a warning there)
+  const noBase = boardDb({ races: { ...races2026, opener_2027: r1, second_2027: { seasonId: '2027', round: 2, status: 'upcoming', circuitId: 'nowhere', totalLaps: 50, schedule: { race: stamp('2027-03-28T15:00:00Z') } } }, seasons: { 2027: { priceModel: 'expected' } } });
+  const w2 = capture(noBase); await runProjections(noBase, quick);
+  assert.deepEqual(Object.fromEntries(w2['pw_pages/2027_2'].drivers.map((d) => [d.id, d.holdAt])), Object.fromEntries(holdFinishes({ ...ctx2, baseTotal: null })));
+});
+
+test('a driver the board cannot price is published as unpriced, not as "not even a win"', async () => {
+  const db = boardDb({
+    drivers: { ...Object.fromEntries(IDS.map((id, i) => [id, { name: `D ${id}`, number: i + 1, constructorId: carOf(id), price: prices.get(id), isActive: true }])), n1: { name: 'New One', number: 90, constructorId: 'newcar', price: 50, isActive: true }, n2: { name: 'New Two', number: 91, constructorId: 'newcar', price: 50, isActive: true } },
+    constructors: { ...Object.fromEntries(seats.constructors.map((id) => [id, { name: id, price: prices.get(id), isActive: true }])), newcar: { name: 'New', price: 50, isActive: true } },
+  });
+  const wrote = capture(db); await runProjections(db, quick);
+  const n1 = wrote['pw_pages/2027_1'].drivers.find((d) => d.id === 'n1');
+  assert.deepEqual([n1.holdAt, n1.dprice, n1.pRise, n1.pFall, n1.dlo, n1.dhi], [HOLD_UNPRICED, 0, 0, 0, 0, 0]);
+  assert.equal(wrote['pw_public/2027_1'].drivers.find((d) => d.id === 'n1').holdAt, 0, 'the free document says nothing either way');
 });
 
 test('a season on the tier rule is untouched, and an unreadable season document fails the job', async () => {

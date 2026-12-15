@@ -189,7 +189,7 @@ test('runProjections, round 1 on the expected board: 2026 form, the 2027 ace lin
   // form came from 2026: the driver who won both races projects above the one who was last
   const med = (id) => run.projections.find((p) => p.entityId === id).median;
   assert.ok(med('a0') > med('b5'), `a0 ${med('a0')} > b5 ${med('b5')}`);
-  // no price projection from the tier rule: the simulation was given no prices
+  // no move: this grid has two races of history, too few for the board to price anyone, so every price is kept
   for (const p of run.projections) assert.deepEqual([p.pRise, p.pFall, p.expectedPriceChange], [0, 0, 0], p.entityId);
   assert.equal(run.seasonTable.every((r) => r.points === 0 && r.starts === 0), true, 'the season table holds no 2026 points');
   assert.ok(run.pace.length > 0, 'pace still has last season to show');

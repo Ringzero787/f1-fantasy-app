@@ -26,6 +26,7 @@ import { carryWindow, previousSeason, scoresFor, type Basis } from '../model/car
 import { aceMaxPrice } from '../../../../functions/src/scoring/scoringCore';
 import { baseTotalOf, seatsOf, usesExpectedModel } from '../../../../functions/src/pricing/boardSource';
 import { historyRace, type HistoryRace } from '../../../../functions/src/pricing/expectedPrices';
+import { raceSeason } from '../../../../functions/src/season/current';
 import { GRID_SIZE } from '../../../../functions/src/scoring/scoringCore';
 import { boardMover, currentBoard, holdFinishes, impliedPoints, type BoardContext } from '../model/boardPrices';
 import type { HistRace, History, Projection } from '../model/types';
@@ -77,7 +78,7 @@ export async function loadRound(db: Db, season: string): Promise<RoundSchedule |
 export async function loadProjectionInputs(db: Db, season: string) {
   assertAllowedInputs(['races', 'raceScores', 'priceHistory', 'drivers', 'constructors', 'raceCorrections', 'seasons']);
   const before = previousSeason(season);
-  const [racesSnap, carriedSnap, scoresSnap, driversSnap, ctorsSnap, correctionsSnap, seasonSnap] = await Promise.all([
+  const [racesSnap, carriedSnap, scoresSnap, driversSnap, ctorsSnap, correctionsSnap, seasonSnap, completedSnap] = await Promise.all([
     db.collection('races').where('seasonId', '==', season).get(),
     // F-158: the season before, for a season that has few races of its own (model/carry.ts)
     before ? db.collection('races').where('seasonId', '==', before).get() : Promise.resolve({ docs: [] as Snap[] }),
@@ -87,6 +88,7 @@ export async function loadProjectionInputs(db: Db, season: string) {
     // F-200: what the server's price board reads besides the races (functions/src/pricing/boardSource.ts)
     db.collection('raceCorrections').get(),
     db.collection('seasons').doc(season).get(),
+    db.collection('races').where('status', '==', 'completed').get(),
   ]);
   const races = racesSnap.docs.map((d: Snap) => ({ id: d.id, ...d.data() }) as Record<string, any>);
   const completedOf = (rows: Array<Record<string, any>>): HistRace[] => rows
@@ -115,7 +117,12 @@ export async function loadProjectionInputs(db: Db, season: string) {
   // F-200: the same history, seats and season document the server prices the board from. Built
   // with the server's own functions, so "active" and "corrected" mean here what they mean there.
   const corrected = new Map(correctionsSnap.docs.map((d: Snap) => [d.id, d.data().raceResults] as [string, unknown]));
-  const boardHistory = [...racesSnap.docs, ...carriedSnap.docs]
+  // Selected as the server's loadHistory selects them: every completed race whose season (the
+  // field, else the year its id ends in) is this one or the one before. The model's own races above
+  // are found by the seasonId field alone, which would miss a race that carries no field.
+  const boardSeasons = new Set([season, String(Number(season) - 1)]);
+  const boardHistory = completedSnap.docs
+    .filter((d: Snap) => boardSeasons.has(raceSeason(d.id, d.data().seasonId) ?? ''))
     .map((d: Snap) => historyRace(d.id, d.data(), corrected.get(d.id)))
     .filter((r): r is HistoryRace => r !== null);
   const seats = seatsOf(driversSnap.docs.map((d: Snap) => ({ id: d.id, data: d.data() })), ctorsSnap.docs.map((d: Snap) => ({ id: d.id, data: d.data() })));
@@ -247,7 +254,9 @@ export async function runProjections(db: Db, opts: ProjectOptions): Promise<Proj
   // What a pick has to score to be worth its price. Undercut has no neutral band: below this it falls.
   // Under the board a price stands for price / 5.25 / the budget scale points, by construction.
   const boardScale = boardCtx ? currentBoard(boardCtx).scale : 1;
-  const priceImplied = boardCtx ? (price: number) => Math.round(impliedPoints(price, boardScale)) : pointsToRise;
+  // Unrounded: the board's figure is fractional. It counts qualifying and the race only (the board
+  // leaves the sprint and the fastest lap out), so on a sprint weekend a projection runs ahead of it.
+  const priceImplied = boardCtx ? (price: number) => impliedPoints(price, boardScale) : pointsToRise;
   const holdAt = boardCtx ? holdFinishes(boardCtx) : undefined;
   // Conditions for each session of this round. A failure here is no weather, never a guess.
   const sessionTimes = ([

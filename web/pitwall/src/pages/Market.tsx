@@ -26,7 +26,7 @@ export function Market() {
           <thead><tr><th scope="col">Driver</th><th scope="col">Price</th><th scope="col">Holds price at</th><th scope="col">P(rise)</th><th scope="col">P(fall)</th><th scope="col">Likely range</th><th scope="col">Expected</th></tr></thead>
           <tbody>{[...p.drivers].sort((a, b) => b.dprice - a.dprice).map((d) => (
             <Tr key={d.id} onClick={() => open(d.id)} focus={ui.focus === d.id} label={`${d.name} price model`}>
-              <td><TeamBar p={p} team={d.team} /><b>{d.name}</b></td><td>{money(d.price)}</td><td>{holdLabel(d.holdAt, p.drivers.length)}</td><td>{d.pRise}%</td><td>{d.pFall}%</td><td>{moveRange(d.dlo, d.dhi)}</td><td><Arrow n={d.dprice} /></td>
+              <td><TeamBar p={p} team={d.team} /><b>{d.name}</b></td><td>{money(d.price)}</td><td>{holdLabel(d.holdAt)}</td><td>{d.pRise}%</td><td>{d.pFall}%</td><td>{moveRange(d.dlo, d.dhi)}</td><td><Arrow n={d.dprice} /></td>
             </Tr>
           ))}</tbody>
         </table></div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { holdLabel, moveRange } from './priceBoard';
+import { HOLD_ANY, HOLD_UNPRICED, holdLabel, moveRange } from './priceBoard';
 import { coverage } from './coverage';
 import { toPayload } from '../lib/payloadApi';
 
@@ -8,13 +8,15 @@ const payload = (drivers: Array<Record<string, unknown>>, extra: Record<string, 
 
 describe('the price projection under the expected-points board (F-200)', () => {
   it('words the finish that holds a price', () => {
-    expect(holdLabel(6, 22)).toBe('P6 or better');
-    expect(holdLabel(1, 22)).toBe('a win');
-    expect(holdLabel(0, 22)).toBe('not even a win');
-    expect(holdLabel(22, 22)).toBe('any finish');
-    expect(holdLabel(25, 22)).toBe('any finish');
-    expect(holdLabel(NaN, 22)).toBe('not even a win');
-    expect(holdLabel(-3, 22)).toBe('not even a win');
+    expect(holdLabel(6)).toBe('P6 or better');
+    expect(holdLabel(21)).toBe('P21 or better');
+    expect(holdLabel(1)).toBe('a win');
+    expect(holdLabel(0)).toBe('not even a win');
+    expect(holdLabel(HOLD_ANY)).toBe('any finish');
+    // a driver the board does not price from results keeps his price: there is no finish to state
+    expect(holdLabel(HOLD_UNPRICED)).toBe('\u2014');
+    expect(holdLabel(NaN)).toBe('\u2014');
+    expect([HOLD_ANY, HOLD_UNPRICED]).toEqual([99, -1]);
   });
 
   it('words the likely range of the move', () => {

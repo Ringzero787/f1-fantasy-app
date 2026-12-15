@@ -75,11 +75,17 @@ export function impliedPoints(price: number, scale: number): number {
 /**
  * The worst classified finish at which each driver's next price is at least today's, when the rest
  * of the field finishes in the order the board predicts and everyone qualifies where it predicts.
- * 0 when not even a win holds the price; the grid size when any finish does.
+ * 0 when not even a win holds the price; HOLD_ANY when any finish does. A driver the board cannot
+ * price is absent (the payload says HOLD_UNPRICED for him).
  *
  * It is a reading aid, not a promise: the other drivers will not finish to prediction, and the
  * budget scale moves with all of them. The simulation's P(rise) and P(fall) carry that spread.
  */
+/** Any classified finish holds the price. A value no grid reaches, so a reader needs no grid size. */
+export const HOLD_ANY = 99;
+/** The board does not price this driver from results (he keeps his price), so there is no finish to state. */
+export const HOLD_UNPRICED = -1;
+
 export function holdFinishes(ctx: BoardContext): Map<string, number> {
   const fixed: BoardContext = { ...ctx, history: historyBefore(ctx.history, ctx.season, ctx.round) };
   const board = currentBoard(fixed);
@@ -98,9 +104,11 @@ export function holdFinishes(ctx: BoardContext): Map<string, number> {
       const order = [...rest.slice(0, pos - 1), id, ...rest.slice(pos - 1)];
       const race: HistRaceResult[] = order.map((d, k) => ({ driverId: d, constructorId: car.get(d) ?? '', position: k + 1, gridPosition: grid.get(d) ?? k + 1, status: 'finished', fastestLap: false, laps: 1 }));
       const next = nextBoard(fixed, race, qualifying).drivers.find((r) => r.id === id);
-      if (next && next.price >= now) hold = pos;
+      // stop at the first finish that does not hold: "P6 or better" must be true of every place from the win down
+      if (!next || next.price < now) break;
+      hold = pos;
     }
-    out.set(id, hold);
+    out.set(id, hold >= expectedOrder.length ? HOLD_ANY : hold);
   }
   return out;
 }

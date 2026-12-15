@@ -9,6 +9,7 @@
  *                               no price model, no rivals, headlines only
  */
 import { blendPriceChange, pointsToRise, pointsToSoftFall } from './priceRules';
+import { HOLD_UNPRICED } from './boardPrices';
 import type { SessionWeather } from './weather';
 import type { WeatherMap } from './weatherMap';
 import { headlineOnly, type WireItem } from './wire';
@@ -64,7 +65,7 @@ export interface PayloadInputs {
    */
   priceRule?: 'tiers' | 'expected' | 'none';
   /** F-200, 'expected' only: the worst finish that keeps each driver's price (model/boardPrices.ts) */
-  holdAt?: Map<string, number>;
+  holdAt?: Map<string, number>;   // 0 = not even a win, HOLD_ANY = any finish; a driver missing from it is HOLD_UNPRICED
   /** F-158: which seasons the numbers come from, and the season's ace line (both free: they are facts about the page) */
   basis?: Basis;
   aceMax?: number;
@@ -104,7 +105,7 @@ export function buildPayload(i: PayloadInputs) {
       // points thresholds exist only under the tier rule; the board has no threshold, so 0 there
       ptsRise: priced && !board ? pointsToRise(d.price) : 0, ptsHold: priced && !board ? pointsToSoftFall(d.price) : 0,
       // F-200, the board only: the worst finish that holds the price, and the central 70% of the simulated move
-      holdAt: board ? i.holdAt?.get(d.id) ?? 0 : 0,
+      holdAt: board ? i.holdAt?.get(d.id) ?? HOLD_UNPRICED : 0,
       dlo: board && p ? Math.round(p.priceLow ?? 0) : 0, dhi: board && p ? Math.round(p.priceHigh ?? 0) : 0,
       pRise: p && priced ? Math.round(p.pRise * 100) : 0, pFall: p && priced ? Math.round(p.pFall * 100) : 0,
       // timing-derived gaps are free-only frames (ADR-001) and come from another job; 0 = unknown here

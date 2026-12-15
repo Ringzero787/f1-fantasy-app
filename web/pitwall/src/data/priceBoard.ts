@@ -4,11 +4,16 @@
  */
 import { money } from './logic';
 
-/** "P6 or better", "a win", "any finish", or "not even a win" for the finish that holds a price. */
-export function holdLabel(holdAt: number, gridSize: number): string {
-  if (!Number.isFinite(holdAt) || holdAt <= 0) return 'not even a win';
+/** As the worker publishes it (model/boardPrices.ts): any finish holds, and the board does not price him. */
+export const HOLD_ANY = 99;
+export const HOLD_UNPRICED = -1;
+
+/** "P6 or better", "a win", "any finish", "not even a win", or a dash for a driver the board does not price. */
+export function holdLabel(holdAt: number): string {
+  if (!Number.isFinite(holdAt) || holdAt < 0) return '\u2014';
+  if (holdAt === 0) return 'not even a win';
   if (holdAt === 1) return 'a win';
-  if (gridSize > 0 && holdAt >= gridSize) return 'any finish';
+  if (holdAt >= HOLD_ANY) return 'any finish';
   return `P${Math.round(holdAt)} or better`;
 }
 
