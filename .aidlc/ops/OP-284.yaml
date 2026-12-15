@@ -1,0 +1,47 @@
+id: OP-284
+title: Correct Azerbaijan and Mexico 2026 to the official classification (F-173)
+kind: uc-script
+status: applied
+params:
+  script: correctPastRaces.js
+  backup: fantasyTeams,leagues/D5932uRNEvM56RtUvbmd/members,leagues/D5932uRNEvM56RtUvbmd/raceResults/azerbaijan_2026,leagues/D5932uRNEvM56RtUvbmd/raceResults/mexico_2026,leagues/E17EKWuXWuvVvVFEU5Kl/members,leagues/E17EKWuXWuvVvVFEU5Kl/raceResults/azerbaijan_2026,leagues/E17EKWuXWuvVvVFEU5Kl/raceResults/mexico_2026,leagues/isbdFIijANpen4YXu4u5/members,leagues/isbdFIijANpen4YXu4u5/raceResults/azerbaijan_2026,leagues/jWZhTLDrH27gNz9wPHhp/members,leagues/jWZhTLDrH27gNz9wPHhp/raceResults/azerbaijan_2026,leagues/jWZhTLDrH27gNz9wPHhp/raceResults/mexico_2026,raceCorrections/azerbaijan_2026,raceCorrections/mexico_2026,raceScores
+created_at: 2026-12-15T17:04:21.265Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-15T17:04:23.353Z
+    head_sha: 327593edd3afd6707daac73ac0ee95370fe126ef
+    command: node scripts/ops/run-script.js undercut 'correctPastRaces.js'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-284/dry-run-2026-12-15T17-04-23-353Z.log
+    log_sha256: f963b6f7e645961da10607372468997e8887adbdb042129cca520de9a2d7be90
+    lines: 102
+  - step: backup
+    at: 2026-12-15T18:27:40.027Z
+    head_sha: 327593edd3afd6707daac73ac0ee95370fe126ef
+    command: node scripts/ops/firestore-backup.js --out=/mnt/smb/f1-app/aidlc-ops/'OP-284'/backup.json 'fantasyTeams,leagues/D5932uRNEvM56RtUvbmd/members,leagues/D5932uRNEvM56RtUvbmd/raceResults/azerbaijan_2026,leagues/D5932uRNEvM56RtUvbmd/raceResults/mexico_2026,leagues/E17EKWuXWuvVvVFEU5Kl/members,leagues/E17EKWuXWuvVvVFEU5Kl/raceResults/azerbaijan_2026,leagues/E17EKWuXWuvVvVFEU5Kl/raceResults/mexico_2026,leagues/isbdFIijANpen4YXu4u5/members,leagues/isbdFIijANpen4YXu4u5/raceResults/azerbaijan_2026,leagues/jWZhTLDrH27gNz9wPHhp/members,leagues/jWZhTLDrH27gNz9wPHhp/raceResults/azerbaijan_2026,leagues/jWZhTLDrH27gNz9wPHhp/raceResults/mexico_2026,raceCorrections/azerbaijan_2026,raceCorrections/mexico_2026,raceScores'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-284/backup-2026-12-15T18-27-40-027Z.log
+    log_sha256: eae94077ef90a9c529aef10f7be5e175c7aab87be2d629dd00c1c96744bdb5c1
+    lines: 1
+  - step: gates
+    at: 2026-12-15T18:27:43.156Z
+    head_sha: 327593edd3afd6707daac73ac0ee95370fe126ef
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-15T18:27:43.158Z
+    head_sha: 327593edd3afd6707daac73ac0ee95370fe126ef
+    command: node scripts/ops/run-script.js undercut 'correctPastRaces.js' --apply
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-284/apply-2026-12-15T18-27-43-158Z.log
+    log_sha256: 28a29dcee4a8ce63a7315c00db86e9fe132fd4a3930da12179488e166fab73b5
+    lines: 105
+  - step: gates
+    at: 2026-12-15T18:28:49.246Z
+    head_sha: 327593edd3afd6707daac73ac0ee95370fe126ef
+    exit: 0
+    gates:
+      G15: skip
