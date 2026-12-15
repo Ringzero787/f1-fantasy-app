@@ -243,6 +243,8 @@ interface TeamState {
    * full-screen spinner). Resolves without a write when the team is open or in demo mode.
    */
   refreshTeamIfLocked: () => Promise<void>;
+  /** F-199: spend an unlock; resolves when the lineup is open, throws the server's refusal otherwise */
+  unlockLineup: () => Promise<void>;
   startPeriodicSync: () => void;
   stopPeriodicSync: () => void;
 
@@ -441,7 +443,10 @@ export const useTeamStore = create<TeamState>()(
   refreshTeamIfLocked: async () => {
     const { currentTeam } = get();
     if (!currentTeam) return;
-    if (!currentTeam.isLocked && currentTeam.lockStatus?.canModify !== false) return;
+    // F-199: a team that used an unlock this weekend is re-read too. The server locks it again an
+    // hour before the race, and without this the local copy would go on saying it is open.
+    const usedUnlock = !!currentTeam.lockStatus?.unlockedRaceId;
+    if (!currentTeam.isLocked && currentTeam.lockStatus?.canModify !== false && !usedUnlock) return;
     // a season lock is the player's own and no sweep lifts it, so there is nothing to re-read
     if (currentTeam.lockStatus?.isSeasonLocked) return;
     if (useAuthStore.getState().isDemoMode) return;
@@ -1382,6 +1387,20 @@ export const useTeamStore = create<TeamState>()(
       set({ error: message, isSavingRoster: false });
     } finally {
       inFlightRosterOps.delete(rosterOpKey);
+    }
+  },
+
+  unlockLineup: async () => {
+    const { currentTeam } = get();
+    if (!currentTeam) throw new Error('No team loaded');
+    if (useAuthStore.getState().isDemoMode) throw new Error('Unlocks are not available in the demo.');
+    try {
+      const fresh = await teamService.unlockLineup(currentTeam.id);
+      updateTeamAndSync(get, set, fresh, {});
+    } catch (error) {
+      if (isMissingCallable(error)) throw new Error('Unlocks are not available yet. Try again later.');
+      if (!isRefusal(error)) errorLogService.logError('unlockLineup', error);
+      throw error instanceof Error ? error : new Error('Could not unlock your lineup');
     }
   },
 

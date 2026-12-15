@@ -2550,3 +2550,15 @@ features:
       - remote-config
       - app
       - fallback
+  - id: F-199
+    name: "UC: lineup unlock, three a season"
+    summary: "A locked team may reopen its whole lineup at current prices up to three times a season, from the moment real qualifying is scored for it until one hour before the race; server-enforced by unlockLineupSecure and the roster guard, counted in the team's lockStatus, with an UNLOCK button on the Team screen"
+    status: implemented
+    spec: .aidlc/specs/F-199.md
+    created_at: 2026-12-15
+    keywords:
+      - unlock
+      - lineup
+      - lock
+      - qualifying
+      - season-limit

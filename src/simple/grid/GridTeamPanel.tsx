@@ -41,6 +41,7 @@ import { rosterLiveScore, signedScore, tileLiveScore } from './liveScore';
 import { formatLockStatus, formatRoundStatus, seasonProgress, seasonRoundTotal } from './lockStatus';
 import { serverAceLocked } from '../../utils/lockout';
 import { serverRosterLock } from '../../utils/lockout'; // own line: aceGateShape.test pins the one above
+import { rosterLocked, unlockConfirmText, unlockLimit, unlockOffer, unlockOpenUntil } from '../../utils/lineupUnlock';
 import { usePitWallStore } from '../../store/pitwall.store';
 import { aceAdvice, aceAdviceLine, aceVerdictFor, projectionsAreForRound } from '../../pitwall/aceAdvice';
 import { SHOWCASE_ENABLED } from './showcaseData';
@@ -138,7 +139,12 @@ export const GridTeamPanel = React.memo(function GridTeamPanel({ refreshing, onR
     if (team?.leagueId) loadLeagueMembers(team.leagueId);
   }, [team?.leagueId, loadLeagueMembers]);
 
-  const locked = lockoutInfo.isLocked || !(team?.lockStatus?.canModify ?? true);
+  // F-199: an open unlock overrides the calendar's lock; the server's hold on the team never is
+  const locked = rosterLocked(lockoutInfo.isLocked, team, now);
+  const unlockedUntil = unlockOpenUntil(team, now);
+  const gameRules = useRemoteConfigStore((s) => s.config);
+  const offer = unlockOffer(team, useRemoteConfigStore.getState().getCurrentSeasonId(), unlockLimit(gameRules), now);
+  const [unlocking, setUnlocking] = useState(false);
   // F-095: the server's stamped deadline as well as the one worked out from the calendar.
   // They are the same moment during the weekend; afterwards the local one reopens (it has
   // already moved on to the next round) while the team is still locked and the rules still
@@ -233,6 +239,7 @@ export const GridTeamPanel = React.memo(function GridTeamPanel({ refreshing, onR
     now,
     // F-136: after results the calendar has moved on while the server still holds the team
     ...serverRosterLock(team, now),
+    unlockedUntil,
   });
 
   const lastPoints = useMemo(() => {
@@ -302,6 +309,29 @@ export const GridTeamPanel = React.memo(function GridTeamPanel({ refreshing, onR
     }
     return null;
   })();
+
+  // F-199: confirm, then spend one unlock. The server's refusal is shown as it arrives.
+  const askUnlock = () => {
+    if (!offer || unlocking) return;
+    const closes = offer.closesAt.toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+    const text = unlockConfirmText(offer, closes);
+    Alert.alert(text.title, text.body, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: text.confirm,
+        onPress: async () => {
+          setUnlocking(true);
+          try {
+            await useTeamStore.getState().unlockLineup();
+          } catch (e) {
+            Alert.alert('Unlock', e instanceof Error ? e.message : 'Could not unlock your lineup.');
+          } finally {
+            setUnlocking(false);
+          }
+        },
+      },
+    ]);
+  };
 
   // Resolves true on success; on failure alerts the store's message and resolves false.
   const storeStep = async (fn: () => Promise<void>, title: string): Promise<boolean> => {
@@ -497,6 +527,19 @@ export const GridTeamPanel = React.memo(function GridTeamPanel({ refreshing, onR
             >
               <MonoLabel color={editColor}>{locked ? 'LOCKED' : 'EDIT →'}</MonoLabel>
             </Pressable>
+            {locked && offer ? (
+              <Pressable
+                onPress={askUnlock}
+                disabled={unlocking}
+                hitSlop={10}
+                testID="unlock-lineup"
+                accessibilityRole="button"
+                accessibilityLabel={`Unlock lineup, ${offer.left} of ${offer.limit} left this season`}
+                style={({ pressed }) => ({ borderBottomWidth: 1, borderBottomColor: colors.primary, paddingBottom: 2, opacity: pressed || unlocking ? 0.6 : 1 })}
+              >
+                <MonoLabel color={colors.primary}>{unlocking ? 'UNLOCKING…' : `UNLOCK · ${offer.left} LEFT`}</MonoLabel>
+              </Pressable>
+            ) : null}
             </View>
           </View>
 

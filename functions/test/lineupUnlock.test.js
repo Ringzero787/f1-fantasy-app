@@ -158,6 +158,7 @@ test('the wiring: the callable is exported, the roster guard and both sweeps ask
   const call = src('locks/lineupUnlock.ts');
   assert.match(call, /db\.runTransaction/);
   assert.equal((call.match(/tx\.get\(/g) || []).length, 4, 'team, lock state, game rules and the race are read in the transaction');
+  assert.match(call, /return unlockLineupTx\(teamId, context\.auth\.uid, await currentSeason\(db\)\);/);
   // every lineup callable goes through the guard (so none can skip the close)
   const callables = guard.match(/export const \w+Secure = /g) || [];
   assert.ok(callables.length >= 7, `found ${callables.length} callables`);
