@@ -136,7 +136,7 @@ describe('Team Size Validation', () => {
 
 describe('Ace Validation', () => {
   it('should allow ace for drivers at or below price threshold', () => {
-    const driver = createMockDriver('1', 200, 'B');
+    const driver = createMockDriver('1', 149, 'B');
     const canBeAce = driver.price <= PRICING_CONFIG.ACE_MAX_PRICE;
     expect(canBeAce).toBe(true);
   });
@@ -147,8 +147,8 @@ describe('Ace Validation', () => {
     expect(canBeAce).toBe(false);
   });
 
-  it('should have ace threshold at 200', () => {
-    expect(PRICING_CONFIG.ACE_MAX_PRICE).toBe(200);
+  it('should have ace threshold at 149 (the 2027 line; the server value overrides it, F-198)', () => {
+    expect(PRICING_CONFIG.ACE_MAX_PRICE).toBe(149);
   });
 });
 

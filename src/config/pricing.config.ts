@@ -49,7 +49,9 @@ export const PRICING_CONFIG = {
 
   // V3: Ace System
   ACE_MULTIPLIER: 2.0, // Ace scores 2x points
-  ACE_MAX_PRICE: 200,  // Drivers/constructors over this price cannot be ace
+  // F-198: the fallback only. The line in force is config/gameRules.aceMaxPrice (src/utils/aceLine.ts);
+  // the server enforces its own (aceMaxPrice in functions scoringCore: $200 through 2026, $149 from 2027).
+  ACE_MAX_PRICE: 149,
 
   // V3: Stale Roster Penalty (encourages active management)
   STALE_ROSTER_THRESHOLD: 5,  // Races before penalty kicks in

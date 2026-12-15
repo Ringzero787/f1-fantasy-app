@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SPACING, BORDER_RADIUS, FONTS, SHADOWS } from '../config/constants';
 import { PRICING_CONFIG } from '../config/pricing.config';
+import { useAceMaxPrice } from '../utils/aceLine';
 import { useTheme } from '../hooks/useTheme';
 import { formatPoints, formatDollars } from '../utils/formatters';
 import { TooltipText } from './TooltipText';
@@ -47,7 +48,7 @@ export const ConstructorCard = React.memo(function ConstructorCard({
   const theme = useTheme();
   const priceChange = constructor.price - constructor.previousPrice;
   const priceDirection = priceChange > 0 ? 'up' : priceChange < 0 ? 'down' : 'neutral';
-  const canBeAce = constructor.price <= PRICING_CONFIG.ACE_MAX_PRICE;
+  const canBeAce = constructor.price <= useAceMaxPrice();
 
   if (compact) {
     return (

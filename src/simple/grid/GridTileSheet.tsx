@@ -9,6 +9,7 @@ import { useRaceScoresStore } from '../../store/raceScores.store';
 import { useRemoteConfigStore } from '../../store/remoteConfig.store';
 import { useAdminStore } from '../../store/admin.store';
 import { PRICING_CONFIG } from '../../config/pricing.config';
+import { useAceMaxPrice } from '../../utils/aceLine';
 import { ColorBar, MonoLabel, PillButton } from './GridBits';
 import { constructorShortName } from './entityNames';
 import { tileDetail, type DetailEntry } from './tileDetail';
@@ -81,6 +82,7 @@ export function GridTileSheet({ target, onClose, locked, aceLocked, onToggleAce,
     if (id && (staleSeason || !(rs.entityHistory[id]?.length))) fetchEntityHistory(id);
   }, [id, fetchEntityHistory]);
 
+  const aceLine = useAceMaxPrice();
   const d = useMemo(() => {
     if (!target) return null;
     const market = (target.kind === 'driver' ? driverPrices : constructorPrices)[target.entry.id]?.currentPrice;
@@ -90,9 +92,9 @@ export function GridTileSheet({ target, onClose, locked, aceLocked, onToggleAce,
       prev: prevRaceScores[target.entry.id] ?? null,
       history: entityHistory[target.entry.id],
       defaultContract: PRICING_CONFIG.CONTRACT_LENGTH,
-      aceMaxPrice: PRICING_CONFIG.ACE_MAX_PRICE,
+      aceMaxPrice: aceLine,
     });
-  }, [target, driverPrices, constructorPrices, lastRaceScores, prevRaceScores, entityHistory]);
+  }, [target, driverPrices, constructorPrices, lastRaceScores, prevRaceScores, entityHistory, aceLine]);
 
   if (!target || !d) return null;
 
@@ -257,7 +259,7 @@ export function GridTileSheet({ target, onClose, locked, aceLocked, onToggleAce,
               <View style={{ gap: 10, marginTop: 4 }}>
                 {onToggleAce && !aceInCall ? (
                   <PillButton
-                    label={busy === 'ace' ? 'SAVING…' : aceLocked ? 'ACE LOCKED FOR THIS ROUND' : target.isAce ? 'CLEAR ACE' : d.aceEligible ? 'MAKE ACE · 2× POINTS' : `ACE NEEDS A PRICE OF $${PRICING_CONFIG.ACE_MAX_PRICE} OR LESS`}
+                    label={busy === 'ace' ? 'SAVING…' : aceLocked ? 'ACE LOCKED FOR THIS ROUND' : target.isAce ? 'CLEAR ACE' : d.aceEligible ? 'MAKE ACE · 2× POINTS' : `ACE NEEDS A PRICE OF $${aceLine} OR LESS`}
                     variant={aceLocked || (!target.isAce && !d.aceEligible) ? 'muted' : 'inverse'}
                     disabled={!!busy || !!aceLocked || (!target.isAce && !d.aceEligible)}
                     onPress={() => run('ace', onToggleAce)}

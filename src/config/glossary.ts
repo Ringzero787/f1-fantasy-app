@@ -1,3 +1,5 @@
+import { aceMaxPrice } from '../utils/aceLine';
+
 /**
  * Glossary of F1 fantasy jargon terms.
  * Used by TooltipText to show definitions on tap.
@@ -5,8 +7,10 @@
 export const GLOSSARY: Record<string, string> = {
   f1Constructor:
     'The team that builds the car. Each F1 team (e.g. Red Bull, Ferrari) is called a constructor.',
-  ace:
-    'Your star pick — earns 2× base points each race. Must cost $200 or less. One ace per team (driver or constructor).',
+  // F-198: the ace line is read when the tip is shown, not when the file loads
+  get ace() {
+    return `Your star pick — earns 2× base points each race. Must cost $${aceMaxPrice()} or less. One ace per team (driver or constructor).`;
+  },
   bank:
     'Remaining budget you can spend on new drivers or constructors. You start with $1,000.',
   value:

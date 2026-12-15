@@ -46,6 +46,7 @@ export { calculateEarlyTerminationFee, estimateSaleQuote };
 
 import { demoDrivers, demoConstructors } from '../data/demoData';
 import { useRemoteConfigStore } from './remoteConfig.store';
+import { aceMaxPrice } from '../utils/aceLine';
 
 // The race calendar comes from the remote-config store, which prefers the
 // `races` collection Firestore ingestion writes and falls back to the bundled
@@ -1506,8 +1507,8 @@ export const useTeamStore = create<TeamState>()(
     // Use live market price from admin store (not stale team price)
     const { driverPrices } = useAdminStore.getState();
     const livePrice = driverPrices[driverId]?.currentPrice ?? driver.currentPrice;
-    if (livePrice > PRICING_CONFIG.ACE_MAX_PRICE) {
-      set({ error: `Drivers over $${PRICING_CONFIG.ACE_MAX_PRICE} cannot be your Ace` });
+    if (livePrice > aceMaxPrice()) {
+      set({ error: `Drivers over $${aceMaxPrice()} cannot be your Ace` });
       return;
     }
 
@@ -1561,8 +1562,8 @@ export const useTeamStore = create<TeamState>()(
     // Price check - use live market price from admin store
     const { constructorPrices } = useAdminStore.getState();
     const liveCPrice = constructorPrices[constructorId]?.currentPrice ?? currentTeam.constructor.currentPrice;
-    if (liveCPrice > PRICING_CONFIG.ACE_MAX_PRICE) {
-      set({ error: `Constructors over $${PRICING_CONFIG.ACE_MAX_PRICE} cannot be your Ace` });
+    if (liveCPrice > aceMaxPrice()) {
+      set({ error: `Constructors over $${aceMaxPrice()} cannot be your Ace` });
       return;
     }
 
@@ -1854,14 +1855,14 @@ export const useTeamStore = create<TeamState>()(
     let aceConstructorId = currentTeam.aceConstructorId;
     if (aceDriverId) {
       const aceDriver = updatedDrivers.find(d => d.driverId === aceDriverId);
-      if (aceDriver && aceDriver.currentPrice > PRICING_CONFIG.ACE_MAX_PRICE) {
-        console.log(`Auto-clearing ace: ${aceDriverId} price $${aceDriver.currentPrice} exceeds $${PRICING_CONFIG.ACE_MAX_PRICE}`);
+      if (aceDriver && aceDriver.currentPrice > aceMaxPrice()) {
+        console.log(`Auto-clearing ace: ${aceDriverId} price $${aceDriver.currentPrice} exceeds $${aceMaxPrice()}`);
         aceDriverId = undefined;
       }
     }
     if (aceConstructorId && updatedConstructor) {
-      if (updatedConstructor.currentPrice > PRICING_CONFIG.ACE_MAX_PRICE) {
-        console.log(`Auto-clearing ace constructor: ${aceConstructorId} price $${updatedConstructor.currentPrice} exceeds $${PRICING_CONFIG.ACE_MAX_PRICE}`);
+      if (updatedConstructor.currentPrice > aceMaxPrice()) {
+        console.log(`Auto-clearing ace constructor: ${aceConstructorId} price $${updatedConstructor.currentPrice} exceeds $${aceMaxPrice()}`);
         aceConstructorId = undefined;
       }
     }
@@ -1948,14 +1949,14 @@ export const useTeamStore = create<TeamState>()(
       let aceConstructorId = team.aceConstructorId;
       if (aceId) {
         const aceDriver = updatedDrivers.find(d => d.driverId === aceId);
-        if (aceDriver && aceDriver.currentPrice > PRICING_CONFIG.ACE_MAX_PRICE) {
-          console.log(`Auto-clearing ace: ${aceId} price $${aceDriver.currentPrice} exceeds $${PRICING_CONFIG.ACE_MAX_PRICE}`);
+        if (aceDriver && aceDriver.currentPrice > aceMaxPrice()) {
+          console.log(`Auto-clearing ace: ${aceId} price $${aceDriver.currentPrice} exceeds $${aceMaxPrice()}`);
           aceId = undefined;
         }
       }
       if (aceConstructorId && updatedConstructor) {
-        if (updatedConstructor.currentPrice > PRICING_CONFIG.ACE_MAX_PRICE) {
-          console.log(`Auto-clearing ace constructor: ${aceConstructorId} price $${updatedConstructor.currentPrice} exceeds $${PRICING_CONFIG.ACE_MAX_PRICE}`);
+        if (updatedConstructor.currentPrice > aceMaxPrice()) {
+          console.log(`Auto-clearing ace constructor: ${aceConstructorId} price $${updatedConstructor.currentPrice} exceeds $${aceMaxPrice()}`);
           aceConstructorId = undefined;
         }
       }

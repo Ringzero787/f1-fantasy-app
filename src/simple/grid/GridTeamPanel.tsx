@@ -12,6 +12,7 @@ import { useRaceScoresStore } from '../../store/raceScores.store';
 import { useAdminStore } from '../../store/admin.store';
 import { TEAM_SIZE } from '../../config/constants';
 import { PRICING_CONFIG } from '../../config/pricing.config';
+import { useAceMaxPrice } from '../../utils/aceLine';
 import { maybeRequestReview } from '../../utils/reviewPrompt';
 import { GridCreateTeam } from './GridCreateTeam';
 import { constructorShortName, driverNumber } from './entityNames';
@@ -64,6 +65,7 @@ export const GridTeamPanel = React.memo(function GridTeamPanel({ refreshing, onR
   const user = useAuthStore((s) => s.user);
   const races = useRemoteConfigStore((s) => s.races);
   const remoteDrivers = useRemoteConfigStore((s) => s.drivers);
+  const aceLine = useAceMaxPrice();
   const leagueMembers = useLeagueStore((s) => s.members);
   const loadLeagueMembers = useLeagueStore((s) => s.loadLeagueMembers);
   const driverPrices = useAdminStore((s) => s.driverPrices);
@@ -168,9 +170,9 @@ export const GridTeamPanel = React.memo(function GridTeamPanel({ refreshing, onR
       showCarNumbers: true,
       constructorNames,
       prices,
-      aceMaxPrice: PRICING_CONFIG.ACE_MAX_PRICE,
+      aceMaxPrice: aceLine,
     });
-  }, [team, remoteDrivers, lastRaceScores, prevRaceScores, driverPrices, constructorPrices]);
+  }, [team, remoteDrivers, lastRaceScores, prevRaceScores, driverPrices, constructorPrices, aceLine]);
 
 
   const open = openSlotCount(tiles);

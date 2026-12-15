@@ -104,7 +104,7 @@ const team = (): FantasyTeam =>
       { driverId: 'norris', name: 'norris', constructorId: 'mclaren', purchasePrice: 200, currentPrice: 200, pointsScored: 0, racesHeld: 1, contractLength: 3, addedAtRace: 1 },
       { driverId: 'hadjar', name: 'hadjar', constructorId: 'rb', purchasePrice: 100, currentPrice: 100, pointsScored: 0, racesHeld: 1, contractLength: 3, addedAtRace: 1 },
     ],
-    constructor: { constructorId: 'audi', name: 'Audi', purchasePrice: 150, currentPrice: 150, pointsScored: 0, racesHeld: 1, contractLength: 3 },
+    constructor: { constructorId: 'audi', name: 'Audi', purchasePrice: 140, currentPrice: 140, pointsScored: 0, racesHeld: 1, contractLength: 3 },
     budget: 700,
     totalSpent: 300,
     totalPoints: 0,

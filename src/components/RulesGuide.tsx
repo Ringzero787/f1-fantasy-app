@@ -11,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SPACING, FONTS, BORDER_RADIUS } from '../config/constants';
 import { useTheme } from '../hooks/useTheme';
 import { useLayout } from '../hooks/useLayout';
+import { aceMaxPrice } from '../utils/aceLine';
 
 interface RulesGuideProps {
   visible: boolean;
@@ -162,12 +163,15 @@ const SECTIONS: RuleSection[] = [
       { type: 'heading', text: 'Rules' },
       {
         type: 'bullets',
-        items: [
-          'Only drivers/constructors priced $200 or under can be Ace',
-          'Ace doubles qualifying + sprint + race points (not loyalty bonus)',
-          'If your Ace\u2019s price rises above $200, they lose Ace status',
-          'One Ace total per team (driver OR constructor)',
-        ],
+        // F-198: the ace line is read when the guide is shown, not when the file loads
+        get items() {
+          return [
+            `Only drivers/constructors priced $${aceMaxPrice()} or under can be Ace`,
+            'Ace doubles qualifying + sprint + race points (not loyalty bonus)',
+            `If your Ace\u2019s price rises above $${aceMaxPrice()}, they lose Ace status`,
+            'One Ace total per team (driver OR constructor)',
+          ];
+        },
       },
     ],
   },
