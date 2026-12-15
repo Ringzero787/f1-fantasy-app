@@ -1,0 +1,37 @@
+id: OP-290
+title: Pit Wall worker follows the server's season; starts the worker for 2027 (F-158)
+kind: pitwall-worker-deploy
+status: applied
+params: {}
+created_at: 2026-12-15T19:55:39.940Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-15T20:00:35.830Z
+    head_sha: 1e39e61af471b381fa094ad3e435a71e0eb1f754
+    command: bash scripts/ops/pitwall-worker-deploy.sh dryrun
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-290/dry-run-2026-12-15T20-00-35-830Z.log
+    log_sha256: 4f0a34b8a716400a82d7a4897026739f2e14fe7c12745cdbe567abb5d769202d
+    lines: 49
+  - step: gates
+    at: 2026-12-15T21:35:54.649Z
+    head_sha: 1e39e61af471b381fa094ad3e435a71e0eb1f754
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-15T21:35:54.653Z
+    head_sha: 1e39e61af471b381fa094ad3e435a71e0eb1f754
+    command: bash scripts/ops/pitwall-worker-deploy.sh apply
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-290/apply-2026-12-15T21-35-54-653Z.log
+    log_sha256: 162b813bf318728b49102d23ba8df40d794ace818a3b120048ef5c776ce24c76
+    lines: 64
+  - step: gates
+    at: 2026-12-15T21:36:09.261Z
+    head_sha: 1e39e61af471b381fa094ad3e435a71e0eb1f754
+    exit: 0
+    gates:
+      G15: skip

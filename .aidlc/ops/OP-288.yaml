@@ -1,0 +1,47 @@
+id: OP-288
+title: Demo accounts for the owner and Ben (F-197)
+kind: uc-script
+status: applied
+params:
+  script: demoAccounts.js
+  backup: users/demo-owner-1,users/demo-owner-2,users/demo-ben-1,users/demo-ben-2
+created_at: 2026-12-15T19:55:14.041Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-15T19:55:17.019Z
+    head_sha: 1e39e61af471b381fa094ad3e435a71e0eb1f754
+    command: node scripts/ops/run-script.js undercut 'demoAccounts.js'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-288/dry-run-2026-12-15T19-55-17-019Z.log
+    log_sha256: 982a1da1e5ba12baa85ca0518ae3f76e9c3aa00b0a2d6f839ea3d3b1b19b222e
+    lines: 7
+  - step: backup
+    at: 2026-12-15T21:30:38.691Z
+    head_sha: 1e39e61af471b381fa094ad3e435a71e0eb1f754
+    command: node scripts/ops/firestore-backup.js --out=/mnt/smb/f1-app/aidlc-ops/'OP-288'/backup.json 'users/demo-owner-1,users/demo-owner-2,users/demo-ben-1,users/demo-ben-2'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-288/backup-2026-12-15T21-30-38-691Z.log
+    log_sha256: d7dc7a5553594a7a3732041b6bbafae88b4262f6d7b15636a7aca396ba3c57cd
+    lines: 1
+  - step: gates
+    at: 2026-12-15T21:30:39.787Z
+    head_sha: 1e39e61af471b381fa094ad3e435a71e0eb1f754
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-15T21:30:39.789Z
+    head_sha: 1e39e61af471b381fa094ad3e435a71e0eb1f754
+    command: node scripts/ops/run-script.js undercut 'demoAccounts.js' --apply
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-288/apply-2026-12-15T21-30-39-789Z.log
+    log_sha256: 88f6d722ca7c8c419460d2c7c39501e7e4e7c7015825713e60fe5225e72bfeec
+    lines: 11
+  - step: gates
+    at: 2026-12-15T21:30:44.274Z
+    head_sha: 1e39e61af471b381fa094ad3e435a71e0eb1f754
+    exit: 0
+    gates:
+      G15: skip
