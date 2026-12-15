@@ -264,8 +264,6 @@ const ACKNOWLEDGED_DRIFT = {
   canada_2026: { why: 'scored before DNS handling existed; not corrected', diffs: ['lindblad scored dnf, now dns'] },
   monaco_2026: { why: 'post-race penalty (Pérez); no raceSnapshots for this race, so it cannot be corrected', diffs: ['alonso scored P11, now P10', 'bortoleto scored P12, now P11', 'russell scored P13, now P12', 'hulkenberg scored P14, now P13', 'colapinto scored P15, now P14', 'perez scored P10, now P15'] },
   britain_2026: { why: 'post-race penalty (Sainz); no raceSnapshots for this race, so it cannot be corrected', diffs: ['bearman scored P13, now P12', 'ocon scored P14, now P13', 'perez scored P15, now P14', 'antonelli scored P16, now P15', 'bottas scored P17, now P16', 'sainz scored P12, now P17'] },
-  azerbaijan_2026: { why: 'post-race penalty (Bortoleto); owner decision 2026-11-24: corrected after the season by the past-race correction (F-173, planned)', diffs: ['piastri scored P14, now P13', 'perez scored P15, now P14', 'bortoleto scored P13, now P15'] },
-  mexico_2026: { why: 'post-race penalties (Piastri, Colapinto, Gasly); owner decision 2026-11-24: corrected after the season by the past-race correction (F-173, planned)', diffs: ['lawson scored P9, now P7', 'bortoleto scored P11, now P8', 'hadjar scored P12, now P9', 'hirakawa scored P13, now P10', 'albon scored P14, now P11', 'sainz scored P15, now P12', 'piastri scored P7, now P13', 'hulkenberg scored P16, now P14', 'colapinto scored P8, now P15', 'perez scored P17, now P16', 'gasly scored P10, now P17'] },
 };
 
 /** The reason a race's differences are acknowledged, or null when they are not exactly the acknowledged set. */
