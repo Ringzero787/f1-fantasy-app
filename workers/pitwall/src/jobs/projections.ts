@@ -33,7 +33,7 @@ import type { HistRace, History, Projection } from '../model/types';
  */
 interface Snap { id: string; data(): Record<string, unknown> }
 interface Query { where(field: string, op: string, value: unknown): Query; limit?(n: number): Query; get(): Promise<{ docs: Snap[] }> }
-interface Col extends Query { doc(id: string): { set(data: Record<string, unknown>): Promise<unknown>; get?(): Promise<{ data(): Record<string, unknown> | undefined }> } }
+interface Col extends Query { doc(id: string): { set(data: Record<string, unknown>): Promise<unknown>; get(): Promise<{ data(): Record<string, unknown> | undefined }> } }
 export interface Db { collection(name: string): Col }
 const toDate = (v: unknown): Date | null => (v && typeof (v as { toDate?: () => Date }).toDate === 'function' ? (v as { toDate: () => Date }).toDate() : null);
 const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -171,8 +171,10 @@ export async function runProjections(db: Db, opts: ProjectOptions): Promise<Proj
   // F-158: a season priced by the expected-points board (F-195) does not move prices by the tier
   // rule this worker models (priceRules.ts). Until the worker models that board, it publishes no
   // price projection for such a season rather than one from the wrong rule: the portal then says
-  // the price model is not published. Not a model input: it only decides what is left out.
-  const seasonDoc = await db.collection('seasons').doc(opts.season).get?.().then((d) => d.data(), () => undefined);
+  // the price model is not published. Not a model input (it is not in model/inputs.ts and never
+  // reaches the simulation's form): it only decides what is left out. An unreadable document fails
+  // the job rather than fall back to the tier rule, which is the wrong-rule output this prevents.
+  const seasonDoc = (await db.collection('seasons').doc(opts.season).get()).data();
   const tierRule = !usesExpectedModel(seasonDoc);
   const prices = new Map<string, number>(tierRule ? [...drivers.map((d) => [d.id, d.price] as [string, number]), ...constructors.map((c) => [c.id, c.price] as [string, number])] : []);
   const lastRace = modelRaces[modelRaces.length - 1];

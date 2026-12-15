@@ -445,9 +445,12 @@ test('no year is written into the Pit Wall season paths (F-158)', () => {
   const files = [
     'scripts/ops/pitwall-check.js', 'workers/pitwall/src/cli/serve.ts', 'workers/pitwall/src/cli/project.ts',
     'workers/pitwall/src/jobs/projections.ts', 'workers/pitwall/src/jobs/season.ts', 'workers/pitwall/src/jobs/schedule.ts', 'workers/pitwall/src/model/carry.ts',
-    'web/pitwall/src/App.tsx', 'web/pitwall/src/ui/SlideOver.tsx',
-    ...fs.readdirSync(path.join(root, 'web/pitwall/src/lib')).filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f)).map((f) => `web/pitwall/src/lib/${f}`),
+    'web/pitwall/src/App.tsx', 'web/pitwall/src/state.tsx',
+    // every portal source file but tests and the example set (made-up data with made-up ids)
+    ...['lib', 'ui', 'pages', 'data'].flatMap((dir) => fs.readdirSync(path.join(root, 'web/pitwall/src', dir))
+      .filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f) && !/example/i.test(f)).map((f) => `web/pitwall/src/${dir}/${f}`)),
   ];
+  assert.ok(files.length > 40, `scanned ${files.length} files`);
   for (const f of files) {
     const code = fs.readFileSync(path.join(root, f), 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
     const hit = /['"`]20\d\d['"`]/.exec(code);

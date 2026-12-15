@@ -204,7 +204,7 @@ export function briefRecs(p: Payload, l: Lineup, purse: Purse = purseOf(p, l)): 
       why: `${n.name} projects ${n.med - o.med} points higher for ${x.cost >= 0 ? `${money(x.cost)} more` : `${money(-x.cost)} less`}, inside your ${money(room)} bank.${confidenceOf(n).published ? ` Their range is ${confidenceOf(n).rangeLabel} — ${confidenceOf(n).spread} points between floor and ceiling — so the gain is worth about ${x.edge.toFixed(0)} once that is priced in.` : ''}` });
   }
   // Only a pick inside the ace cap can carry it. The save path and the scoring both enforce this
-  // (team.ts ACE_MAX_PRICE, and calculatePoints strips the multiplier above it), and the Lineup Lab
+  // (team.ts aceMax(), and calculatePoints strips the multiplier above it), and the Lineup Lab
   // already greys out the rest — but this list did not, so it kept recommending the most expensive
   // driver in the lineup, which is the one most likely to be over the cap. "Move ace to Hamilton,
   // +4 PTS" for a $535 driver is advice the rules forbid and a gain that could never be paid.

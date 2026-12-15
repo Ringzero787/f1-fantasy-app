@@ -29,6 +29,8 @@ const admin = require(require.resolve('firebase-admin', { paths: ['/data/f1-app/
 admin.initializeApp({ credential: admin.credential.cert(cred), projectId: EXPECTED_PROJECT });
 
 (async () => {
+  // a season reaches pw_* document ids on --apply: a year or nothing
+  if (seasonFlag && !/^\d{4}$/.test(seasonFlag)) { console.error(`--season must be a four-digit year, got "${seasonFlag}".`); process.exit(2); }
   const season = seasonFlag || await resolveSeason(admin.firestore());
   if (!season) { console.error('No season: config/app.currentSeason is not set and there is no race to read it from.'); process.exit(2); }
   const run = await runProjections(admin.firestore(), { season, sessionKey, apply });

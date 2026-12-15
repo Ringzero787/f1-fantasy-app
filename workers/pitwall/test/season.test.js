@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const D = '../dist/workers/pitwall/src/';
 const { resolveSeason } = require(D + 'jobs/season.js');
-const { loadProjectionInputs, loadRound } = require(D + 'jobs/projections.js');
+const { loadProjectionInputs, loadRound, runProjections } = require(D + 'jobs/projections.js');
 const { estimateForm, DEFAULT_FORM, bySeasonThenRound } = require(D + 'model/strength.js');
 const { carryWindow, scoresFor, previousSeason, CARRY_UNTIL } = require(D + 'model/carry.js');
 const { scoreWeekend } = require(D + 'model/scoreRace.js');
@@ -19,7 +19,8 @@ const stamp = (iso) => ({ toDate: () => new Date(iso), toMillis: () => Date.pars
 function fakeDb(data) {
   const rows = (name) => Object.entries(data[name] ?? {}).map(([id, x]) => ({ id, data: () => x }));
   const query = (list) => ({
-    where: (f, op, v) => { assert.equal(op, '=='); return query(list.filter((d) => d.data()[f] === v)); },
+    where: (f, op, v) => query(op === '==' ? list.filter((d) => d.data()[f] === v) : list),
+    limit: () => query(list),
     get: async () => ({ docs: list }),
     doc: (id) => ({ get: async () => { if (data.__fail === id) throw new Error('unavailable'); const hit = list.find((d) => d.id === id); return { data: () => hit?.data() }; } }),
   });
@@ -163,4 +164,59 @@ test('a season on the expected-points board publishes no tier-rule price project
   assert.equal(none.med, 20, 'the projection itself is untouched');
   // absent means the tier rule, as before
   assert.deepEqual(buildPayload(base).full.drivers[0], tiers);
+});
+
+// ---- the job itself, end to end (no network: the fake round's circuit has no place, so no forecast is asked for) ----
+const round1Db = (seasonDoc, extra = {}) => fakeDb({
+  races: {
+    r24_2026: { ...raceDoc('2026', 24, 'completed', order22, '2026-11-29T13:00:00Z'), circuitId: 'nowhere' },
+    r25_2026: { ...raceDoc('2026', 25, 'completed', order22, '2026-12-06T13:00:00Z'), circuitId: 'nowhere', results: results(order22, ['b5']) },
+    opener_2027: { ...raceDoc('2027', 1, 'upcoming', null, '2027-03-14T15:00:00Z'), circuitId: 'nowhere', name: 'Opener' },
+  },
+  drivers: Object.fromEntries(order22.map((id, i) => [id, { name: `D ${id}`, number: i + 1, constructorId: carOf(id), price: 100 + i, isActive: true }])),
+  constructors: { car_a: { name: 'A', price: 100 }, car_b: { name: 'B', price: 100 } },
+  seasons: seasonDoc ? { 2027: seasonDoc } : {},
+  ...extra,
+});
+const quick = { season: '2027', sessionKey: 'daily', apply: false, sim: { runs: 300 }, now: new Date('2027-01-05T06:00:00Z') };
+
+test('runProjections, round 1 on the expected board: 2026 form, the 2027 ace line and rule, no tier-rule prices', async () => {
+  const core = require('../dist/functions/src/scoring/scoringCore.js');
+  const run = await runProjections(round1Db({ priceModel: 'expected' }), quick);
+  assert.equal(run.round, 1);
+  assert.deepEqual(run.basis, { season: '2027', races: 0, carriedSeason: '2026', carriedRaces: 2, pagesIncludeCarried: true });
+  assert.equal(run.counts.pastRaces, 2);
+  // form came from 2026: the driver who won both races projects above the one who was last
+  const med = (id) => run.projections.find((p) => p.entityId === id).median;
+  assert.ok(med('a0') > med('b5'), `a0 ${med('a0')} > b5 ${med('b5')}`);
+  // no price projection from the tier rule: the simulation was given no prices
+  for (const p of run.projections) assert.deepEqual([p.pRise, p.pFall, p.expectedPriceChange], [0, 0, 0], p.entityId);
+  assert.equal(run.seasonTable.every((r) => r.points === 0 && r.starts === 0), true, 'the season table holds no 2026 points');
+  assert.ok(run.pace.length > 0, 'pace still has last season to show');
+  assert.equal(core.aceMaxPrice('2027'), 149);
+});
+
+test('runProjections on a season without the expected board keeps the tier-rule price projection', async () => {
+  const run = await runProjections(round1Db({ priceModel: 'tiers' }), quick);
+  assert.ok(run.projections.some((p) => p.pRise > 0 || p.pFall > 0), 'the tier rule moves someone');
+  const none = await runProjections(round1Db(null), quick);
+  assert.ok(none.projections.some((p) => p.pRise > 0 || p.pFall > 0), 'no season document: the tier rule, as before F-195');
+});
+
+test('runProjections fails when the season document cannot be read, rather than guess the price rule', async () => {
+  await assert.rejects(runProjections(round1Db({ priceModel: 'expected' }, { __fail: '2027' }), quick), /unavailable/);
+});
+
+test('the published documents carry the season, the basis and the ace line the job worked out', async () => {
+  const wrote = {};
+  const db = round1Db({ priceModel: 'expected' });
+  const real = db.collection;
+  db.collection = (name) => ({ ...real(name), doc: (id) => ({ ...real(name).doc(id), set: async (data) => { wrote[`${name}/${id}`] = data; } }) });
+  await runProjections(db, { ...quick, apply: true });
+  for (const key of ['pw_pages/2027_1', 'pw_public/2027_1']) {
+    assert.equal(wrote[key].round.season, '2027', key);
+    assert.equal(wrote[key].aceMax, 149, key);
+    assert.equal(wrote[key].basis.carriedSeason, '2026', key);
+    assert.equal(wrote[key].drivers.every((d) => d.ptsRise === 0 && d.dprice === 0 && d.pm === 0), true, key);
+  }
 });

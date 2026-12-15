@@ -163,6 +163,20 @@ describe('constructor swaps, warm-up and loaders (F-189)', () => {
     forgetSeason();
   });
 
+  it('asks again after an unreadable season, and again once the remembered one is ten minutes old (F-158)', async () => {
+    const { currentSeason, forgetSeason, SEASON_KEEP_MS } = await import('./seasonApi');
+    forgetSeason();
+    raceDocs = [];
+    configDoc = { currentSeason: '2026' };
+    getDoc.mockRejectedValueOnce(new Error('unavailable'));
+    expect(await currentSeason(1000)).toBeNull();            // unreadable: unknown, and not remembered
+    expect(await currentSeason(2000)).toBe('2026');           // the next call asks again
+    configDoc = { currentSeason: '2027' };                    // the season is switched while the tab is open
+    expect(await currentSeason(2000 + SEASON_KEEP_MS)).toBe('2026');
+    expect(await currentSeason(2001 + SEASON_KEEP_MS)).toBe('2027');
+    forgetSeason();
+  });
+
   it('reads the Moonshot reward cap; missing is the server default, unreadable greys nothing', async () => {
     configDoc = { moonshot: { maxSingleRewardPoints: 300 } };
     expect(await loadRewardCap()).toBe(300);

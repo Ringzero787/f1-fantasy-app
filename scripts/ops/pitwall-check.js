@@ -45,6 +45,7 @@ async function collect() {
   const toIso = (v) => (v && typeof v.toDate === 'function' ? v.toDate().toISOString() : v);
   // F-158: the season the server is in (config/app.currentSeason, else read off the calendar), so
   // no year is written here. PW_SEASON still overrides it, to look at a season that is over.
+  if (process.env.PW_SEASON && !/^\d{4}$/.test(process.env.PW_SEASON)) throw new Error(`PW_SEASON must be a four-digit year, got "${process.env.PW_SEASON}"`);
   const SEASON = process.env.PW_SEASON || seasonFrom(
     (await db.collection('config').doc('app').get()).data(),
     (await db.collection('races').select('seasonId', 'status', 'schedule').get()).docs.map((d) => { const r = d.data(); return { seasonId: r.seasonId, status: r.status, raceAt: toIso(r.schedule && r.schedule.race) }; }),

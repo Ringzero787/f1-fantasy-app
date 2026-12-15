@@ -1,5 +1,5 @@
 /**
- * F-158: the server's season, asked once per page load, and (F-155) whether the payload on screen
+ * F-158: the server's season, remembered for ten minutes, and (F-155) whether the payload on screen
  * belongs to a season that is over.
  *
  * `config/app` (signed-in read) names the season; when the field is absent it is read off the race
@@ -15,7 +15,10 @@ const toMs = (v: unknown): number | null => {
   return t && typeof t.toMillis === 'function' ? t.toMillis() : null;
 };
 
+/** A tab left open across the season switch must not count last season's races for ever. */
+export const SEASON_KEEP_MS = 10 * 60 * 1000;
 let asked: Promise<string | null> | null = null;
+let askedAt = 0;
 
 async function readSeason(): Promise<string | null> {
   const { m, db } = await firestore();
@@ -27,16 +30,17 @@ async function readSeason(): Promise<string | null> {
 }
 
 /** The season the server is in; null when it cannot be read (not remembered, so the next call asks again). */
-export function currentSeason(): Promise<string | null> {
-  if (!asked) {
+export function currentSeason(nowMs: number = Date.now()): Promise<string | null> {
+  if (!asked || nowMs - askedAt > SEASON_KEEP_MS) {
     const p = readSeason().catch(() => null);
     asked = p;
+    askedAt = nowMs;
     void p.then((s) => { if (s === null && asked === p) asked = null; });
   }
   return asked;
 }
 
-/** For tests and sign-out: forget the season that was read. */
+/** For tests: forget the season that was read. */
 export function forgetSeason(): void { asked = null; }
 
 /**
