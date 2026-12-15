@@ -1,5 +1,5 @@
 // F-195: the expected-points price model through the real scoring trigger, on the Firestore emulator.
-// Runs with `npm --prefix functions run test:emulator` (demo-f171, offline).
+// Runs with `npm --prefix functions run test:emulator` (offline, project demo-f195).
 //
 // A 2027 season on the model: after round 1 is scored, every driver and constructor carries the
 // board price for round 2, built from the 2026 tail plus the race just scored; and the ace line of
@@ -8,7 +8,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const EMU = process.env.FIRESTORE_EMULATOR_HOST;
-const PROJECT = 'demo-f171';
+// Its own demo project: the rules runner runs the emulator files side by side, and each clears its whole project.
+const PROJECT = 'demo-f195';
 if (!EMU) {
   test('expected-points pricing on the Firestore emulator', { skip: 'FIRESTORE_EMULATOR_HOST is not set — run `npm run test:emulator`' }, () => {});
   return;
