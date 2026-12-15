@@ -253,10 +253,15 @@ test('a parked worker FAILs once a round is on the calendar again', () => {
   const { s, DEC } = offSeason();
   s.worker.lastTickAt = DEC.getTime() - 60 * 24 * 3600 * 1000;
   s.workerUnit = 'disabled';
-  s.races.push(race('australia_2027', 1, 'upcoming', '2027-03-14T04:00:00.000Z'));
+  // F-158: inside three weeks of the round it is the FAIL; months before, a WARN that names the day
+  s.races.push(race('australia_2027', 1, 'upcoming', new Date(DEC.getTime() + 10 * 24 * 3600 * 1000).toISOString()));
   const r = evaluate(s, DEC);
   assert.equal(r.worst, 'fail');
   assert.match(r.findings.find((f) => f.check === 'worker').text, /disabled .* round 1 australia_2027 is on the calendar: sudo systemctl enable --now pitwall-worker/);
+  s.races[s.races.length - 1] = race('australia_2027', 1, 'upcoming', '2027-03-14T04:00:00.000Z');
+  const early = evaluate(s, DEC).findings.find((f) => f.check === 'worker');
+  assert.equal(early.level, 'warn');
+  assert.match(early.text, /a FAIL from 2027-02-\d\dT.*sudo systemctl enable --now pitwall-worker/);
 });
 
 test('a parked worker FAILs when the registry has no scored round', () => {
@@ -374,4 +379,81 @@ test('an older race that drifts is not sent to correctRaceResults.js (it only fi
   assert.match(old.text, /past-race correction \(F-173\)/);
   assert.doesNotMatch(old.text, /run the uc-script op/);
   assert.match(evaluate(st(true), NOW).findings.find((f) => f.check === 'scoring').text, /script=correctRaceResults\.js/);
+});
+
+// ---- F-158: the check follows the server's season ----
+test('season: the pinned value, else the calendar by the server rule, else null', () => {
+  const { seasonFrom } = require('./pitwall-check-lib');
+  const races = [
+    { seasonId: '2026', status: 'completed', raceAt: '2026-12-06T13:00:00.000Z' },
+    { seasonId: '2027', status: 'upcoming', raceAt: '2027-03-14T15:00:00.000Z' },
+    { seasonId: '2027', status: 'cancelled', raceAt: '2026-12-10T15:00:00.000Z' },
+  ];
+  const now = Date.parse('2026-12-15T00:00:00Z');
+  assert.equal(seasonFrom({ currentSeason: '2027' }, races, now), '2027');
+  assert.equal(seasonFrom({ currentSeason: 2027 }, races, now), '2027');
+  assert.equal(seasonFrom({}, races, now), '2026', 'absent: the last race that has started; a cancelled race does not count');
+  assert.equal(seasonFrom(undefined, races, now), '2026');
+  assert.equal(seasonFrom({ currentSeason: 'soon' }, races, now), '2026', 'junk is absent');
+  assert.equal(seasonFrom({}, [races[1]], now), '2027', 'nothing started: the earliest to come');
+  assert.equal(seasonFrom({}, [], now), null);
+});
+
+const preseason = (daysToFp1, over = {}) => {
+  const fp1 = new Date(NOW.getTime() + daysToFp1 * 24 * 3600 * 1000);
+  const raceAt = new Date(fp1.getTime() + 2 * 24 * 3600 * 1000);
+  return {
+    ...healthy(), season: '2027', publicSeason: '2026',
+    worker: { lastTickAt: NOW.getTime() - 20 * 24 * 3600 * 1000, round: 25 }, workerUnit: 'disabled',
+    races: [{ id: 'bahrain_2027', round: 1, status: 'upcoming', name: 'Bahrain', schedule: { fp1: fp1.toISOString(), race: raceAt.toISOString() } }],
+    newestPublic: { round: { number: 25, name: 'Yas Marina' }, asOf: new Date(NOW.getTime() - 9 * 24 * 3600 * 1000).toISOString() },
+    projectionRounds: [], meetings: [],
+    ...over,
+  };
+};
+
+test('a new season months before its opener: a parked worker and last season on the portal are a WARN', () => {
+  const r = evaluate(preseason(60), NOW);
+  assert.equal(levels(r, 'worker')[0], 'warn');
+  assert.deepEqual(levels(r, 'payload'), ['warn']);
+  assert.match(r.findings.find((f) => f.check === 'payload').text, /portal shows 2026 round 25; nothing is published for 2027 round 1 bahrain_2027 \(a FAIL from /);
+  assert.match(r.findings.find((f) => f.check === 'worker').text, /sudo systemctl enable --now pitwall-worker/);
+});
+
+test('inside three weeks of the first session the same state FAILS', () => {
+  const r = evaluate(preseason(20), NOW);
+  assert.equal(levels(r, 'worker')[0], 'fail');
+  assert.deepEqual(levels(r, 'payload'), ['fail']);
+  assert.match(r.findings.find((f) => f.check === 'payload').text, /nothing is published for 2027 round 1 bahrain_2027$/);
+  // nothing published at all is the same pair
+  assert.deepEqual(levels(evaluate(preseason(20, { newestPublic: null, publicSeason: null }), NOW), 'payload'), ['fail']);
+  assert.deepEqual(levels(evaluate(preseason(60, { newestPublic: null, publicSeason: null }), NOW), 'payload'), ['warn']);
+});
+
+test('the same round number of another season is not "published"', () => {
+  // 2026 round 1 on the portal, 2027 round 1 on the calendar: the round numbers agree and the seasons do not
+  const s = preseason(5, { worker: { lastTickAt: NOW.getTime() - 60 * 1000, round: 1 }, workerUnit: 'enabled', newestPublic: { round: { number: 1, name: 'Melbourne' }, asOf: new Date(NOW.getTime() - 3600 * 1000).toISOString() } });
+  assert.deepEqual(levels(evaluate(s, NOW), 'payload'), ['fail']);
+  // and the right season passes, read from the document id or from the payload itself
+  assert.deepEqual(levels(evaluate({ ...s, publicSeason: '2027' }, NOW), 'payload'), ['ok']);
+  assert.deepEqual(levels(evaluate({ ...s, publicSeason: null, newestPublic: { ...s.newestPublic, round: { season: '2027', number: 1, name: 'Sakhir' } } }, NOW), 'payload'), ['ok']);
+});
+
+test('no year is written into the Pit Wall season paths (F-158)', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const root = path.join(__dirname, '..', '..');
+  const files = [
+    'scripts/ops/pitwall-check.js', 'workers/pitwall/src/cli/serve.ts', 'workers/pitwall/src/cli/project.ts',
+    'workers/pitwall/src/jobs/projections.ts', 'workers/pitwall/src/jobs/season.ts', 'workers/pitwall/src/jobs/schedule.ts', 'workers/pitwall/src/model/carry.ts',
+    'web/pitwall/src/App.tsx', 'web/pitwall/src/state.tsx',
+    // every portal source file but tests and the example set (made-up data with made-up ids)
+    ...['lib', 'ui', 'pages', 'data'].flatMap((dir) => fs.readdirSync(path.join(root, 'web/pitwall/src', dir))
+      .filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f) && !/example/i.test(f)).map((f) => `web/pitwall/src/${dir}/${f}`)),
+  ];
+  assert.ok(files.length > 40, `scanned ${files.length} files`);
+  for (const f of files) {
+    const code = fs.readFileSync(path.join(root, f), 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
+    const hit = /['"`]20\d\d['"`]/.exec(code);
+    assert.equal(hit, null, `${f} has the year literal ${hit && hit[0]}: read the season from config/app.currentSeason`);
+  }
 });

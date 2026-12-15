@@ -138,15 +138,43 @@ describe('constructor swaps, warm-up and loaders (F-189)', () => {
     await vi.waitFor(() => expect(calls).toEqual([{ name: 'applyLineupSecure', data: { warmup: true } }]));
   });
 
-  it('counts the season the server pins, else the build\'s', async () => {
+  it('counts the season the server pins, else the one read off the calendar, and nothing when neither can be read', async () => {
+    const { forgetSeason } = await import('./seasonApi');
     raceDocs = [{ status: 'completed' }, { status: 'completed' }, { status: 'upcoming' }];
     configDoc = { currentSeason: 2027 };
+    forgetSeason();
     const pinned = await loadMarket();
     expect(pinned).toMatchObject({ completedRaces: 2, racesLeft: 1 });
-    expect(JSON.stringify(getDocs.mock.calls.at(-1)![0])).toContain('"2027"');
+    expect(JSON.stringify(getDocs.mock.calls.at(-1)![0])).toContain('"seasonId","==","2027"');
+    // nothing pinned: the season of the last race that has started (F-158; there is no year in the build)
+    const stamp = (iso: string) => ({ toMillis: () => Date.parse(iso) });
+    raceDocs = [{ seasonId: '2026', status: 'completed', schedule: { race: stamp('2026-12-06T13:00:00Z') } }, { seasonId: '2027', status: 'upcoming', schedule: { race: stamp('2999-03-14T15:00:00Z') } }];
     configDoc = {};
+    forgetSeason();
     await loadMarket();
-    expect(JSON.stringify(getDocs.mock.calls.at(-1)![0])).toContain('"seasonId","==","2026"');   // env SEASON
+    expect(JSON.stringify(getDocs.mock.calls.at(-1)![0])).toContain('"seasonId","==","2026"');
+    // no calendar either: no season query is made, and the clock has no cap
+    raceDocs = [];
+    forgetSeason();
+    const before = getDocs.mock.calls.length;
+    const none = await loadMarket();
+    expect(none.racesLeft).toBeNull();
+    expect(getDocs.mock.calls.slice(before).map((c) => JSON.stringify(c[0])).filter((q) => q.includes('seasonId'))).toEqual([]);
+    forgetSeason();
+  });
+
+  it('asks again after an unreadable season, and again once the remembered one is ten minutes old (F-158)', async () => {
+    const { currentSeason, forgetSeason, SEASON_KEEP_MS } = await import('./seasonApi');
+    forgetSeason();
+    raceDocs = [];
+    configDoc = { currentSeason: '2026' };
+    getDoc.mockRejectedValueOnce(new Error('unavailable'));
+    expect(await currentSeason(1000)).toBeNull();            // unreadable: unknown, and not remembered
+    expect(await currentSeason(2000)).toBe('2026');           // the next call asks again
+    configDoc = { currentSeason: '2027' };                    // the season is switched while the tab is open
+    expect(await currentSeason(2000 + SEASON_KEEP_MS)).toBe('2026');
+    expect(await currentSeason(2001 + SEASON_KEEP_MS)).toBe('2027');
+    forgetSeason();
   });
 
   it('reads the Moonshot reward cap; missing is the server default, unreadable greys nothing', async () => {

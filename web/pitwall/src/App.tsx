@@ -17,7 +17,8 @@ import { loadWirePrefs, saveWirePrefs } from './lib/wirePrefs';
 import type { WirePrefs } from './data/wire';
 import { callable } from './lib/firebase';
 import { StoreProvider, type RealContext } from './state';
-import { PREVIEW, SEASON, hasFirebaseConfig } from './lib/env';
+import { PREVIEW, hasFirebaseConfig } from './lib/env';
+import { setAceMax } from './data/team';
 import { auth } from './lib/firebase';
 import { parseHandoffFragment, redeemHandoff } from './lib/handoff';
 import { isHandoffPath, usePage, type PageName } from './lib/router';
@@ -136,7 +137,7 @@ export function App() {
   const [redeeming, setRedeeming] = useState(false);
   const [notice, setNotice] = useState<string | undefined>();
   const [displayName, setDisplayName] = useState<string | null>(null);
-  // F-155: undefined until checked; null = in season
+  // F-155: undefined until a payload has been checked; null = in season
   const [offseason, setOffseason] = useState<OffSeason | null | undefined>(undefined);
   // F-189: the team read has answered "none" — not still loading, not failed
   const [noTeam, setNoTeam] = useState(false);
@@ -216,34 +217,34 @@ export function App() {
   // The published payload. Which document it comes from follows the pass, so a purchase swaps the
   // free look for the full one without a reload; the rules refuse the rest either way.
   useEffect(() => {
-    if (!uid) { setPublished(null); setPayloadStatus('loading'); return; }
+    if (!uid) { setPublished(null); setPayloadStatus('loading'); setOffseason(undefined); return; }
     let live = true;
     const access = pass.access;
     setPayloadStatus('loading');
-    void loadPayload(PITWALL_CONTENT_OPEN || access === 'pass').then((p) => {
+    void loadPayload(PITWALL_CONTENT_OPEN || access === 'pass').then(async (p) => {
+      // F-155/F-158: is this payload for a season that is over? Asked BEFORE the payload is shown,
+      // so last season's lineup advice never renders for a moment ahead of the off-season page.
+      // No payload: no claim. A failed read is "not off-season" (loadOffSeason never throws).
+      const off = p ? await loadOffSeason(p.round.season ?? null) : null;
       if (!live) return;
-      if (p) { setPublished({ access, payload: p }); setPayloadStatus('ready'); } else setPayloadStatus('empty');
+      setOffseason(off);
+      // F-158: the season's ace line rides in the payload; set before the page renders from it
+      if (p) { setAceMax(p.aceMax); setPublished({ access, payload: p }); setPayloadStatus('ready'); } else setPayloadStatus('empty');
     });
     return () => { live = false; };
   }, [uid, pass.access]);
 
   // The league document for the chosen team and the published round.
   const leagueId = real?.team.leagueId ?? null, roundNo = published?.payload.round.number ?? null;
+  // F-158: the season the payload names (its document id on older payloads), never the build's
+  const shownSeason = published?.payload.round.season ?? null;
   useEffect(() => {
     let live = true;
     setLeague(null);
-    if (!leagueId || !roundNo) return;
-    void loadLeagueDoc(leagueId, SEASON, roundNo).then((d) => { if (live) setLeague(d); });
+    if (!leagueId || !roundNo || !shownSeason) return;
+    void loadLeagueDoc(leagueId, shownSeason, roundNo).then((d) => { if (live) setLeague(d); });
     return () => { live = false; };
-  }, [leagueId, roundNo, published?.payload.asOf]);
-
-  // F-155: once per sign-in — has the server's season moved past the one this build reads?
-  useEffect(() => {
-    if (!uid) { setOffseason(undefined); return; }
-    let live = true;
-    void loadOffSeason().then((o) => { if (live) setOffseason(o); });
-    return () => { live = false; };
-  }, [uid]);
+  }, [leagueId, roundNo, shownSeason, published?.payload.asOf]);
 
   // The reader's wire history, loaded once per sign-in and saved on every change.
   useEffect(() => {

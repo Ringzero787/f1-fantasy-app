@@ -19,20 +19,31 @@ export interface FormOptions {
   gridPrior: number;
   /** pseudo-races of the grid DNF rate blended into a driver's hazard */
   hazardPrior: number;
+  /**
+   * F-158: extra weight multiplier on a race of an earlier season than the one being projected
+   * (new cars, new seats: last season says less). Absent: 1. Only applies when `forSeason` is given.
+   */
+  seasonCarry?: number;
 }
-export const DEFAULT_FORM: FormOptions = { decay: 0.85, carPrior: 2, gridPrior: 1, hazardPrior: 6 };
+export const DEFAULT_FORM: FormOptions = { decay: 0.85, carPrior: 2, gridPrior: 1, hazardPrior: 6, seasonCarry: 0.5 };
+
+/** Oldest first across seasons: rounds repeat every season, so the season orders before the round. */
+export const bySeasonThenRound = (a: HistRace, b: HistRace): number =>
+  (Number(a.season) || 0) - (Number(b.season) || 0) || a.round - b.round;
 
 interface Acc { w: number; race: number; raceW: number; quali: number; qualiW: number; dnf: number; starts: number }
 const acc = (): Acc => ({ w: 0, race: 0, raceW: 0, quali: 0, qualiW: 0, dnf: 0, starts: 0 });
 
-export function estimateForm(past: HistRace[], entrants: Entrant[], opts: FormOptions = DEFAULT_FORM): Form {
+export function estimateForm(past: HistRace[], entrants: Entrant[], opts: FormOptions = DEFAULT_FORM, forSeason?: string): Form {
   const byDriver = new Map<string, Acc>();
   const byCar = new Map<string, Acc>();
   const grid = acc();
   const resid: Array<{ w: number; driverId: string; pos: number }> = [];
-  const ordered = [...past].sort((a, b) => a.round - b.round);
+  const ordered = [...past].sort(bySeasonThenRound);
+  const target = Number(forSeason);
   ordered.forEach((race, i) => {
-    const w = opts.decay ** (ordered.length - 1 - i);
+    const carried = Number.isFinite(target) && Number(race.season) < target;
+    const w = opts.decay ** (ordered.length - 1 - i) * (carried ? opts.seasonCarry ?? 1 : 1);
     const quali = new Map(race.qualifyingResults.map((q) => [q.driverId, q.position]));
     for (const r of race.raceResults) {
       if (r.status === 'dns') continue;

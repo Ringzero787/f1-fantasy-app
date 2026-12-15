@@ -1,7 +1,8 @@
 /**
  * Where each circuit is, so a forecast can be asked for (F-070 weather).
  *
- * Plain geographic coordinates for the venues on the 2026 calendar, to about a kilometre, which is
+ * Plain geographic coordinates for every venue the calendar seed knows (functions/src/season/
+ * calendar.ts; a test compares the two), to about a kilometre, which is
  * all a weather forecast needs. Keyed by the `circuitId` on the race document.
  */
 export interface Place { lat: number; lon: number }
@@ -31,6 +32,9 @@ export const CIRCUITS: Record<string, Place> = {
   las_vegas: { lat: 36.12, lon: -115.17 },
   lusail: { lat: 25.49, lon: 51.45 },
   yas_marina: { lat: 24.47, lon: 54.6 },
+  // new on the 2027 calendar (F-158)
+  portimao: { lat: 37.23, lon: -8.63 },
+  istanbul: { lat: 40.95, lon: 29.41 },
 };
 
 export const placeOf = (circuitId: string): Place | null => CIRCUITS[circuitId] ?? null;

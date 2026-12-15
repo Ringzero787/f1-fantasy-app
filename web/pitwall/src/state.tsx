@@ -4,7 +4,7 @@ import type { Lineup, Payload } from './data/types';
 import type { MarketPrices, RealTeam } from './data/team';
 import { NO_PASS, type PassState } from './data/access';
 import { coverage, type Coverage } from './data/coverage';
-import { ACE_MAX_PRICE, CONTRACT_LENGTH, MAX_IN_A_ROW, aceFrozen, planSave, priorStreak, type Plan } from './data/team';
+import { aceMax, CONTRACT_LENGTH, MAX_IN_A_ROW, aceFrozen, planSave, priorStreak, type Plan } from './data/team';
 import { EMPTY_PREFS, markRead as markReadPrefs, rate as ratePrefs, type Rating, type WirePrefs } from './data/wire';
 import type { PageName } from './lib/router';
 
@@ -208,7 +208,7 @@ export function StoreProvider({ noTeam = false, payload, lineup, real, pass = NO
       // actually enforce is the one stamped on the team.
       if (real && aceFrozen(real.team)) { toast('The race has started; your ace is set for this round.'); return; }
       const e = entity(payload, id);
-      if (e && e.price > ACE_MAX_PRICE) { toast(`Only a pick at $${ACE_MAX_PRICE} or under can be the ace; ${e.name} is $${e.price}.`); return; }
+      if (e && e.price > aceMax()) { toast(`Only a pick at $${aceMax()} or under can be the ace; ${e.name} is $${e.price}.`); return; }
       // tapping the ace again clears it, as in the app
       const clearing = ui.lineup.ace === id;
       const next = { ...ui.lineup, ace: clearing ? '' : id };

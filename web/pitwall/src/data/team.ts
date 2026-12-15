@@ -79,7 +79,19 @@ export function contractFor(requested: number, racesLeft: number | null, prior =
   return Math.max(1, Math.min(requested, MAX_CONTRACT_LENGTH, seasonRoom, streakRoom));
 }
 export const EARLY_TERMINATION_RATE = 0.03;
-export const ACE_MAX_PRICE = 200;
+/**
+ * The ace line: the highest price a pick may have and still be the ace. The server decides it per
+ * season (scoringCore `aceMaxPrice`: $200 through 2026, $149 from 2027) and the worker publishes
+ * the current one in the payload (F-158), so no season rule lives in this build. `ACE_MAX_DEFAULT`
+ * is what a payload from before that field means.
+ */
+export const ACE_MAX_DEFAULT = 200;
+let aceLine = ACE_MAX_DEFAULT;
+export const aceMax = (): number => aceLine;
+/** Called when a payload is taken on; anything but a positive number is the default. */
+export function setAceMax(v: unknown): void {
+  aceLine = typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : ACE_MAX_DEFAULT;
+}
 
 export const teamLineup = (t: RealTeam): Lineup => ({ drivers: t.drivers.map((d) => d.driverId), ctor: t.constructor?.constructorId ?? '', ace: t.aceDriverId ?? '' });
 
@@ -200,7 +212,7 @@ export function aceChange(team: RealTeam, target: Lineup, market: MarketPrices):
   if (!target.ace) return { to: '', blocked: null };
   if (!target.drivers.includes(target.ace)) return { to: null, blocked: 'The ace must be on your lineup.' };
   const price = market.drivers[target.ace]?.price ?? Number.POSITIVE_INFINITY;
-  if (price > ACE_MAX_PRICE) return { to: null, blocked: `Only picks priced at $${ACE_MAX_PRICE} or less can be your ace.` };
+  if (price > aceMax()) return { to: null, blocked: `Only picks priced at $${aceMax()} or less can be your ace.` };
   return { to: target.ace, blocked: null };
 }
 

@@ -11,6 +11,7 @@
  * reader-facing check.
  */
 import { runProjections, loadRound } from '../jobs/projections';
+import { resolveSeason } from '../jobs/season';
 import { runOnce } from '../jobs/runner';
 import { FirestoreJobStore } from '../jobs/firestoreStore';
 import { dueJobs } from '../jobs/schedule';
@@ -27,7 +28,6 @@ const plan = args.includes('--plan');
 const EXPECTED_PROJECT = 'f1-app-18077';
 const OWNER = process.env.PW_RUNNER ?? 'forge';
 const TICK_MS = Number(process.env.PW_TICK_MS ?? 5 * 60 * 1000);
-const SEASON = process.env.PW_SEASON ?? '2026';
 const key = process.env.SA_KEY;
 if (!key) { console.error('SA_KEY must point at the service-account key.'); process.exit(2); }
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -87,7 +87,9 @@ const handlers = {
 
 async function tick(): Promise<void> {
   const now = new Date();
-  const round = await loadRound(db, SEASON);
+  // F-158: the server's season, asked every tick, so the switch to a new season needs no restart
+  const season = await resolveSeason(db, now.getTime());
+  const round = season ? await loadRound(db, season) : null;
   let enqueued = 0;
   if (round) {
     for (const job of dueJobs(now, round)) {
@@ -122,7 +124,7 @@ async function tick(): Promise<void> {
       await db.collection('pw_status').doc('worker').set({ lastStaleAlertDay: day }, { merge: true });
     }
   } catch (e) { log(`stale check failed: ${e instanceof Error ? e.message : e}`); }
-  const beat: boolean = await db.collection('pw_status').doc('worker').set({ runner: OWNER, commit, lastTickAt: now.getTime(), round: round?.round ?? null, enqueued, lastRun: run ? { jobId: run.jobId, ok: run.ok, error: run.error, finishedAt: run.finishedAt, counts: run.counts } : null }, { merge: true }).then(() => true, (e: Error) => { log(`heartbeat failed: ${e.message}`); return false; });
+  const beat: boolean = await db.collection('pw_status').doc('worker').set({ runner: OWNER, commit, lastTickAt: now.getTime(), season, round: round?.round ?? null, enqueued, lastRun: run ? { jobId: run.jobId, ok: run.ok, error: run.error, finishedAt: run.finishedAt, counts: run.counts } : null }, { merge: true }).then(() => true, (e: Error) => { log(`heartbeat failed: ${e.message}`); return false; });
   // F-153: a good tick after a failure email, or after a long silence, says so — a stall email is
   // not the last word. Only once the new heartbeat is written: if that write failed the gap would
   // still be there on the next tick and the all-clear would go out every five minutes. A --once run
@@ -140,13 +142,14 @@ async function tick(): Promise<void> {
 
 (async () => {
   if (plan) {
-    const round = await loadRound(db, SEASON);
-    if (!round) { console.log('no current round'); return; }
-    console.log(`round ${round.round}: ${round.sessions.map((s) => `${s.key} ${s.at.toISOString()}`).join(' · ')}`);
+    const season = await resolveSeason(db);
+    const round = season ? await loadRound(db, season) : null;
+    if (!round) { console.log(`no current round (season ${season ?? 'unknown'})`); return; }
+    console.log(`season ${season} round ${round.round}: ${round.sessions.map((s) => `${s.key} ${s.at.toISOString()}`).join(' · ')}`);
     for (const j of dueJobs(new Date(), round)) console.log(`  would queue ${j.id.padEnd(40)} not before ${new Date(j.notBefore).toISOString()}`);
     return;
   }
-  log(`worker ${OWNER} starting (season ${SEASON}, tick ${TICK_MS} ms, commit ${commit ?? '?'})`);
+  log(`worker ${OWNER} starting (season from config/app, tick ${TICK_MS} ms, commit ${commit ?? '?'})`);
   // F-132: a tick has a deadline (watchdog.ts says why 25 min), and three failed ticks in a row
   // end the process so systemd restarts it with a fresh Firestore client. The loop ran eighteen
   // days inside one stuck call before this; the alert is best-effort and gets its own deadline so

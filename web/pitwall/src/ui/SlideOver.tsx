@@ -8,8 +8,7 @@ import { NOT_PUBLISHED } from '../data/coverage';
 import { Compare } from './Compare';
 import { loadOutlook, type Outlook as OutlookDoc } from '../lib/entityApi';
 import { asOfLabel } from '../lib/lock';
-import { SEASON } from '../lib/env';
-import { ACE_MAX_PRICE } from '../data/team';
+import { aceMax } from '../data/team';
 
 function Present({ d }: { d: Entity }) {
   const { payload: p, has, pass, ui, set } = useStore();
@@ -99,10 +98,10 @@ function Outlook({ d }: { d: Entity }) {
   useEffect(() => {
     let live = true;
     setWritten('loading');
-    if (!drv || p.example || pass.access !== 'pass') { setWritten(null); return; }
-    void loadOutlook(SEASON, p.round.number, drv.id).then((o) => { if (live) setWritten(o); });
+    if (!drv || p.example || pass.access !== 'pass' || !p.round.season) { setWritten(null); return; }
+    void loadOutlook(p.round.season, p.round.number, drv.id).then((o) => { if (live) setWritten(o); });
     return () => { live = false; };
-  }, [drv?.id, p.round.number, p.asOf, p.example, pass.access]);
+  }, [drv?.id, p.round.season, p.round.number, p.asOf, p.example, pass.access]);
   // Only drivers carry a fit. The constructor stand-in below is example data, so it may only be
   // shown where the rest of the page is example data too.
   const fit = drv ? drv.fit : [4, 3, 4, 2, 3, 5];
@@ -177,7 +176,7 @@ export function SlideOver() {
           {/* the ace can be moved from wherever a driver of the lineup is shown */}
           {!isCtor(d) && ui.lineup.drivers.includes(d.id) ? (ui.lineup.ace === d.id
             ? <button type="button" className="chip acepill-inline" aria-pressed="true" onClick={() => setAce(d.id)} disabled={!!saving} title="Tap to clear the ace">ACE 2× · clear</button>
-            : <button type="button" className="ghost" onClick={() => setAce(d.id)} disabled={!!saving}>{d.price > ACE_MAX_PRICE ? `Ace needs ≤ ${money(ACE_MAX_PRICE)}` : 'Make ace'}</button>) : null}
+            : <button type="button" className="ghost" onClick={() => setAce(d.id)} disabled={!!saving}>{d.price > aceMax() ? `Ace needs ≤ ${money(aceMax())}` : 'Make ace'}</button>) : null}
         </div>
         {ui.overTab === 'PAST' ? <Past d={d} /> : ui.overTab === 'OUTLOOK' ? <Outlook d={d} /> : ui.overTab === 'MOONSHOT' && !isCtor(d) ? <MoonshotPanel driverId={d.id} driverName={d.name} /> : <Present d={d} />}
       </>

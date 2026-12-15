@@ -85,10 +85,17 @@ function evaluate(state, now = new Date()) {
   const cur = currentRound(state.races);
   const last = state.races.filter((r) => r.status === 'completed').sort((a, b) => Number(b.round) - Number(a.round))[0];
   const parked = state.workerUnit === 'disabled';
+  // F-158: a season is switched months before its opener. Until the next round's first session is
+  // inside PRESEASON_WINDOW_MS, a parked worker and a portal still on last season are a WARN (the
+  // twice-weekly report); inside it they are the FAIL that mails.
+  const curStart = cur ? firstSessionMs(cur) : null;
+  const far = curStart !== null && curStart - t > PRESEASON_WINDOW_MS;
+  const before = curStart !== null ? iso(curStart - PRESEASON_WINDOW_MS) : null;
   const restart = `sudo systemctl enable --now ${state.workerUnitName || 'pitwall-worker'}`;
   const beat = state.worker && state.worker.lastTickAt ? t - state.worker.lastTickAt : null;
   if (beat === null) add('fail', 'worker', 'no heartbeat document');
   else if (beat > 20 * 60 * 1000 && parked && !cur && last) add('ok', 'worker', `parked for the off-season (systemd unit disabled, last tick ${fmtAge(beat)} ago); start it when the next calendar is seeded: ${restart}`);
+  else if (beat > 20 * 60 * 1000 && parked && far) add('warn', 'worker', `the worker is disabled (last tick ${fmtAge(beat)} ago) and round ${cur.round} ${cur.id} is on the calendar; a FAIL from ${before}: ${restart}`);
   else if (beat > 20 * 60 * 1000 && parked) add('fail', 'worker', `the worker is disabled (last tick ${fmtAge(beat)} ago) but ${cur ? `round ${cur.round} ${cur.id} is on the calendar` : 'the registry has no scored round'}: ${restart}`);
   else if (beat > 20 * 60 * 1000) add('fail', 'worker', `last tick ${fmtAge(beat)} ago (should be under 5 min); the worker is hung or stopped`);
   else add('ok', 'worker', `last tick ${fmtAge(beat)} ago, round ${state.worker.round}`);
@@ -104,7 +111,7 @@ function evaluate(state, now = new Date()) {
     // ...but not for ever: the 2027 opener is in early March, and a calendar still unseeded 75 days
     // after the final round (late February) is a WARN in the twice-weekly report (no email).
     const stale = lastAt && t - lastAt > 75 * 24 * HOUR;
-    add(stale ? 'warn' : 'ok', 'round', `off-season: the last round ${last.round} ${last.id} is scored${lastAt ? ` (${fmtAge(t - lastAt)} ago)` : ''}; next season is not in the registry yet${stale ? ' — seed the new calendar (and set PW_SEASON) before the opener' : ''}`);
+    add(stale ? 'warn' : 'ok', 'round', `off-season: the last round ${last.round} ${last.id} is scored${lastAt ? ` (${fmtAge(t - lastAt)} ago)` : ''}; next season is not in the registry yet${stale ? ' — seed the new calendar before the opener' : ''}`);
     const pub = state.newestPublic;
     const pubRound = pub ? (pub.round && typeof pub.round === 'object' ? pub.round.number : pub.round) : null;
     if (!pub) add('warn', 'payload', 'nothing published in pw_public');
@@ -113,8 +120,13 @@ function evaluate(state, now = new Date()) {
   } else {
     add('ok', 'round', `current round ${cur.round} ${cur.id} (${cur.status})`);
     const pub = state.newestPublic;
-    if (!pub) add('fail', 'payload', 'nothing published in pw_public');
-    else {
+    const pubSeason = state.publicSeason || (pub && pub.round && pub.round.season) || null;
+    if (!pub) add(far ? 'warn' : 'fail', 'payload', `nothing published in pw_public${far ? `; a FAIL from ${before}` : ''}`);
+    else if (state.season && pubSeason && String(pubSeason) !== String(state.season)) {
+      // the newest payload is another season's: nothing is published for the round on the calendar
+      const shown = pub.round && typeof pub.round === 'object' ? pub.round.number : pub.round;
+      add(far ? 'warn' : 'fail', 'payload', `portal shows ${pubSeason} round ${shown}; nothing is published for ${state.season} round ${cur.round} ${cur.id}${far ? ` (a FAIL from ${before})` : ''}`);
+    } else {
       const pubRound = pub.round && typeof pub.round === 'object' ? pub.round.number : pub.round;
       const pubName = pub.round && pub.round.name ? pub.round.name : '?';
       const age = t - ms(pub.asOf);
@@ -266,6 +278,31 @@ const ACKNOWLEDGED_DRIFT = {
   britain_2026: { why: 'post-race penalty (Sainz); no raceSnapshots for this race, so it cannot be corrected', diffs: ['bearman scored P13, now P12', 'ocon scored P14, now P13', 'perez scored P15, now P14', 'antonelli scored P16, now P15', 'bottas scored P17, now P16', 'sainz scored P12, now P17'] },
 };
 
+/** F-158: how long before a round's first session a parked worker or an unpublished round becomes a FAIL. */
+const PRESEASON_WINDOW_MS = 21 * 24 * HOUR;
+
+/** The first dated session of a race, in ms; null when the schedule has none. */
+function firstSessionMs(race) {
+  const times = Object.values((race && race.schedule) || {}).map(ms).filter((v) => typeof v === 'number' && Number.isFinite(v));
+  return times.length ? Math.min(...times) : null;
+}
+
+/**
+ * F-158: the season the check looks at — `config/app.currentSeason`, else read off the calendar by
+ * the server's own rule (functions/src/season/current.ts): the season of the most recent race, not
+ * cancelled, whose start has passed, else of the earliest one to come. Null with no dated race.
+ */
+function seasonFrom(config, races, now = Date.now()) {
+  const year = (v) => { const s = typeof v === 'number' && Number.isInteger(v) ? String(v) : v; return typeof s === 'string' && /^\d{4}$/.test(s) ? s : null; };
+  const pinned = year(config && config.currentSeason);
+  if (pinned) return pinned;
+  const dated = (races || []).map((r) => ({ season: year(r.seasonId), status: r.status, at: ms(r.raceAt) })).filter((r) => r.season && r.status !== 'cancelled' && typeof r.at === 'number' && Number.isFinite(r.at));
+  const started = dated.filter((r) => r.at <= now).sort((a, b) => b.at - a.at);
+  if (started.length) return started[0].season;
+  const coming = dated.sort((a, b) => a.at - b.at);
+  return coming.length ? coming[0].season : null;
+}
+
 /** The reason a race's differences are acknowledged, or null when they are not exactly the acknowledged set. */
 function acknowledgedDrift(raceId, diffs, table = ACKNOWLEDGED_DRIFT) {
   const a = Object.prototype.hasOwnProperty.call(table, raceId) ? table[raceId] : null;
@@ -315,4 +352,4 @@ function resultDiffs(stored, provider, numberToId) {
   return diffs;
 }
 
-module.exports = { SESSION_KEYS, currentRound, pairRounds, sessionDrift, resultDiffs, acknowledgedDrift, ACKNOWLEDGED_DRIFT, isDeepRun, carMapFor, evaluate, render, fmtAge, oneLine };
+module.exports = { PRESEASON_WINDOW_MS, firstSessionMs, seasonFrom, SESSION_KEYS, currentRound, pairRounds, sessionDrift, resultDiffs, acknowledgedDrift, ACKNOWLEDGED_DRIFT, isDeepRun, carMapFor, evaluate, render, fmtAge, oneLine };

@@ -1,3 +1,4 @@
+import type { Basis } from './season';
 /**
  * Page payload shapes. Today they are filled by data/example.ts; the forge worker will publish
  * the same shapes to pw_public / pw_pages (F-070, F-072), so pages never change when real data lands.
@@ -68,7 +69,12 @@ export interface SeasonRow { id: string; points: number; projected: number; star
 export interface Payload {
   example: boolean;
   asOf: string;
-  round: { number: number; name: string; firstSession: string; locksIn: string; circuit: string };
+  /** `season` is absent on the example set and on a payload whose season could not be read */
+  round: { season?: string; number: number; name: string; firstSession: string; locksIn: string; circuit: string };
+  /** F-158: which seasons the numbers come from; null on older payloads */
+  basis?: Basis | null;
+  /** F-158: the season's ace line, as the server applies it; absent on older payloads */
+  aceMax?: number | null;
   rounds: string[];
   budget: number;
   teams: Record<string, Team>;

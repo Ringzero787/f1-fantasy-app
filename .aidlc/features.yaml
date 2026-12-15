@@ -2055,7 +2055,8 @@ features:
       - build
   - id: F-158
     name: "UC: portal, worker and ops check follow the current season"
-    status: planned
+    summary: "Pit Wall reads the season from config/app.currentSeason with no year in the code; a new season is projected from the one before at half weight and the portal says so; the ace line rides in the payload; the ops check warns before and fails inside three weeks of a round with nothing published"
+    status: implemented
     spec: .aidlc/specs/F-158.md
     created_at: 2026-11-17
     keywords:

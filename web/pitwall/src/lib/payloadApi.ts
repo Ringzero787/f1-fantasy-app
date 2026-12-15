@@ -10,6 +10,7 @@
  * worker has not started publishing yet must leave the page rendering, not crash it.
  */
 import { firestore } from './firebase';
+import { payloadSeason, toBasis } from '../data/season';
 import type { CircuitReport, Constructor, Driver, MapFrame, NewsItem, NewsKind, PaceRow, Payload, Rival, SeasonRow, SessionMap, SessionWeather, Team, WeatherMap } from '../data/types';
 
 const NEWS_KINDS: readonly NewsKind[] = ['PENALTY', 'UPGRADE', 'WEATHER', 'RELIABILITY', 'CONTRACT', 'REGULATION', 'PRACTICE', 'QUALIFYING', 'RACE', 'NEWS'];
@@ -114,7 +115,7 @@ const objects = (v: unknown): Array<Record<string, unknown>> =>
   (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object') : []);
 
 /** Coerce a published document into a Payload. Anything missing becomes an empty, honest value. */
-export function toPayload(raw: Record<string, unknown>): Payload {
+export function toPayload(raw: Record<string, unknown>, docId = ''): Payload {
   const round = (raw.round && typeof raw.round === 'object' ? raw.round : {}) as Record<string, unknown>;
   const league = (raw.league && typeof raw.league === 'object' ? raw.league : {}) as Record<string, unknown>;
   const teamsRaw = (raw.teams && typeof raw.teams === 'object' ? raw.teams : {}) as Record<string, unknown>;
@@ -128,6 +129,7 @@ export function toPayload(raw: Record<string, unknown>): Payload {
     example: raw.example === true,
     asOf: str(raw.asOf),
     round: {
+      ...(payloadSeason(round.season, docId) ? { season: payloadSeason(round.season, docId)! } : {}),
       number: num(round.number), name: str(round.name), firstSession: str(round.firstSession),
       locksIn: str(round.locksIn), circuit: str(round.circuit),
     },
@@ -146,6 +148,8 @@ export function toPayload(raw: Record<string, unknown>): Payload {
     // a row needs a driver and at least one start; a zero-start row would draw an average of nothing
     pace: objects(raw.pace).map(toPace).filter((r) => r.id && r.starts > 0),
     season: objects(raw.season).map(toSeason).filter((r) => r.id),
+    basis: toBasis(raw.basis),
+    aceMax: typeof raw.aceMax === 'number' && Number.isFinite(raw.aceMax) && raw.aceMax > 0 ? raw.aceMax : null,
   };
 }
 
@@ -160,7 +164,7 @@ export async function loadPayload(hasPass: boolean): Promise<Payload | null> {
     const snap = await m.getDocs(m.query(m.collection(db, hasPass ? 'pw_pages' : 'pw_public'), m.orderBy('asOf', 'desc'), m.limit(1)));
     const doc = snap.docs[0];
     if (!doc) return null;
-    const payload = toPayload(doc.data() as Record<string, unknown>);
+    const payload = toPayload(doc.data() as Record<string, unknown>, doc.id);
     return payload.drivers.length ? payload : null;
   } catch {
     // Offline, refused by the rules, or nothing published: the caller falls back to the example set.

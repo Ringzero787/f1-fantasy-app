@@ -5,7 +5,8 @@
  * `transactions` log the app also writes.
  */
 import { callable, firestore } from './firebase';
-import { SEASON } from './env';
+import { currentSeason } from './seasonApi';
+import { pinnedSeason } from '../data/season';
 import type { MarketPrices, Plan, RealTeam, RosterConstructor, RosterDriver, Step } from '../data/team';
 
 const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -70,15 +71,15 @@ export function teamFromDoc(id: string, t: Record<string, unknown>): RealTeam {
 /**
  * Prices, and the season clock the server stamps purchases on: completed races (lockouts and streaks
  * are counted in them) and the races still to run, which no contract may outlast (F-169). The season
- * is the one the server scores (`config/app.currentSeason`, pinned by the rollover), else this
- * build's; then one equality query on it — about 24 public documents — instead of a status filter.
+ * is the one the server scores (lib/seasonApi.ts `currentSeason`, F-158); then one equality query on it — about 24 public documents — instead of a status filter.
  */
 export async function loadMarket(): Promise<MarketPrices & { completedRaces: number }> {
   const { m, db } = await firestore();
-  const season = await m.getDoc(m.doc(db, 'config', 'app')).then((d) => pinnedSeason(d.data()?.currentSeason)).catch(() => null) ?? SEASON;
+  const season = await currentSeason();
   const [drivers, ctors, races] = await Promise.all([
     m.getDocs(m.collection(db, 'drivers')), m.getDocs(m.collection(db, 'constructors')),
-    m.getDocs(m.query(m.collection(db, 'races'), m.where('seasonId', '==', season))),
+    // no season (unreadable): no races, which seasonClock reads as no cap; the server still enforces its own
+    season ? m.getDocs(m.query(m.collection(db, 'races'), m.where('seasonId', '==', season))) : Promise.resolve({ docs: [] as Array<{ data(): Record<string, unknown> }> }),
   ]);
   const out: MarketPrices = { drivers: {}, constructors: {} };
   drivers.forEach((d) => { const x = d.data(); out.drivers[d.id] = { price: num(x.price), name: typeof x.name === 'string' ? x.name : d.id, isActive: x.isActive !== false }; });
@@ -86,11 +87,7 @@ export async function loadMarket(): Promise<MarketPrices & { completedRaces: num
   return { ...out, ...seasonClock(races.docs.map((d) => d.data())) };
 }
 
-/** The server's seasonId(): a four-digit year as a string or integer, else null. */
-export function pinnedSeason(v: unknown): string | null {
-  const s = typeof v === 'number' && Number.isInteger(v) ? String(v) : v;
-  return typeof s === 'string' && /^\d{4}$/.test(s) ? s : null;
-}
+export { pinnedSeason };
 
 /** Pure: the server's getSeasonClock over one season's race documents. No races: no cap. */
 export function seasonClock(races: ReadonlyArray<{ status?: unknown }>): { completedRaces: number; racesLeft: number | null } {

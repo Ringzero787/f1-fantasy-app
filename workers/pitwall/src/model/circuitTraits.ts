@@ -57,6 +57,9 @@ export const CIRCUIT_TRAITS: Record<string, CircuitTraits> = Object.fromEntries(
   T('las_vegas', 'Las Vegas', 'street', 'high', 50, 6.201, 5, 3, 4, 3, 1, 20, '1 stop'),
   T('lusail', 'Lusail', 'permanent', 'high', 57, 5.419, 3, 2, 2, 2, 5, 21, '2 stops, tyre limit'),
   T('yas_marina', 'Yas Marina', 'permanent', 'medium', 58, 5.281, 4, 3, 3, 2, 2, 21, '1 stop'),
+  // new on the 2027 calendar (F-158)
+  T('portimao', 'Portimão', 'permanent', 'medium', 66, 4.653, 3, 3, 3, 2, 4, 21, '1 to 2 stops'),
+  T('istanbul', 'Istanbul', 'permanent', 'medium', 58, 5.338, 3, 3, 4, 3, 5, 21, '2 stops'),
 ].map((t) => [t.id, t]));
 
 export const traitsOf = (circuitId: string): CircuitTraits | undefined => CIRCUIT_TRAITS[circuitId];
