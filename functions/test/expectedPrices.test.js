@@ -144,13 +144,13 @@ test('a correction doubles an ace by the line of the race\'s season', () => {
   const team = { drivers: [{ driverId: 'hadjar', racesHeld: 2, pointsScored: 40 }], constructor: null, totalPoints: 100, lockedPoints: 0 };
   const deltas = new Map([['hadjar', { race: -3, quali: 0, sprint: 0 }]]);
   // the same ace at $181 before the race: doubled under 2026's line (and by default), single under 2027's
-  const at = (aceMax) => planTeamCorrection(snap, team, deltas, () => 181, undefined, aceMax).entityDelta.hadjar;
+  const at = (aceMax) => planTeamCorrection(snap, team, deltas, () => 181, undefined, undefined, aceMax).entityDelta.hadjar;
   assert.equal(at(core.aceMaxPrice('2026')), -6);
   assert.equal(planTeamCorrection(snap, team, deltas, () => 181).entityDelta.hadjar, -6);
   assert.equal(at(core.aceMaxPrice('2027')), -3);
   // $149 is the last price that can be the ace in 2027
-  assert.equal(planTeamCorrection(snap, team, deltas, () => 149, undefined, core.aceMaxPrice('2027')).entityDelta.hadjar, -6);
-  assert.equal(planTeamCorrection(snap, team, deltas, () => 150, undefined, core.aceMaxPrice('2027')).entityDelta.hadjar, -3);
+  assert.equal(planTeamCorrection(snap, team, deltas, () => 149, undefined, undefined, core.aceMaxPrice('2027')).entityDelta.hadjar, -6);
+  assert.equal(planTeamCorrection(snap, team, deltas, () => 150, undefined, undefined, core.aceMaxPrice('2027')).entityDelta.hadjar, -3);
 });
 
 test('a board reads earlier seasons and only the earlier rounds of its own', () => {

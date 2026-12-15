@@ -712,6 +712,49 @@ export async function syncLeaguesForRace(
   return affectedLeagues;
 }
 
+/**
+ * F-173: league standings after a correction to a race that is NOT the latest scored one. Season
+ * totals come from the team docs and every member is re-ranked, but without a raceId, so
+ * `previousRank` and the movement arrows (which belong to the newest race) stay as they are, and
+ * `lastRacePoints` / `lastRaceId` are not touched. The corrected race's own weekend leaderboard is
+ * rewritten (only where the league already has one) and race wins re-counted. A user whose team has
+ * no snapshot for the race keeps the points the stored leaderboard gave them.
+ */
+export async function syncLeaguesForPastRace(
+  raceId: string,
+  race: Omit<RaceMeta, 'raceId'>,
+  pointsUpdates: { leagueId: string; userId: string; points: number }[],
+): Promise<string[]> {
+  const leagues = [...new Set(pointsUpdates.map((u) => u.leagueId).filter(Boolean))].filter(keepUsableLeague);
+  for (const leagueId of leagues) {
+    const leagueRef = db.collection('leagues').doc(leagueId);
+    const [teamsSnap, membersSnap, stored] = await Promise.all([
+      db.collection('fantasyTeams').where('leagueId', '==', leagueId).get(),
+      leagueRef.collection('members').get(),
+      leagueRef.collection('raceResults').doc(raceId).get(),
+    ]);
+    const totals = new Map<string, { totalPoints: number; moonshotPoints: number }>();
+    for (const t of teamsSnap.docs) {
+      const team = t.data();
+      if (!team.userId) continue;
+      const cur = totals.get(team.userId) ?? { totalPoints: 0, moonshotPoints: 0 };
+      totals.set(team.userId, { totalPoints: cur.totalPoints + memberSeasonTotal(team), moonshotPoints: cur.moonshotPoints + moonshotShare(team) });
+    }
+    const memberOps = membersSnap.docs.filter((m) => totals.has(m.id)).map((m) => ({ ref: m.ref, data: totals.get(m.id)! }));
+    await commitInBatches(memberOps);
+    await rankLeagueMembers(leagueId); // no raceId: rank only, previousRank stays the newest race's
+    if (stored.exists) {
+      const fallback = new Map<string, number>();
+      for (const e of (stored.data()?.entries ?? []) as Array<{ userId?: string; points?: number }>) {
+        if (e && typeof e.userId === 'string' && typeof e.points === 'number') fallback.set(e.userId, e.points);
+      }
+      const freshMembers = await leagueRef.collection('members').get();
+      await writeLeagueRaceResult(db, leagueId, { raceId, ...race }, teamsSnap.docs, freshMembers.docs, fallback);
+    }
+  }
+  return leagues;
+}
+
 export const onRaceCompleted = functions
   .runWith({ timeoutSeconds: 540 })
   .firestore.document('races/{raceId}')
