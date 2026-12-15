@@ -10,7 +10,7 @@
  *
  * Pure. 22 drivers choose 5 is 26k combinations, times eleven constructors: fine in a browser.
  */
-import { ACE_MAX_PRICE } from './team';
+import { aceMax } from './team';
 
 export interface SnapshotRoster { drivers: Array<{ driverId: string; currentPrice: number }>; constructor: { constructorId: string; currentPrice: number } | null; aceDriverId: string | null }
 export interface Snapshot { raceId: string; round: number; roster: SnapshotRoster; /** points per phase as scored, summed by the caller */ points: number }
@@ -18,12 +18,11 @@ export interface Scored { id: string; ctor: boolean; points: number; price: numb
 export interface Best { points: number; drivers: string[]; ctor: string; ace: string | null }
 export interface HindsightRow { raceId: string; round: number; actual: number; best: number; /** 0..100 */ share: number; bestLineup: Best; spend: number }
 
-/** the app's ace cap, one constant */
-export const ACE_CAP = ACE_MAX_PRICE;
 const SLOTS = 5;
 
 /** The best lineup the spend could buy for that weekend, with hindsight. */
-export function bestLineup(scored: Scored[], spend: number, aceCap = ACE_CAP): Best | null {
+/** `aceCap` defaults to the season's ace line (team.ts `aceMax`, from the payload). */
+export function bestLineup(scored: Scored[], spend: number, aceCap = aceMax()): Best | null {
   const drivers = scored.filter((x) => !x.ctor).sort((a, b) => b.points - a.points);
   const ctors = scored.filter((x) => x.ctor);
   if (drivers.length < SLOTS || ctors.length === 0) return null;

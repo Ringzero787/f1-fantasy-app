@@ -1,5 +1,5 @@
 import { OPEN_SEAT, money, shortName, shortTeamName } from '../data/logic';
-import { ACE_MAX_PRICE, TEAM_SIZE, type Plan } from '../data/team';
+import { aceMax, TEAM_SIZE, type Plan } from '../data/team';
 import { useStore } from '../state';
 import { Pill, TeamBar, UndercutGlyph } from './bits';
 import { useMoonshot } from '../lib/moonshotStore';
@@ -32,7 +32,7 @@ export function RealRoster() {
         // The ACE pill sits on the tile as in the app: filled on the ace (tap to clear), outlined on a
         // pick that may be the ace (tap to set), absent over the cap. It is a sibling of the tile
         // button, drawn over its corner, because a button may not contain a button.
-        const canAce = price <= ACE_MAX_PRICE;
+        const canAce = price <= aceMax();
         return (
           <span key={id} className="dtw">
           <button type="button" className="dt" aria-pressed={ui.slot === id} aria-label={`${name}, ${money(price)}${ace ? ', ace' : ''}${own ? '' : ', new'}. Show swaps`} onClick={() => toggleSlot(id)}>

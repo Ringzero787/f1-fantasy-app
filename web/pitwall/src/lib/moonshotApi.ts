@@ -4,7 +4,7 @@
  * multiplier is read from `moonshotModels/{raceId}`, which the rules open to any signed-in user.
  */
 import { callable, firestore } from './firebase';
-import { SEASON } from './env';
+import { currentSeason } from './seasonApi';
 import { toCall, toLiveDoc, type BoardCall, type LivePositionsDoc, type MoonshotCall, type MoonshotMenu, type MoonshotModelDoc, type MoonshotQuote, type PredictionType, type StakeCurrency } from '../data/moonshot';
 
 /**
@@ -26,7 +26,9 @@ export interface CurrentRace { raceId: string; round: number; name: string; stat
 /** The round being run, else the next one — the same choice loadAccount makes; the id is what the callables need. */
 export async function loadCurrentRace(): Promise<CurrentRace | null> {
   const { m, db } = await firestore();
-  const snap = await m.getDocs(m.query(m.collection(db, 'races'), m.where('seasonId', '==', SEASON), m.where('status', 'in', ['in_progress', 'upcoming']), m.orderBy('round'), m.limit(3))).catch(() => null);
+  const season = await currentSeason();
+  if (!season) return null;
+  const snap = await m.getDocs(m.query(m.collection(db, 'races'), m.where('seasonId', '==', season), m.where('status', 'in', ['in_progress', 'upcoming']), m.orderBy('round'), m.limit(3))).catch(() => null);
   const docs: Array<Record<string, unknown> & { id: string }> = (snap?.docs ?? []).map((d) => ({ ...(d.data() as Record<string, unknown>), id: d.id }));
   const race = docs.find((r) => r.status === 'in_progress') ?? docs[0];
   if (!race || typeof race.round !== 'number') return null;
@@ -68,7 +70,9 @@ export async function fetchBoard(leagueId: string, raceId: string): Promise<Boar
 /** One team's calls this season — the rules let an owner list their own. */
 export async function loadTeamCalls(uid: string, teamId: string): Promise<MoonshotCall[]> {
   const { m, db } = await firestore();
-  const snap = await m.getDocs(m.query(m.collection(db, 'moonshots'), m.where('userId', '==', uid), m.where('teamId', '==', teamId), m.where('seasonId', '==', SEASON)));
+  const season = await currentSeason();
+  if (!season) return [];
+  const snap = await m.getDocs(m.query(m.collection(db, 'moonshots'), m.where('userId', '==', uid), m.where('teamId', '==', teamId), m.where('seasonId', '==', season)));
   return snap.docs.map((d) => toCall(d.id, d.data() as Record<string, unknown>)).sort((a, b) => (b.roundNumber ?? 0) - (a.roundNumber ?? 0));
 }
 

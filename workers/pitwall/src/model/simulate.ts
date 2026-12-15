@@ -26,7 +26,8 @@ export interface SimOptions {
 }
 export const DEFAULT_SIM: SimOptions = { runs: 10000, seed: 20260919, carSd: 1.5, qualiSd: 2.2, chaosRate: 0.3, chaosFactor: 1.25, gridWeight: 0.25 };
 
-export interface SimContext { totalLaps: number; round: number; hasSprint: boolean; prices: Map<string, number> }
+/** `seasonId` reaches scoring: rounds repeat every season and a rule may start in one (F-151, F-158). */
+export interface SimContext { totalLaps: number; round: number; seasonId?: string; hasSprint: boolean; prices: Map<string, number> }
 
 function order<T>(items: T[], score: (t: T) => number): T[] {
   return items.map((t) => ({ t, s: score(t) })).sort((a, b) => a.s - b.s).map((x) => x.t);

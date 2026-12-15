@@ -15,7 +15,6 @@ const m = {
   getDocs: (q: { path: string; parts: string[] }) => { calls.push(`getDocs ${q.path} ${q.parts.join(' ')}`); return getDocsImpl(q); },
 };
 vi.mock('./firebase', () => ({ firestore: async () => ({ m, db: {} }), callable: async () => () => ({}) }));
-vi.mock('./env', () => ({ SEASON: '2026' }));
 const fetchBoard = vi.fn();
 const loadCurrentRace = vi.fn();
 vi.mock('./moonshotApi', () => ({ fetchBoard: (...a: unknown[]) => fetchBoard(...a), loadCurrentRace: () => loadCurrentRace() }));

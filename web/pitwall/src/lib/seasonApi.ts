@@ -1,23 +1,55 @@
 /**
- * F-155: is the portal reading a season that is over? `config/app` (signed-in read) names the
- * server's current season; the opener is round 1 of it (races are public). A failed read is "not
- * off-season": the round on screen stays, as before this check existed.
+ * F-158: the server's season, asked once per page load, and (F-155) whether the payload on screen
+ * belongs to a season that is over.
+ *
+ * `config/app` (signed-in read) names the season; when the field is absent it is read off the race
+ * calendar (races are public). A failed read is "unknown" and is asked again next time: callers
+ * then run no season query at all, which shows as nothing rather than as last year's data.
  */
 import { firestore } from './firebase';
-import { SEASON } from './env';
 import { offSeason, type OffSeason } from '../data/offseason';
+import { pinnedSeason, seasonFromRaces } from '../data/season';
 
 const toMs = (v: unknown): number | null => {
   const t = v as { toMillis?: () => number } | null;
   return t && typeof t.toMillis === 'function' ? t.toMillis() : null;
 };
 
-export async function loadOffSeason(): Promise<OffSeason | null> {
+let asked: Promise<string | null> | null = null;
+
+async function readSeason(): Promise<string | null> {
+  const { m, db } = await firestore();
+  const cfg = await m.getDoc(m.doc(db, 'config', 'app'));
+  const pinned = pinnedSeason(cfg.data()?.currentSeason);
+  if (pinned) return pinned;
+  const snap = await m.getDocs(m.collection(db, 'races'));
+  return seasonFromRaces(snap.docs.map((d) => { const r = d.data() as Record<string, unknown>; return { seasonId: r.seasonId, status: r.status, raceMs: toMs((r.schedule as Record<string, unknown> | undefined)?.race) }; }));
+}
+
+/** The season the server is in; null when it cannot be read (not remembered, so the next call asks again). */
+export function currentSeason(): Promise<string | null> {
+  if (!asked) {
+    const p = readSeason().catch(() => null);
+    asked = p;
+    void p.then((s) => { if (s === null && asked === p) asked = null; });
+  }
+  return asked;
+}
+
+/** For tests and sign-out: forget the season that was read. */
+export function forgetSeason(): void { asked = null; }
+
+/**
+ * Is the payload on screen for a season that is over? `shown` is the season the payload names. The
+ * opener is round 1 of the server's season. A failed read is "not off-season": the round on screen
+ * stays, as before this check existed.
+ */
+export async function loadOffSeason(shown: string | null): Promise<OffSeason | null> {
   try {
-    const { m, db } = await firestore();
-    const cfg = await m.getDoc(m.doc(db, 'config', 'app'));
-    const state = offSeason(cfg.data()?.currentSeason, SEASON);
+    if (!shown) return null;
+    const state = offSeason(await currentSeason(), shown);
     if (!state) return null;
+    const { m, db } = await firestore();
     // equality only (no composite index needed); a season is ~24 documents
     const snap = await m.getDocs(m.query(m.collection(db, 'races'), m.where('seasonId', '==', state.next))).catch(() => null);
     const races = (snap?.docs ?? []).map((d) => d.data() as Record<string, unknown>).filter((x) => typeof x.round === 'number');

@@ -1,17 +1,20 @@
 /**
  * Run the projections job against production. READ-ONLY unless --apply is given.
  *
- *   SA_KEY=… node dist/workers/pitwall/src/cli/project.js [--apply] [--session=fp1] [--season=2026]
+ *   SA_KEY=… node dist/workers/pitwall/src/cli/project.js [--apply] [--session=fp1] [--season=YYYY]
+ *
+ * Without --season it runs the server's current season (jobs/season.ts, F-158).
  *
  * Reads only the collections in model/inputs.ts (ADR-001). With --apply it writes the two payload
  * documents and one projection snapshot, all in pw_* collections that no client can touch.
  */
 import { runProjections } from '../jobs/projections';
+import { resolveSeason } from '../jobs/season';
 
 const args = process.argv.slice(2);
 const flag = (name: string, fallback: string) => (args.find((a) => a.startsWith(`--${name}=`)) ?? `--${name}=${fallback}`).split('=')[1];
 const apply = args.includes('--apply');
-const season = flag('season', '2026');
+const seasonFlag = flag('season', '');
 const sessionKey = flag('session', 'daily');
 
 const EXPECTED_PROJECT = 'f1-app-18077';
@@ -26,10 +29,12 @@ const admin = require(require.resolve('firebase-admin', { paths: ['/data/f1-app/
 admin.initializeApp({ credential: admin.credential.cert(cred), projectId: EXPECTED_PROJECT });
 
 (async () => {
+  const season = seasonFlag || await resolveSeason(admin.firestore());
+  if (!season) { console.error('No season: config/app.currentSeason is not set and there is no race to read it from.'); process.exit(2); }
   const run = await runProjections(admin.firestore(), { season, sessionKey, apply });
   const pad = (s: string | number, n: number) => String(s).padStart(n);
   console.log(`${apply ? 'APPLY' : 'DRY RUN'} · season ${run.season} round ${run.round} (${run.raceId}) · session ${run.sessionKey}`);
-  console.log(`${run.counts.pastRaces} completed races used · ${run.counts.drivers} drivers · ${run.counts.constructors} constructors\n`);
+  console.log(`${run.counts.pastRaces} completed races used (${run.basis.races} of ${run.basis.season}${run.basis.carriedSeason ? `, ${run.basis.carriedRaces} carried from ${run.basis.carriedSeason}` : ''}) · ${run.counts.drivers} drivers · ${run.counts.constructors} constructors\n`);
   const drivers = run.projections.filter((p) => p.entityType === 'driver').sort((a, b) => b.median - a.median);
   console.log('DRIVER        FLOOR   MED  CEIL   WIN  PODIUM  TOP10   DNF   d$');
   for (const p of drivers) console.log(`${p.entityId.padEnd(12)} ${pad(p.floor.toFixed(0), 5)} ${pad(p.median.toFixed(0), 5)} ${pad(p.ceiling.toFixed(0), 5)} ${pad((p.pWin * 100).toFixed(0) + '%', 5)} ${pad((p.pPodium * 100).toFixed(0) + '%', 7)} ${pad((p.pTop10 * 100).toFixed(0) + '%', 6)} ${pad((p.pDnf * 100).toFixed(0) + '%', 5)} ${pad(p.expectedPriceChange.toFixed(0), 4)}`);

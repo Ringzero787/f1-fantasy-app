@@ -18,7 +18,6 @@
  * answer is never kept, so the next visit asks again. Everything belongs to one account.
  */
 import { firestore } from './firebase';
-import { SEASON } from './env';
 import { loadLeagueDoc, loadLeagueView, type LeagueView } from './leagueApi';
 import { fetchBoard, loadCurrentRace, type CurrentRace } from './moonshotApi';
 import { toActivity, toRaceResult, type ActivityEntry, type LeagueRaceResultDoc } from '../data/leagueResults';
@@ -105,8 +104,8 @@ export const readSnapshot = (teamId: string, raceId: string): Promise<RaceSnapsh
   }, (v) => (v ? FOREVER : 0));
 
 /** The league's Pit Wall document for the published round (ownership); null until the worker publishes one. */
-export const readOwnership = (leagueId: string, round: number): Promise<LeagueDoc | null> =>
-  cached('ownership', `${leagueId}:${round}`, () => loadLeagueDoc(leagueId, SEASON, round), (v) => (v ? FOREVER : 0));
+export const readOwnership = (leagueId: string, season: string | undefined, round: number): Promise<LeagueDoc | null> =>
+  (season ? cached('ownership', `${leagueId}:${season}:${round}`, () => loadLeagueDoc(leagueId, season, round), (v) => (v ? FOREVER : 0)) : Promise.resolve(null));
 
 export interface LeagueBoard { round: number; raceName: string; calls: BoardCall[] }
 
@@ -115,7 +114,7 @@ export const boardKeep = (b: LeagueBoard | null): number => (!b ? 0 : b.calls.le
 
 /** This round's locked (and, after the race, settled) calls, per league and race, decided on the server clock. */
 export async function readBoard(leagueId: string): Promise<LeagueBoard | null> {
-  const race = await cached<CurrentRace | null>('race', SEASON, () => loadCurrentRace(), (r) => (r ? SHORT_MS : 0));
+  const race = await cached<CurrentRace | null>('race', 'current', () => loadCurrentRace(), (r) => (r ? SHORT_MS : 0));
   if (!race) return null;
   return cached('board', `${leagueId}:${race.raceId}`, async () => ({ round: race.round, raceName: race.name, calls: await fetchBoard(leagueId, race.raceId) }), boardKeep);
 }

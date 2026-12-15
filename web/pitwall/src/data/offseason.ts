@@ -1,10 +1,10 @@
 /**
- * F-155: the portal's off-season state. From the day of the season rollover (F-150), when
- * `config/app.currentSeason` moves past the season this build reads (`SEASON` in lib/env.ts), every
- * team has been reset for the next season while the published payload is still last season's final
- * round: its projections, lineup advice and league line would be advice for teams that no longer
- * exist. So the portal shows this state instead, until a build reading the new season (F-158 moves
- * SEASON and the worker's PW_SEASON) is deployed — no deploy is needed on the rollover day itself.
+ * F-155: the portal's off-season state. From the day the season is switched, when
+ * `config/app.currentSeason` moves past the season of the newest published payload, every team has
+ * been reset for the next season while that payload is still last season's final round: its
+ * projections, lineup advice and league line would be advice for teams that no longer exist. So the
+ * portal shows this state instead, until the worker publishes the new season's first round (F-158:
+ * neither a build nor an environment edit is needed, the worker follows the same field).
  */
 export interface Opener { name: string; raceMs: number | null }
 export interface OffSeason { ended: string; next: string; opener: Opener | null }

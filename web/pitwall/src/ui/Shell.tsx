@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { bank, money, projectedLineup } from '../data/logic';
 import type { Account } from '../lib/account';
 import { aceFreezeLine, asOfLabel, isStale, seasonFinal } from '../lib/lock';
+import { basisLine } from '../data/season';
 import { PREVIEW } from '../lib/env';
 import { PAGES, type PageName } from '../lib/router';
 import { toggleTheme } from '../lib/theme';
@@ -68,6 +69,8 @@ export function ContextBar({ page, account, onSignOut }: { page: PageName; accou
           <span className="mut only-wide">Proj</span><span className="num only-wide">{(() => { const q = projectedLineup(p, ui.lineup); return q.complete ? `${q.points} pts` : '—'; })()}</span>
         </div>
       </div>
+      {/* F-158: while a season leans on the one before, say so above every page */}
+      {basisLine(p.basis) ? <div className="ctxrow" role="note"><span className="mut" style={{ fontSize: 11 }}>{basisLine(p.basis)}</span></div> : null}
       <nav className="tabs" role="tablist" aria-label="Pit Wall pages">
         {PAGES.map((x) => <button key={x} type="button" role="tab" aria-selected={page === x} onClick={() => go(x)}>{x}</button>)}
       </nav>

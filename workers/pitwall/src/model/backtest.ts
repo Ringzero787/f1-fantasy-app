@@ -69,7 +69,7 @@ export function backtest(h: History, opts: { minTrain?: number; sim?: Partial<Si
   const storedByRace = actualByRace;
   const rescored = new Map<string, Map<string, number>>();
   for (const race of h.races) {
-    const s = scoreWeekend(race.raceResults, race.qualifyingResults, race.sprintResults, { totalLaps: race.totalLaps, round: race.round });
+    const s = scoreWeekend(race.raceResults, race.qualifyingResults, race.sprintResults, { totalLaps: race.totalLaps, round: race.round, seasonId: race.season });
     pricingByRace.set(race.id, s.pricingPoints);
     rescored.set(race.id, s.points);
     const stored = storedByRace.get(race.id);
@@ -95,7 +95,7 @@ export function backtest(h: History, opts: { minTrain?: number; sim?: Partial<Si
     const retiredCars = new Set([...new Set(target.raceResults.map((r) => r.constructorId))].filter((c) => target.raceResults.filter((r) => r.constructorId === c).every((r) => retiredDrivers.has(r.driverId))));
     const priceInfo = priceByRace.get(target.id) ?? new Map();
     const prices = new Map<string, number>([...priceInfo].map(([id, p]) => [id, p.prev]));
-    const proj = simulate(estimateForm(past, entrants, opts.form ?? DEFAULT_FORM), { totalLaps: target.totalLaps, round: target.round, hasSprint: target.hasSprint, prices }, { ...sim, seed: sim.seed + k });
+    const proj = simulate(estimateForm(past, entrants, opts.form ?? DEFAULT_FORM), { totalLaps: target.totalLaps, round: target.round, seasonId: target.season, hasSprint: target.hasSprint, prices }, { ...sim, seed: sim.seed + k });
     const gridMean = new Map<string, number>();
     for (const type of ['driver', 'constructor'] as const) {
       const vals = past.flatMap((r) => [...(actualByRace.get(r.id) ?? [])].filter(([id]) => (type === 'constructor') === r.raceResults.some((x) => x.constructorId === id)).map(([, v]) => v));

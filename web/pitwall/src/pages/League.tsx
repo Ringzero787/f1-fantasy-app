@@ -431,9 +431,9 @@ function OwnershipTile({ ctx, rivalId }: { ctx: Ctx; rivalId: string | null }) {
     let live = true;
     if (ctx.ex) { setOwn({ leagueId: 'example', round: p.round.number, name: '', size: ctx.ex.teams.length, ownership: ctx.ex.ownership, teams: [] }); return; }
     setOwn('loading');
-    void readOwnership(ctx.leagueId, p.round.number).then((d) => { if (live) setOwn(d); });
+    void readOwnership(ctx.leagueId, p.round.season, p.round.number).then((d) => { if (live) setOwn(d); });
     return () => { live = false; };
-  }, [ctx.ex, ctx.leagueId, p.round.number]);
+  }, [ctx.ex, ctx.leagueId, p.round.season, p.round.number]);
   const row = ctx.view.standings.rows.find((r) => r.teamId === rivalId) ?? null;
   const team = ctx.view.teams.find((t) => t.id === rivalId) ?? null;
   const mineTeam = ctx.view.teams.find((t) => t.userId === ctx.uid) ?? null;

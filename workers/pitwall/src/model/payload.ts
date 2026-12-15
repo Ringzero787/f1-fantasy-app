@@ -15,6 +15,7 @@ import { headlineOnly, type WireItem } from './wire';
 import type { CircuitReport, EntitySplits, Mix, PaceRow, SeasonRow } from './splits';
 import { splitRows } from './splits';
 import type { Projection } from './types';
+import type { Basis } from './carry';
 
 export interface DriverMeta { id: string; number: number; name: string; constructorId: string; price: number; isActive: boolean }
 export interface ConstructorMeta { id: string; name: string; price: number; colors?: { primary?: string } }
@@ -56,6 +57,11 @@ export interface PayloadInputs {
   /** per-entity points by circuit class, and where a driver's points came from (pass) */
   splits?: Map<string, EntitySplits>;
   mix?: Map<string, Mix>;
+  /** F-158: 'none' when the season's prices do not move by the tier rule: every price-projection field is then 0 */
+  priceRule?: 'tiers' | 'none';
+  /** F-158: which seasons the numbers come from, and the season's ace line (both free: they are facts about the page) */
+  basis?: Basis;
+  aceMax?: number;
 }
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -68,6 +74,7 @@ export function shortName(name: string): string {
 export function buildPayload(i: PayloadInputs) {
   const byId = new Map(i.projections.map((p) => [p.entityId, p]));
   const teams = Object.fromEntries(i.constructors.map((c) => [c.id, { id: c.id, name: shortTeamName(c.name, c.id), color: c.colors?.primary ?? '#7A7A7A' }]));
+  const priced = i.priceRule !== 'none';
   const drivers = i.drivers.filter((d) => d.isActive).map((d) => {
     const p = byId.get(d.id);
     const med = p ? Math.round(p.median) : 0;
@@ -78,15 +85,15 @@ export function buildPayload(i: PayloadInputs) {
       id: d.id, num: d.number, name: shortName(d.name), team: d.constructorId, price: d.price,
       med, floor: p ? Math.round(p.floor) : 0, ceil: p ? Math.round(p.ceiling) : 0,
       form: hist, dnf: p ? Math.round(p.pDnf * 100) : 0, own: Math.round(i.ownership.get(d.id) ?? 0),
-      pm: r1(med - implied), cons: hist.length ? Math.round((hits / hist.length) * 100) : 0,
-      dprice: p ? Math.round(blendPriceChange(p.expectedPriceChange, i.pricingHistory?.get(d.id) ?? [], d.price)) : 0,
+      pm: priced ? r1(med - implied) : 0, cons: priced && hist.length ? Math.round((hits / hist.length) * 100) : 0,
+      dprice: p && priced ? Math.round(blendPriceChange(p.expectedPriceChange, i.pricingHistory?.get(d.id) ?? [], d.price)) : 0,
       // from the results splits by circuit class; neutral 3 where there is not enough to say
       fit: i.fit?.get(d.id) ?? i.nextRounds.map(() => 3),
       win: p ? Math.round(p.pWin * 100) : 0, pod: p ? Math.round(p.pPodium * 100) : 0, t10: p ? Math.round(p.pTop10 * 100) : 0,
       // The price model, from the same rules production scores with, so the portal states it
       // rather than deriving a plausible-looking number from the price.
-      ptsRise: pointsToRise(d.price), ptsHold: pointsToSoftFall(d.price),
-      pRise: p ? Math.round(p.pRise * 100) : 0, pFall: p ? Math.round(p.pFall * 100) : 0,
+      ptsRise: priced ? pointsToRise(d.price) : 0, ptsHold: priced ? pointsToSoftFall(d.price) : 0,
+      pRise: p && priced ? Math.round(p.pRise * 100) : 0, pFall: p && priced ? Math.round(p.pFall * 100) : 0,
       // timing-derived gaps are free-only frames (ADR-001) and come from another job; 0 = unknown here
       q: 0, r: 0,
       splits: splitRows(i.splits?.get(d.id)),
@@ -102,7 +109,7 @@ export function buildPayload(i: PayloadInputs) {
   const full = {
     example: false,
     asOf: i.asOf.toISOString(),
-    round: { number: i.round.round, name: i.round.city || i.round.name, firstSession: i.round.firstSession ? i.round.firstSession.toISOString() : '', locksIn: i.round.lockAt ? i.round.lockAt.toISOString() : '', circuit: i.round.circuit },
+    round: { season: i.round.season, number: i.round.round, name: i.round.city || i.round.name, firstSession: i.round.firstSession ? i.round.firstSession.toISOString() : '', locksIn: i.round.lockAt ? i.round.lockAt.toISOString() : '', circuit: i.round.circuit },
     rounds: i.nextRounds.map((r) => r.label),
     budget: i.budget,
     teams, drivers, constructors,
@@ -116,6 +123,8 @@ export function buildPayload(i: PayloadInputs) {
     pace: i.pace ?? [],
     season: i.season ?? [],
     model: { runs: 10000, band: 'central 70% of finishing runs', pDnfSeparate: true },
+    basis: i.basis ?? null,
+    aceMax: i.aceMax ?? null,
   };
   // Free look: the projection itself is free for the whole grid, and the analysis built on it is
   // what the pass buys. Holding back medians past the top ten made a reader's own lineup impossible
@@ -153,6 +162,8 @@ export function buildPayload(i: PayloadInputs) {
     // re-ordered by points so far: the paid ranking must not leak through the row order
     season: full.season.map((r) => ({ ...r, projected: 0 })).sort((a, b) => b.points - a.points),
     model: full.model,
+    basis: full.basis,
+    aceMax: full.aceMax,
   };
   return { full, free };
 }

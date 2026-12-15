@@ -17,7 +17,8 @@ import { loadWirePrefs, saveWirePrefs } from './lib/wirePrefs';
 import type { WirePrefs } from './data/wire';
 import { callable } from './lib/firebase';
 import { StoreProvider, type RealContext } from './state';
-import { PREVIEW, SEASON, hasFirebaseConfig } from './lib/env';
+import { PREVIEW, hasFirebaseConfig } from './lib/env';
+import { setAceMax } from './data/team';
 import { auth } from './lib/firebase';
 import { parseHandoffFragment, redeemHandoff } from './lib/handoff';
 import { isHandoffPath, usePage, type PageName } from './lib/router';
@@ -222,28 +223,33 @@ export function App() {
     setPayloadStatus('loading');
     void loadPayload(PITWALL_CONTENT_OPEN || access === 'pass').then((p) => {
       if (!live) return;
-      if (p) { setPublished({ access, payload: p }); setPayloadStatus('ready'); } else setPayloadStatus('empty');
+      // F-158: the season's ace line rides in the payload; set before the page renders from it
+      if (p) { setAceMax(p.aceMax); setPublished({ access, payload: p }); setPayloadStatus('ready'); } else setPayloadStatus('empty');
     });
     return () => { live = false; };
   }, [uid, pass.access]);
 
   // The league document for the chosen team and the published round.
   const leagueId = real?.team.leagueId ?? null, roundNo = published?.payload.round.number ?? null;
+  // F-158: the season the payload names (its document id on older payloads), never the build's
+  const shownSeason = published?.payload.round.season ?? null;
   useEffect(() => {
     let live = true;
     setLeague(null);
-    if (!leagueId || !roundNo) return;
-    void loadLeagueDoc(leagueId, SEASON, roundNo).then((d) => { if (live) setLeague(d); });
+    if (!leagueId || !roundNo || !shownSeason) return;
+    void loadLeagueDoc(leagueId, shownSeason, roundNo).then((d) => { if (live) setLeague(d); });
     return () => { live = false; };
-  }, [leagueId, roundNo, published?.payload.asOf]);
+  }, [leagueId, roundNo, shownSeason, published?.payload.asOf]);
 
-  // F-155: once per sign-in — has the server's season moved past the one this build reads?
+  // F-155/F-158: has the server's season moved past the one the published payload is for? Asked
+  // when the payload arrives (and again if a later one names another season). No payload: no claim.
   useEffect(() => {
     if (!uid) { setOffseason(undefined); return; }
+    if (payloadStatus === 'loading') return;
     let live = true;
-    void loadOffSeason().then((o) => { if (live) setOffseason(o); });
+    void loadOffSeason(shownSeason).then((o) => { if (live) setOffseason(o); });
     return () => { live = false; };
-  }, [uid]);
+  }, [uid, payloadStatus, shownSeason]);
 
   // The reader's wire history, loaded once per sign-in and saved on every change.
   useEffect(() => {

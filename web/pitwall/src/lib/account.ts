@@ -1,5 +1,6 @@
 /** The signed-in user's real team and the next round, read from the same documents the app reads. */
 import { firestore } from './firebase';
+import { currentSeason } from './seasonApi';
 import { aceFreezeTime, aceOutlivesLineup, countdown, lockTime, nextSession, type RaceSchedule } from './lock';
 
 export interface Account {
@@ -55,9 +56,10 @@ export async function loadAccount(uid: string): Promise<Account> {
   // The round being run, else the next one. Asking only for `upcoming` skipped the weekend in
   // progress, so the bar announced the next race while every projection on the page was for the one
   // being run — the page contradicted itself from the first line.
-  const rounds = await m.getDocs(m.query(
+  const season = await currentSeason();
+  const rounds = !season ? null : await m.getDocs(m.query(
     m.collection(db, 'races'),
-    m.where('seasonId', '==', '2026'),
+    m.where('seasonId', '==', season),
     m.where('status', 'in', ['in_progress', 'upcoming']),
     m.orderBy('round'),
     m.limit(6),

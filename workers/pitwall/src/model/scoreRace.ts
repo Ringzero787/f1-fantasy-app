@@ -21,7 +21,7 @@ export interface WeekendScores {
 
 export function scoreWeekend(
   raceResults: HistRaceResult[], qualifying: HistQualiResult[], sprint: HistSprintResult[],
-  ctx: { totalLaps: number; round: number },
+  ctx: { totalLaps: number; round: number; seasonId?: string },
 ): WeekendScores {
   const points = new Map<string, number>();
   const pricingPoints = new Map<string, number>();

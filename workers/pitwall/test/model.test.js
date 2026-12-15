@@ -84,7 +84,7 @@ test('form follows results, shrinks a newcomer to the car, and the simulation is
 test('backtest on a perfectly regular season: tiny errors, full scoring parity, and an honest verdict object', () => {
   const races = season(10);
   const scores = [];
-  for (const r of races) for (const [id, pts] of scoreWeekend(r.raceResults, r.qualifyingResults, [], { totalLaps: 50, round: r.round }).points) scores.push({ raceId: r.id, round: r.round, entityId: id, entityType: id.startsWith('car') ? 'constructor' : 'driver', totalPoints: pts });
+  for (const r of races) for (const [id, pts] of scoreWeekend(r.raceResults, r.qualifyingResults, [], { totalLaps: 50, round: r.round, seasonId: r.season }).points) scores.push({ raceId: r.id, round: r.round, entityId: id, entityType: id.startsWith('car') ? 'constructor' : 'driver', totalPoints: pts });
   const rep = backtest({ races, scores, prices: [] }, { sim: { runs: 800 } });
   assert.equal(rep.scoringParity.mismatches, 0);
   assert.equal(rep.testRaces.length, 7);

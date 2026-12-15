@@ -7,7 +7,7 @@
 //   SA_KEY=… node scripts/ops/pitwall-check.js [--json]
 'use strict';
 const path = require('path');
-const { evaluate, render, resultDiffs, isDeepRun, carMapFor } = require('./pitwall-check-lib');
+const { evaluate, render, resultDiffs, isDeepRun, carMapFor, seasonFrom } = require('./pitwall-check-lib');
 
 // The scoring side's car-number table and the season it is for (functions/lib, built by every
 // functions deploy). Optional: without a build, races with their own live-sweep map are still
@@ -24,7 +24,6 @@ function ingestionTable() {
 }
 
 const EXPECTED_PROJECT = 'f1-app-18077';
-const SEASON = process.env.PW_SEASON || '2026';
 const OPENF1 = process.env.OPENF1_BASE || 'https://api.openf1.org/v1';
 
 // OpenF1 rate-limits anonymous callers (429); two calls a run, each retried with a pause.
@@ -44,6 +43,13 @@ async function collect() {
   admin.initializeApp({ credential: admin.credential.cert(cred), projectId: EXPECTED_PROJECT });
   const db = admin.firestore();
   const toIso = (v) => (v && typeof v.toDate === 'function' ? v.toDate().toISOString() : v);
+  // F-158: the season the server is in (config/app.currentSeason, else read off the calendar), so
+  // no year is written here. PW_SEASON still overrides it, to look at a season that is over.
+  const SEASON = process.env.PW_SEASON || seasonFrom(
+    (await db.collection('config').doc('app').get()).data(),
+    (await db.collection('races').select('seasonId', 'status', 'schedule').get()).docs.map((d) => { const r = d.data(); return { seasonId: r.seasonId, status: r.status, raceAt: toIso(r.schedule && r.schedule.race) }; }),
+  );
+  if (!SEASON) throw new Error('no season: config/app.currentSeason is not set and the registry has no dated race');
 
   const [worker, racesSnap, pubSnap, projSnap, alertsSnap, jobsSnap, heldSnap, approvedSnap] = await Promise.all([
     db.collection('pw_status').doc('worker').get(),
@@ -125,7 +131,10 @@ async function collect() {
     workerUnit: workerUnitState(),
     workerUnitName: process.env.PW_WORKER_UNIT || 'pitwall-worker',
     races,
+    season: SEASON,
     newestPublic: pubSnap.docs[0] ? pubSnap.docs[0].data() : null,
+    // the document id is {season}_{round}: the payload itself did not name its season before F-158
+    publicSeason: pubSnap.docs[0] ? (/^(\d{4})_/.exec(pubSnap.docs[0].id) || [])[1] || null : null,
     projectionRounds,
     alerts: alertsSnap.docs.map((d) => d.data()).sort((a, b) => b.at - a.at),
     jobs: jobsSnap.docs.map((d) => { const j = d.data(); return { id: d.id, status: j.status, notBefore: j.notBefore, attempts: j.attempts, leaseUntil: j.leaseUntil, lastError: j.lastError ? String(j.lastError).replace(/\s+/g, ' ').slice(0, 200) : null }; }), // one line, bounded: it lands inside the triage fence

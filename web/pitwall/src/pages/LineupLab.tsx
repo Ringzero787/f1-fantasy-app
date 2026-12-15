@@ -5,7 +5,7 @@ import type { HindsightRow } from '../data/hindsight';
 import { isCtor, type Entity } from '../data/types';
 import { useState } from 'react';
 import { useStore } from '../state';
-import { ACE_MAX_PRICE, aceChange } from '../data/team';
+import { aceMax, aceChange } from '../data/team';
 import { RealRoster, SavePreview } from '../ui/RealLineup';
 import { warmSave } from '../lib/teamApi';
 import { Empty, Arrow, AsTable, FitCell, Pill, TeamBar, Tile, Tr, UndercutGlyph } from '../ui/bits';
@@ -119,8 +119,8 @@ export function LineupLab() {
                 <Locked feature="lineup.topPick">
                   {top ? <Compare rec={top} /> : <span className="mut">Nothing affordable. Free budget elsewhere first.</span>}
                 </Locked>
-                {!isC ? (cur.price > ACE_MAX_PRICE
-                  ? <span className="mut">Only a pick at {money(ACE_MAX_PRICE)} or under can be the ace; {cur.name} is {money(cur.price)}.</span>
+                {!isC ? (cur.price > aceMax()
+                  ? <span className="mut">Only a pick at {money(aceMax())} or under can be the ace; {cur.name} is {money(cur.price)}.</span>
                   : <button type="button" className="ghost" style={{ alignSelf: 'flex-start' }} onClick={() => setAce(cur.id)} disabled={l.ace === cur.id}>{l.ace === cur.id ? 'Ace is on this driver' : `Make ${cur.name} the ace`}</button>) : null}
                 {!isC && moonshotOn ? <button type="button" className="ghost" style={{ alignSelf: 'flex-start' }} onClick={() => moonshotOn(cur.id)}><UndercutGlyph /> Undercut on {cur.name}</button> : null}
               </Tile>
