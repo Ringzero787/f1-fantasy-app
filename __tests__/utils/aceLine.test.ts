@@ -35,8 +35,8 @@ describe('the ace line (F-198)', () => {
 
   it('bundles the line the server enforces from 2027', () => {
     const core = fs.readFileSync(path.join(__dirname, '../../functions/src/scoring/scoringCore.ts'), 'utf8');
-    expect(core).toContain(String(PRICING_CONFIG.ACE_MAX_PRICE));
-    expect(PRICING_CONFIG.ACE_MAX_PRICE).toBe(149);
+    const server = /export const ACE_MAX_PRICE_2027 = (\d+);/.exec(core);
+    expect(server && Number(server[1])).toBe(PRICING_CONFIG.ACE_MAX_PRICE);
   });
 
   it('is what the written copy quotes, read when shown', () => {
@@ -51,7 +51,11 @@ describe('the ace line (F-198)', () => {
     const walk = (dir: string): string[] => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((e) =>
       e.isDirectory() ? walk(`${dir}/${e.name}`) : /\.tsx?$/.test(e.name) ? [`${dir}/${e.name}`] : []);
     const allowed = new Set(['src/utils/aceLine.ts', 'src/config/pricing.config.ts', 'src/services/remoteConfig.service.ts']);
-    const hits = [...walk('src'), ...walk('app')].filter((f) => !allowed.has(f) && /ACE_MAX_PRICE/.test(fs.readFileSync(path.join(root, f), 'utf8').replace(/\/\/.*$/gm, '')));
+    const hits = [...walk('src'), ...walk('app')].filter((f) => !allowed.has(f) && /ACE_MAX_PRICE/.test(fs.readFileSync(path.join(root, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')));
     expect(hits).toEqual([]);
+    // nor on a bare number: the old line written out beside an ace check (how DriverCard held it)
+    const bare = [...walk('src'), ...walk('app')].filter((f) =>
+      /(canBeAce|\bace)[^\n]*\b200\b/i.test(fs.readFileSync(path.join(root, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')));
+    expect(bare).toEqual([]);
   });
 });

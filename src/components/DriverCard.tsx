@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS, SPACING, BORDER_RADIUS, FONTS, SHADOWS, TEAM_COLORS } from '../config/constants';
 import { useTheme } from '../hooks/useTheme';
+import { useAceMaxPrice } from '../utils/aceLine';
 import { formatPoints, formatDollars } from '../utils/formatters';
 import { TooltipText } from './TooltipText';
 import { GLOSSARY } from '../config/glossary';
@@ -45,7 +46,7 @@ export const DriverCard = React.memo(function DriverCard({
   const theme = useTheme();
   const priceChange = driver.price - driver.previousPrice;
   const priceDirection = priceChange > 0 ? 'up' : priceChange < 0 ? 'down' : 'neutral';
-  const canBeAce = driver.price <= 200;
+  const canBeAce = driver.price <= useAceMaxPrice();
   const teamColor = TEAM_COLORS[driver.constructorId]?.primary || '#4B5563';
   // Use dark text on light team colors (e.g. RB white, Haas white)
   const isLightTeamColor = (() => {

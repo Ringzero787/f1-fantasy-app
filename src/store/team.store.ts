@@ -1853,16 +1853,17 @@ export const useTeamStore = create<TeamState>()(
     // Auto-clear ace if driver/constructor price exceeded threshold
     let aceDriverId = currentTeam.aceDriverId;
     let aceConstructorId = currentTeam.aceConstructorId;
+    const aceLine = aceMaxPrice();
     if (aceDriverId) {
       const aceDriver = updatedDrivers.find(d => d.driverId === aceDriverId);
-      if (aceDriver && aceDriver.currentPrice > aceMaxPrice()) {
-        console.log(`Auto-clearing ace: ${aceDriverId} price $${aceDriver.currentPrice} exceeds $${aceMaxPrice()}`);
+      if (aceDriver && aceDriver.currentPrice > aceLine) {
+        console.log(`Auto-clearing ace: ${aceDriverId} price $${aceDriver.currentPrice} exceeds $${aceLine}`);
         aceDriverId = undefined;
       }
     }
     if (aceConstructorId && updatedConstructor) {
-      if (updatedConstructor.currentPrice > aceMaxPrice()) {
-        console.log(`Auto-clearing ace constructor: ${aceConstructorId} price $${updatedConstructor.currentPrice} exceeds $${aceMaxPrice()}`);
+      if (updatedConstructor.currentPrice > aceLine) {
+        console.log(`Auto-clearing ace constructor: ${aceConstructorId} price $${updatedConstructor.currentPrice} exceeds $${aceLine}`);
         aceConstructorId = undefined;
       }
     }
@@ -1947,16 +1948,17 @@ export const useTeamStore = create<TeamState>()(
       // Auto-clear ace if price exceeded threshold (display consistency)
       let aceId = team.aceDriverId;
       let aceConstructorId = team.aceConstructorId;
+      const aceLine = aceMaxPrice();
       if (aceId) {
         const aceDriver = updatedDrivers.find(d => d.driverId === aceId);
-        if (aceDriver && aceDriver.currentPrice > aceMaxPrice()) {
-          console.log(`Auto-clearing ace: ${aceId} price $${aceDriver.currentPrice} exceeds $${aceMaxPrice()}`);
+        if (aceDriver && aceDriver.currentPrice > aceLine) {
+          console.log(`Auto-clearing ace: ${aceId} price $${aceDriver.currentPrice} exceeds $${aceLine}`);
           aceId = undefined;
         }
       }
       if (aceConstructorId && updatedConstructor) {
-        if (updatedConstructor.currentPrice > aceMaxPrice()) {
-          console.log(`Auto-clearing ace constructor: ${aceConstructorId} price $${updatedConstructor.currentPrice} exceeds $${aceMaxPrice()}`);
+        if (updatedConstructor.currentPrice > aceLine) {
+          console.log(`Auto-clearing ace constructor: ${aceConstructorId} price $${updatedConstructor.currentPrice} exceeds $${aceLine}`);
           aceConstructorId = undefined;
         }
       }
