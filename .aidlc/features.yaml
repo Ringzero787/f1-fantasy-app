@@ -2513,3 +2513,15 @@ features:
       - ace
       - constructors
       - budget
+  - id: F-196
+    name: "UC: 2027 season wipe"
+    summary: "One op that starts 2027 from nothing: deletes every team, league and the 2026 history (backup on the ops share only), deletes the store-test accounts and the sign-ins neither app knows, keeps real accounts with their purchases, opens prices on the expected-points board, seeds the 2027 calendar and switches the season"
+    status: implemented
+    spec: .aidlc/specs/F-196.md
+    created_at: 2026-12-15
+    keywords:
+      - season
+      - wipe
+      - reset
+      - test-accounts
+      - calendar
