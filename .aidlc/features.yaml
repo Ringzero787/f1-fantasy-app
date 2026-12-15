@@ -2525,3 +2525,15 @@ features:
       - reset
       - test-accounts
       - calendar
+  - id: F-197
+    name: "UC: coming-soon banner and demo accounts for the 2027 reset"
+    summary: "Two op scripts: setAppNotice.js writes or clears the Team panel notice (config/app.notice, no store build) with the 2027 coming-soon text, and demoAccounts.js creates four marked email-and-password demo accounts for the owner and Ben with passwords kept off the log and the share"
+    status: implemented
+    spec: .aidlc/specs/F-197.md
+    created_at: 2026-12-15
+    keywords:
+      - notice
+      - banner
+      - coming-soon
+      - demo
+      - accounts
