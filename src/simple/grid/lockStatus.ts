@@ -49,11 +49,15 @@ export interface LockStatusInput {
   seasonLocked?: boolean;
   /** The stamp is the pre-scoring failsafe, not a reopen time: the race has not been scored yet. */
   resultsPending?: boolean;
+  /** F-199: the team reopened its lineup with an unlock, and this is when it closes again. */
+  unlockedUntil?: Date | null;
 }
 
 export function formatLockStatus(i: LockStatusInput): string {
   if (!i.hasNextRace) return 'SEASON OVER';
   const now = i.now.getTime();
+  const open = i.unlockedUntil?.getTime();
+  if (!i.serverLocked && open !== undefined && !Number.isNaN(open) && open > now) return `UNLOCKED · LOCKS IN ${formatCountdown(open - now)}`;
   if (!i.isLocked && i.serverLocked) {
     if (i.seasonLocked) return 'SEASON LOCKED';
     if (i.resultsPending) return 'RESULTS PENDING';

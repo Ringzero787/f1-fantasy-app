@@ -304,6 +304,14 @@ export interface LockStatus {
   aceLockUntil?: Date | null;
   aceQualiKey?: string | null;
   aceSprintKey?: string | null;
+  /**
+   * F-199: the lineup unlock. `unlocks` counts the season's uses; `unlockedRaceId` and
+   * `unlockedUntil` mark the weekend the lineup was reopened for and when it closes again (one
+   * hour before the race). Written only by the server; read through src/utils/lineupUnlock.ts.
+   */
+  unlocks?: { season: string; used: number; raceIds?: string[] } | null;
+  unlockedRaceId?: string | null;
+  unlockedUntil?: Date | null;
   canModify: boolean;
   lockReason?: string;
 }

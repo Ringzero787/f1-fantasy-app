@@ -234,7 +234,7 @@ export function serverRosterLock(
 }
 
 /** Date, Firestore Timestamp, a rehydrated `{seconds}` plain object, ISO string or epoch ms. */
-function toMillis(value: unknown): number | null {
+export function toMillis(value: unknown): number | null {
   if (value == null) return null;
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.getTime();
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;

@@ -9,6 +9,7 @@ import { useDrivers } from '../../hooks/useDrivers';
 import { useConstructors } from '../../hooks/useConstructors';
 import { useLockoutStatus } from '../../hooks/useLockoutStatus';
 import { serverRosterLock } from '../../utils/lockout';
+import { rosterLocked, unlockOpenUntil } from '../../utils/lineupUnlock';
 import { useTeamStore, isDriverLockedOut } from '../../store/team.store';
 import { useAuthStore } from '../../store/auth.store';
 import { teamService } from '../../services/team.service';
@@ -102,7 +103,9 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
   const completedRaceCount = useAdminStore((s) => s.getCompletedRaceCount());
   const displayScale = usePrefsStore((s) => s.displayScale);
 
-  const locked = lockoutInfo.isLocked || !(team?.lockStatus?.canModify ?? true);
+  const [now, setNow] = useState(() => new Date());
+  // F-199: an open unlock overrides the calendar's lock
+  const locked = rosterLocked(lockoutInfo.isLocked, team, now);
   const [tab, setTab] = useState<Tab>(initialTab);
   const [sort, setSort] = useState<Sort>('pts');
   const [pending, setPending] = useState<PendingLineup | null>(null);
@@ -110,7 +113,6 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
   const [contract, setContract] = useState<number>(PRICING_CONFIG.CONTRACT_LENGTH);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [applying, setApplying] = useState(false);
-  const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 60 * 1000);
     return () => clearInterval(id);
@@ -403,6 +405,7 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
     qualifyingTime: lockoutInfo.nextRace ? new Date(lockoutInfo.nextRace.schedule.qualifying) : null,
     raceStartTime: lockoutInfo.raceStartTime, hasNextRace: !!lockoutInfo.nextRace || races.length === 0, now,
     ...serverRosterLock(team, now), // F-136: say when a team held after results reopens
+    unlockedUntil: unlockOpenUntil(team, now),
   });
   const pickedCount = pending?.driverIds.length ?? 0;
   const ctorCount = pending?.constructorId ? 1 : 0;

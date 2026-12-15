@@ -69,6 +69,8 @@ const callBuildTeam = httpsCallable(functions, 'buildTeamSecure');
 const callQuoteSale = httpsCallable(functions, 'quoteSaleSecure');
 // F-176: a whole lineup change in one call
 const callApplyLineup = httpsCallable(functions, 'applyLineupSecure');
+// F-199: reopen a locked lineup for the weekend
+const callUnlockLineup = httpsCallable(functions, 'unlockLineupSecure');
 
 /** F-176: what applyLineupSecure takes (besides the team id). */
 export interface LineupPlanInput {
@@ -231,6 +233,18 @@ export const teamService = {
     lastLineupWarm = now;
     void Promise.resolve().then(() => callApplyLineup({ warmup: true })).catch(() => { /* a warm-up that fails changes nothing */ });
     return true;
+  },
+
+  /**
+   * F-199: spend one of the season's unlocks to reopen this team's lineup until one hour before
+   * the race. The server decides; a refusal arrives as the callable's message. Returns the team
+   * as the server now holds it.
+   */
+  async unlockLineup(teamId: string): Promise<FantasyTeam> {
+    await callUnlockLineup({ teamId });
+    const team = await this.getTeamById(teamId);
+    if (!team) throw new Error('Team not found');
+    return team;
   },
 
   /**
