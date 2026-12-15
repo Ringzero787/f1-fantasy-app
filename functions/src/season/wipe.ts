@@ -24,13 +24,30 @@ const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v)
 
 /** Deleted with everything below them (raceSnapshots, members, raceResults, messages, invites, archives). */
 export const RECURSIVE_COLLECTIONS = ['fantasyTeams', 'leagues'] as const;
-/** Deleted document by document; none has subcollections. */
+/** Deleted document by document. None has subcollections today; the run refuses if one has grown some. */
 export const FLAT_COLLECTIONS = [
   'raceScores', 'priceHistory', 'transactions', 'moonshots', 'moonshotQuotes', 'moonshotTokens', 'moonshotModels',
   'notifications', 'pendingResults', 'pw_leagues',
 ] as const;
 /** Never read for deletion, whatever else changes: Track Limits' collections and what an account paid for. */
 export const NEVER_DELETED = /^(tl_|ben_lines$|purchases$|pw_grants$|users$|races$|raceCorrections$|drivers$|constructors$|seasons$|config$)/;
+/**
+ * Which documents of a flat collection go. `moonshotModels` is keyed by race id and next season's
+ * may already be seeded (they are not cheap to rebuild), so only the closing season's are deleted.
+ */
+export function flatDeletable(coll: string, id: string, from: string): boolean {
+  if (coll !== 'moonshotModels') return true;
+  const year = Number(id.match(/_(\d{4})$/)?.[1]);
+  return !(year > Number(from));
+}
+/**
+ * Collections whose documents can name an account that must then be kept: Track Limits, payments,
+ * grants, Pit Wall, mail. Read recursively; a candidate uid found anywhere in one (document id, path
+ * or any value) is protected.
+ */
+export const PROTECTING = /^(tl_|purchases$|pw_|charter|mail|invites$)/;
+export const protectsAccounts = (coll: string): boolean => PROTECTING.test(coll) && !(FLAT_COLLECTIONS as readonly string[]).includes(coll);
+
 for (const c of [...RECURSIVE_COLLECTIONS, ...FLAT_COLLECTIONS]) {
   if (NEVER_DELETED.test(c)) throw new Error(`${c} is listed for deletion and as never deleted`);
 }
@@ -49,7 +66,10 @@ export function testReason(mark: unknown): string | null {
   return 'unknown';
 }
 
-export interface AuthAccount { uid: string; providers: number; hasClaims: boolean; createdMs: number; lastSignInMs: number }
+/** `lastActiveMs`: the later of the last sign-in and the last token refresh (an app left signed in refreshes without signing in). */
+export interface AuthAccount { uid: string; hasClaims: boolean; createdMs: number; lastActiveMs: number }
+/** A store-test account is active on its first day only. One still in use after this long is somebody playing. */
+export const TESTER_FIRST_DAYS = 2;
 export interface AccountInput {
   auth: AuthAccount[];
   /** uid → the Undercut profile's `testAccount` mark (absent, false or null: a real player) */
@@ -86,11 +106,13 @@ export function planAccounts(i: AccountInput): AccountPlan {
       if (!reason || !DELETABLE_TEST_REASONS.includes(reason)) out.testersKept.push({ uid: a.uid, why: `its test mark is "${reason}", not a store-test kind` });
       else if (guarded.has(a.uid)) out.testersKept.push({ uid: a.uid, why: 'Track Limits, a purchase or a grant knows this account' });
       else if (a.hasClaims) out.testersKept.push({ uid: a.uid, why: 'the sign-in carries a claim' });
+      // the mark is written once and never rechecked: an account that kept being used is a player now
+      else if (a.lastActiveMs - a.createdMs > TESTER_FIRST_DAYS * 864e5) out.testersKept.push({ uid: a.uid, why: `it was still in use more than ${TESTER_FIRST_DAYS} days after it was created` });
       else out.testers.push(a.uid);
       continue;
     }
     if (guarded.has(a.uid) || a.hasClaims) { out.kept.protectedNoProfile++; continue; }
-    const youngest = Math.max(a.createdMs, a.lastSignInMs);
+    const youngest = Math.max(a.createdMs, a.lastActiveMs);
     if (!(i.now - youngest >= i.minEmptyAgeDays * 864e5)) { out.kept.recentNoProfile++; continue; }
     out.empty.push(a.uid);
   }
@@ -99,6 +121,32 @@ export function planAccounts(i: AccountInput): AccountPlan {
   }
   return out;
 }
+
+/** The candidates whose uid appears in `text` (a document's path and its data as JSON). Uids are 20+ random characters, so a substring is a mention; a false match only keeps an account. */
+export function mentionedUids(candidates: string[], text: string): string[] {
+  return candidates.filter((u) => u.length >= 3 && text.includes(u));
+}
+
+/**
+ * The sign-ins an apply may delete: those the dry run listed (the list the owner saw) that this run
+ * would still delete. A tester whose profile an earlier, interrupted run already deleted now looks
+ * like a sign-in nothing knows — possibly a recent one; being on the list is what still deletes it.
+ * Nothing that is not on the list is deleted, whatever this run's plan says.
+ */
+export function boundAuthDeletes(i: { listed: string[]; plan: AccountPlan; auth: AuthAccount[]; profiles: Record<string, { testAccount: unknown }>; protectedUids: string[] }): { deletes: string[]; notListed: string[] } {
+  const listed = new Set(i.listed), guarded = new Set(i.protectedUids);
+  const planned = new Set([...i.plan.testers, ...i.plan.empty]);
+  const deletes = i.auth.filter((a) => listed.has(a.uid) && !guarded.has(a.uid) && !a.hasClaims && (planned.has(a.uid) || !i.profiles[a.uid])).map((a) => a.uid);
+  return { deletes, notListed: [...planned].filter((u) => !listed.has(u)) };
+}
+
+/** The document paths about to be deleted that the backup file does not hold. Empty = every one has a copy. */
+export function notInBackup(paths: string[], backedUp: ReadonlySet<string>): string[] {
+  return paths.filter((p) => !backedUp.has(p));
+}
+
+/** A uid in a path or message, shortened for the op log. */
+export const maskUids = (text: string): string => text.replace(/\b(users|avatarRateLimits)\/([A-Za-z0-9_-]{6})[A-Za-z0-9_-]+/g, '$1/$2…');
 
 // ── prices ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -179,6 +227,10 @@ export interface WipePreconditions {
   liveRaces: string[];
   /** drivers the board could not price */
   unpriced: string[];
+  /** active constructors the board did not price (no priced driver in either seat) */
+  unpricedConstructors: string[];
+  /** documents of a flat collection that have subcollections (they would be left behind, outside the backup) */
+  flatWithSubcollections: string[];
   boardDrivers: number;
   activeDrivers: number;
 }
@@ -201,6 +253,8 @@ export function wipeBlockers(i: WipePreconditions): string[] {
   if (i.liveRaces.length) out.push(`a race is in progress (${i.liveRaces.join(', ')})`);
   if (i.boardDrivers === 0) out.push('the price board is empty: no race history could be read');
   if (i.unpriced.length) out.push(`the board cannot price ${i.unpriced.join(', ')} (no results and no teammate with any): give an opening price by hand first`);
+  if (i.unpricedConstructors.length) out.push(`the board cannot price ${i.unpricedConstructors.join(', ')} (no priced driver in either seat): it would keep last season's price`);
+  if (i.flatWithSubcollections.length) out.push(`${i.flatWithSubcollections.length} document(s) of a flat collection have subcollections (${i.flatWithSubcollections.slice(0, 3).join(', ')}): they are not planned for`);
   if (i.boardDrivers + i.unpriced.length !== i.activeDrivers) out.push(`the board covers ${i.boardDrivers + i.unpriced.length} drivers but ${i.activeDrivers} are active: an active driver has no seat (constructorId)`);
   return out;
 }
@@ -213,6 +267,7 @@ export function wipeBlockers(i: WipePreconditions): string[] {
  * league, by path. `subcollections` are the paths found when the plan was made.
  */
 export function wipeBackupPaths(i: { subcollections: string[]; calendar: string[]; to: string; testerUids: string[] }): string[] {
+  // `subcollections` holds every collection path below a team, a league and a test profile, at any depth
   return [
     ...RECURSIVE_COLLECTIONS, ...FLAT_COLLECTIONS, ...i.subcollections,
     'drivers', 'constructors', 'seasons', `seasons/${i.to}`, 'config/app', 'config/gameRules',

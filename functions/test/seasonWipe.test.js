@@ -10,7 +10,8 @@ const F = require('./fixtures/pricing2026Tail.json');
 const { splitArgs } = require('../scripts/seasonWipe.js');
 
 const DAY = 864e5, NOW = Date.parse('2026-12-20T00:00:00Z');
-const acct = (uid, over = {}) => ({ uid, providers: 1, hasClaims: false, createdMs: NOW - 200 * DAY, lastSignInMs: NOW - 100 * DAY, ...over });
+// created 200 days ago and last used an hour later, like a store-test account
+const acct = (uid, over = {}) => ({ uid, hasClaims: false, createdMs: NOW - 200 * DAY, lastActiveMs: NOW - 200 * DAY + 3600e3, ...over });
 const mark = (reason) => ({ testAccount: { reason, markedAt: 'T', by: 'op' } });
 const plan = (over = {}) => W.planAccounts({ auth: [], profiles: {}, protectedUids: [], now: NOW, minEmptyAgeDays: 30, ...over });
 
@@ -23,7 +24,7 @@ test('accounts: a real player is kept; a store-test account goes with its sign-i
 
 test('accounts: a sign-in with no Undercut profile is deleted only when nothing knows it', () => {
   const p = plan({
-    auth: [acct('trackLimits'), acct('buyer'), acct('admin', { hasClaims: true }), acct('fresh', { createdMs: NOW - 3 * DAY, lastSignInMs: NOW - 3 * DAY }), acct('back', { lastSignInMs: NOW - 2 * DAY }), acct('anon', { providers: 0 }), acct('stale')],
+    auth: [acct('trackLimits'), acct('buyer'), acct('admin', { hasClaims: true }), acct('fresh', { createdMs: NOW - 3 * DAY, lastActiveMs: NOW - 3 * DAY }), acct('back', { lastActiveMs: NOW - 2 * DAY }), acct('anon'), acct('stale')],
     protectedUids: ['trackLimits', 'buyer'],
   });
   assert.deepEqual(p.empty, ['anon', 'stale']);
@@ -41,6 +42,48 @@ test('accounts: a test account something else knows, or with an unknown mark, is
   assert.deepEqual(p.testers, []);
   assert.deepEqual(p.testersKept.map((k) => k.uid).sort(), ['claimTester', 'demo', 'legacy', 'owner', 'tlTester']);
   assert.match(p.testersKept.find((k) => k.uid === 'owner').why, /"owner"/);
+});
+
+test('accounts: a marked account still in use after its first days is a player now, and is kept', () => {
+  const p = plan({
+    auth: [acct('firstDay'), acct('cameBack', { lastActiveMs: NOW - 5 * DAY }), acct('twoDays', { lastActiveMs: NOW - 200 * DAY + 47 * 3600e3 }), acct('threeDays', { lastActiveMs: NOW - 197 * DAY })],
+    profiles: { firstDay: mark('tester-farm'), cameBack: mark('store-reviewer'), twoDays: mark('tester-farm'), threeDays: mark('tester-farm') },
+  });
+  assert.deepEqual(p.testers, ['firstDay', 'twoDays']);
+  assert.deepEqual(p.testersKept.map((k) => k.uid), ['cameBack', 'threeDays']);
+  assert.match(p.testersKept[0].why, /still in use/);
+});
+
+test('a candidate is protected when its uid appears anywhere in a document that names accounts', () => {
+  const c = ['Ab3dEfGh1jKlMnOpQrStUvWxYz01', 'Zz9yXwVuTsRqPoNmLkJiHgFeDcBa', 'no'];
+  assert.deepEqual(W.mentionedUids(c, 'tl_leagues/L1/members/Ab3dEfGh1jKlMnOpQrStUvWxYz01 {"role":"member"}'), [c[0]]);
+  assert.deepEqual(W.mentionedUids(c, 'tl_garages/g1/transactions/t9 {"fromUserId":"Zz9yXwVuTsRqPoNmLkJiHgFeDcBa","members":["Ab3dEfGh1jKlMnOpQrStUvWxYz01"]}'), [c[0], c[1]]);
+  assert.deepEqual(W.mentionedUids(c, 'tl_users/x {"note":"no uid here"}'), []);
+  for (const coll of ['tl_users', 'tl_leagues', 'purchases', 'pw_grants', 'pw_handoffs', 'charter_grants', 'mail_log']) assert.ok(W.protectsAccounts(coll), coll);
+  // a collection the wipe deletes is not a reason to keep an account; nor are Undercut's own
+  for (const coll of ['pw_leagues', 'fantasyTeams', 'leagues', 'notifications', 'users', 'errorLogs']) assert.ok(!W.protectsAccounts(coll), coll);
+});
+
+test('only sign-ins the dry run listed are deleted, and a tester whose profile an interrupted run removed still is', () => {
+  const a = [acct('t1'), acct('t2'), acct('e1'), acct('late'), acct('tl'), acct('real'), acct('half', { lastActiveMs: NOW - DAY })];
+  const profiles = { t1: mark('tester-farm'), real: { testAccount: undefined } };
+  // t2 and half: testers whose profile was already deleted by a run that then died; half was used yesterday
+  const planNow = plan({ auth: a, profiles, protectedUids: ['tl'] });
+  assert.deepEqual([planNow.testers, planNow.empty], [['t1'], ['t2', 'e1', 'late']]);
+  const b = W.boundAuthDeletes({ listed: ['t1', 't2', 'e1', 'half', 'tl', 'real', 'gone'], plan: planNow, auth: a, profiles, protectedUids: ['tl'] });
+  assert.deepEqual(b.deletes, ['t1', 't2', 'e1', 'half']);
+  assert.deepEqual(b.notListed, ['late']);
+});
+
+test('a document is deleted only if the backup holds it', () => {
+  assert.deepEqual(W.notInBackup(['fantasyTeams/a', 'fantasyTeams/a/raceSnapshots/r', 'notifications/new'], new Set(['fantasyTeams/a', 'fantasyTeams/a/raceSnapshots/r'])), ['notifications/new']);
+});
+
+test('next season\'s call models are not deleted with this season\'s; uids are shortened in the log', () => {
+  assert.equal(W.flatDeletable('moonshotModels', 'abu_dhabi_2026', '2026'), true);
+  assert.equal(W.flatDeletable('moonshotModels', 'bahrain_2027', '2026'), false);
+  assert.equal(W.flatDeletable('raceScores', 'anything', '2026'), true);
+  assert.equal(W.maskUids('delete users/Ab3dEfGh1jKlMnOpQrStUvWxYz01 failed; fantasyTeams/t1'), 'delete users/Ab3dEf… failed; fantasyTeams/t1');
 });
 
 test('accounts: a test profile whose sign-in is already gone is still cleaned up; a real one is not', () => {
@@ -103,7 +146,7 @@ test('the switch: the season goes on the price model with its base, the ace line
 const pre = (over = {}) => ({
   from: '2026', to: '2027', now: NOW, settleHours: 24, fromSeason: {}, currentSeason: '2026',
   fromRaces: [{ id: 'abu_dhabi_2026', status: 'completed', raceTimeMs: NOW - 10 * DAY }, { id: 'saudi_2026', status: 'cancelled', raceTimeMs: NaN }],
-  pendingResultIds: ['australia_2025'], calendarSize: 24, liveRaces: [], unpriced: [], boardDrivers: 22, activeDrivers: 22, ...over,
+  pendingResultIds: ['australia_2025'], calendarSize: 24, liveRaces: [], unpriced: [], unpricedConstructors: [], flatWithSubcollections: [], boardDrivers: 22, activeDrivers: 22, ...over,
 });
 
 test('preconditions: go when the season is finished and settled, and each reason to wait is named', () => {
@@ -119,6 +162,8 @@ test('preconditions: go when the season is finished and settled, and each reason
   one({ liveRaces: ['bahrain_2027'] }, /in progress/);
   one({ unpriced: ['rookie'], boardDrivers: 21 }, /cannot price rookie/);
   one({ boardDrivers: 21 }, /no seat/);
+  one({ unpricedConstructors: ['new_team'] }, /cannot price new_team/);
+  one({ flatWithSubcollections: ['notifications/n1'] }, /have subcollections/);
   assert.equal(W.wipeBlockers(pre({ boardDrivers: 0, activeDrivers: 0 })).length, 1);
   assert.equal(W.wipeBlockers(pre({ fromRaces: [] })).length, 2);
   // the season already switched but not closed: a re-run after a late failure may finish
@@ -131,8 +176,9 @@ test('the backup list names every subcollection by path, the test profiles and t
   assert.ok(!paths.includes('users'));
 });
 
-test('the script\'s own flag: --auth-out', () => {
-  assert.deepEqual(splitArgs(['--apply', '--auth-out=/x/y.json', '--paths-check=/p']), { own: { authOut: '/x/y.json' }, rest: ['--apply', '--paths-check=/p'] });
+test('the script\'s own flags: --auth-out and --backup-check', () => {
+  assert.deepEqual(splitArgs(['--apply', '--auth-out=/x/y.json', '--paths-check=/p', '--backup-check=/b.json']), { own: { authOut: '/x/y.json', backupCheck: '/b.json' }, rest: ['--apply', '--paths-check=/p'] });
+  assert.ok(splitArgs(['--backup-check']).error);
   assert.ok(splitArgs(['--auth-out']).error);
   assert.ok(splitArgs(['--auth-out=a', '--auth-out=b']).error);
 });

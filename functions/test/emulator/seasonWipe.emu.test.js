@@ -64,19 +64,44 @@ async function seed() {
   w.set(db.doc('pw_grants/real'), { uid: 'real' });
   w.set(db.doc('tl_users/tl1'), { name: 'TL player' });
   w.set(db.doc('tl_garages/tl1'), { cars: 2 });
+  // a later season's call model, a profile's own subcollection, and Track Limits naming an account only below a league
+  w.set(db.doc('moonshotModels/bahrain_2027'), { seeded: true });
+  w.set(db.doc('moonshotModels/abu_dhabi_2026'), { seeded: true });
+  w.set(db.doc('users/farm/pitwall/wire'), { read: {} });
+  w.set(db.doc('tl_leagues/TL1/members/tlOnly'), { role: 'member' });
+  w.set(db.doc('tl_garages/g2/transactions/t1'), { fromUserId: 'tlPayer' });
   w.set(db.doc('raceCorrections/mexico_2026'), { raceResults: F.races.find((r) => r.raceId === 'mexico_2026').race });
   await w.commit();
 }
 
 const conn = (over = {}) => ({ apply: false, failAfter: null, pathsOut: null, pathsCheck: null, emulator: EMU, useKey: false, ...over });
-const run = async (over = {}) => {
+const run = async (over = {}, own = {}, deps = {}) => {
   const log = console.log, err = console.error;
   const out = [];
   console.log = (...a) => out.push(a.join(' '));
   console.error = (...a) => out.push(a.join(' '));
-  try { await wipe(conn(over), {}, { admin, calendar: CAL }); } finally { console.log = log; console.error = err; }
+  try { await wipe(conn(over), own, { admin, calendar: CAL, ...deps }); } finally { console.log = log; console.error = err; }
   return out.join('\n');
 };
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'wipe-'));
+/** What the op's backup step writes, for the paths the dry run listed (collections: their own documents only). */
+async function backupOf(pathsFile) {
+  const docs = {};
+  for (const p of fs.readFileSync(pathsFile, 'utf8').trim().split('\n')) {
+    if (p.split('/').length % 2 === 0) { const d = await db.doc(p).get(); docs[p] = d.exists ? d.data() : null; } else for (const d of (await db.collection(p).get()).docs) docs[d.ref.path] = d.data();
+  }
+  const file = path.join(path.dirname(pathsFile), 'backup.json');
+  fs.writeFileSync(file, JSON.stringify({ taken_at: 'T', docs }));
+  return file;
+}
+// a stand-in for Firebase Auth: the sign-ins of the seeded world, and a record of what was deleted
+const DAY = 864e5;
+function fakeAuth() {
+  const old = (uid, extra = {}) => ({ uid, hasClaims: false, createdMs: Date.now() - 300 * DAY, lastActiveMs: Date.now() - 300 * DAY + 3600e3, record: { toJSON: () => ({ uid, email: `${uid}@example.test`, passwordHash: 'HASH', passwordSalt: 'SALT' }) }, ...extra });
+  const users = [old('real', { lastActiveMs: Date.now() - DAY }), old('farm'), old('owner'), old('tl1'), old('tlOnly'), old('tlPayer'), old('nobody'), old('justNow', { createdMs: Date.now() - DAY, lastActiveMs: Date.now() - DAY })];
+  const deleted = [];
+  return { deleted, list: async () => users.filter((u) => !deleted.includes(u.uid)), deleteUsers: async (uids) => { deleted.push(...uids); return { successCount: uids.length, errors: [] }; } };
+}
 const exists = async (p) => (await db.doc(p).get()).exists;
 const count = async (c) => (await db.collection(c).count().get()).data().count;
 const data = async (p) => (await db.doc(p).get()).data();
@@ -86,10 +111,11 @@ test('dry run: reports the plan, writes the path list and changes nothing', asyn
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wipe-')), 'paths.txt');
   const out = await run({ pathsOut: file });
   assert.match(out, /preconditions: met/);
-  assert.match(out, /fantasyTeams\s+2 documents/);
+  assert.match(out, /fantasyTeams\s+2 documents and 2 below them/);
   assert.match(out, /dry run: nothing written or deleted/);
   const paths = fs.readFileSync(file, 'utf8').trim().split('\n');
-  for (const p of ['fantasyTeams', 'fantasyTeams/t1/raceSnapshots', 'leagues/L1/members', 'leagues/L1/messages', 'users/farm', 'races/bahrain_2027']) assert.ok(paths.includes(p), p);
+  for (const p of ['fantasyTeams', 'fantasyTeams/t1/raceSnapshots', 'leagues/L1/members', 'leagues/L1/messages', 'users/farm', 'users/farm/pitwall', 'races/bahrain_2027']) assert.ok(paths.includes(p), p);
+  assert.match(out, /moonshotModels\s+2 documents \(1 of a later season kept\)/);
   assert.ok(!paths.some((p) => p.startsWith('tl_') || p === 'users' || p === 'users/real' || p === 'users/owner'));
   assert.equal(await count('fantasyTeams'), 2);
   assert.equal((await data('drivers/verstappen')).price, 500);
@@ -97,10 +123,11 @@ test('dry run: reports the plan, writes the path list and changes nothing', asyn
 });
 
 async function assertWiped() {
-  for (const c of ['fantasyTeams', 'leagues', 'raceScores', 'priceHistory', 'transactions', 'moonshots', 'moonshotQuotes', 'moonshotTokens', 'moonshotModels', 'notifications', 'pendingResults', 'pw_leagues']) assert.equal(await count(c), 0, c);
-  for (const p of ['fantasyTeams/t1/raceSnapshots/abu_dhabi_2026', 'leagues/L1/members/real', 'leagues/L1/raceResults/abu_dhabi_2026', 'leagues/L1/messages/m1', 'users/farm', 'avatarRateLimits/farm']) assert.equal(await exists(p), false, p);
+  for (const c of ['fantasyTeams', 'leagues', 'raceScores', 'priceHistory', 'transactions', 'moonshots', 'moonshotQuotes', 'moonshotTokens', 'notifications', 'pendingResults', 'pw_leagues']) assert.equal(await count(c), 0, c);
+  assert.deepEqual((await db.collection('moonshotModels').get()).docs.map((d) => d.id), ['bahrain_2027'], 'next season\'s model is kept');
+  for (const p of ['users/farm/pitwall/wire', 'moonshotModels/x1', 'fantasyTeams/t1/raceSnapshots/abu_dhabi_2026', 'leagues/L1/members/real', 'leagues/L1/raceResults/abu_dhabi_2026', 'leagues/L1/messages/m1', 'users/farm', 'avatarRateLimits/farm']) assert.equal(await exists(p), false, p);
   // kept: the real player with their pass, an account with a mark that is not a store-test kind, payments, Track Limits, the races
-  for (const p of ['users/real', 'users/owner', 'purchases/p1', 'pw_grants/real', 'tl_users/tl1', 'tl_garages/tl1', 'raceCorrections/mexico_2026', 'races/abu_dhabi_2026', 'seasons/2026']) assert.equal(await exists(p), true, p);
+  for (const p of ['users/real', 'users/owner', 'purchases/p1', 'pw_grants/real', 'tl_users/tl1', 'tl_garages/tl1', 'tl_leagues/TL1/members/tlOnly', 'tl_garages/g2/transactions/t1', 'raceCorrections/mexico_2026', 'races/abu_dhabi_2026', 'seasons/2026']) assert.equal(await exists(p), true, p);
   assert.deepEqual((await data('users/real')).pass, { season: '2026' });
   for (const d of open.drivers) {
     const x = await data(`drivers/${d.id}`);
@@ -156,6 +183,52 @@ test('apply refuses a path the backup list does not hold (something created sinc
   assert.equal(await count('fantasyTeams'), 2);
   fs.appendFileSync(file, 'fantasyTeams/t1/seasons\n');
   await run({ apply: true, pathsCheck: file });
+  await assertWiped();
+});
+
+test('sign-ins: only what the dry run listed and nothing names; records saved without password hashes', async () => {
+  await seed();
+  const dir = tmp(), file = path.join(dir, 'paths.txt'), authOut = path.join(dir, 'auth-deleted.json');
+  const auth = fakeAuth();
+  const dry = await run({ pathsOut: file }, {}, { auth });
+  // farm: a store-test account. nobody: a sign-in nothing names. Kept: the real player, the owner's mark,
+  // Track Limits players (one named only below a league, one only in a garage transaction), yesterday's sign-up.
+  assert.deepEqual(fs.readFileSync(`${file}.signins`, 'utf8').trim().split('\n').sort(), ['farm', 'nobody']);
+  assert.match(dry, /deleted: 1 test accounts .* 1 sign-ins nothing names/);
+  assert.match(dry, /kept: 1 real players .* 3 sign-ins with no Undercut profile .* 1 unknown sign-ins/);
+  assert.match(dry, /kept 1 marked account\(s\): its test mark is "owner"/);
+  assert.ok(!/example\.test|tlOnly|tlPayer/.test(dry), 'no address or uid in the report');
+  const backup = await backupOf(file);
+  // production rules, on the emulator: no --auth-out, no deletion
+  await assert.rejects(run({ apply: true, pathsCheck: file }, { backupCheck: backup }, { auth }), /--auth-out/);
+  assert.deepEqual(auth.deleted, []);
+  // a sign-in that appears after the dry run is never deleted, however deletable it looks
+  const listNow = auth.list;
+  auth.list = async () => [...(await listNow()), { uid: 'appeared', hasClaims: false, createdMs: Date.now() - 300 * DAY, lastActiveMs: Date.now() - 299 * DAY, record: { toJSON: () => ({ uid: 'appeared' }) } }];
+  const out = await run({ apply: true, pathsCheck: file }, { backupCheck: backup, authOut }, { auth });
+  assert.match(out, /1 sign-in\(s\) this run would delete were not in the dry run's list: left alone/);
+  assert.deepEqual(auth.deleted.sort(), ['farm', 'nobody']);
+  const saved = JSON.parse(fs.readFileSync(authOut, 'utf8'));
+  assert.deepEqual(saved.map((r) => r.uid).sort(), ['farm', 'nobody']);
+  assert.ok(saved.every((r) => !('passwordHash' in r) && !('passwordSalt' in r)));
+  await assertWiped();
+});
+
+test('a document created after the backup is not deleted: its step fails and the season is not switched', async () => {
+  await seed();
+  const file = path.join(tmp(), 'paths.txt');
+  await run({ pathsOut: file });
+  const backup = await backupOf(file);
+  await db.doc('notifications/afterBackup').set({ a: 1 });
+  await db.doc('leagues/L1/messages/afterBackup').set({ text: 'late' });
+  await assert.rejects(run({ apply: true, pathsCheck: file }, { backupCheck: backup }), /2 step\(s\) failed.*season switch was NOT made/s);
+  for (const p of ['notifications/afterBackup', 'notifications/x1', 'leagues/L1', 'leagues/L1/messages/afterBackup', 'leagues/L1/members/real']) assert.equal(await exists(p), true, p);
+  assert.equal(await count('fantasyTeams'), 0, 'the steps whose documents were all backed up went ahead');
+  assert.equal((await data('config/app')).currentSeason, '2026');
+  // a new op: a fresh backup that holds them, and the run finishes
+  const file2 = path.join(tmp(), 'paths.txt');
+  await run({ pathsOut: file2 });
+  await run({ apply: true, pathsCheck: file2 }, { backupCheck: await backupOf(file2) });
   await assertWiped();
 });
 
