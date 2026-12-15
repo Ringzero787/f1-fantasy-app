@@ -18,8 +18,9 @@
  * team is corrected in its own transaction.
  */
 import * as admin from 'firebase-admin';
-import { ACE_MAX_PRICE, RaceResult, SprintResult, QualifyingResult } from './scoringCore';
+import { ACE_MAX_PRICE, aceMaxPrice, RaceResult, SprintResult, QualifyingResult } from './scoringCore';
 import { buildRaceScoreRows, ScoreRow } from './raceScoreRows';
+import { raceSeason } from '../season/current';
 
 export interface RaceResultsDoc {
   raceResults?: RaceResult[];
@@ -131,6 +132,8 @@ export function planTeamCorrection(
    * was added (addedAtRace, a round): at or before this race. Without addedAtRace, the latest-race rule.
    */
   pastRound?: number,
+  /** F-195: the ace line of the race's season (aceMaxPrice); 2026's when not given */
+  aceMax: number = ACE_MAX_PRICE,
 ): TeamCorrection | null {
   const sameContract = (cur: TeamPick, held: number): boolean =>
     pastRound !== undefined && typeof cur.addedAtRace === 'number' ? cur.addedAtRace <= pastRound : (cur.racesHeld || 0) >= held + 1;
@@ -154,7 +157,7 @@ export function planTeamCorrection(
     if (isAce) {
       const price = preRacePrice(pick.id);
       if (price === undefined) out.aceUnknown.push(pick.id);
-      else if (price <= ACE_MAX_PRICE) factor = 2;
+      else if (price <= aceMax) factor = 2;
     }
     // constructors earn no sprint points
     const comps: Component[] = pick.kind === 'driver' ? ['race', 'quali', 'sprint'] : ['race', 'quali'];
@@ -315,7 +318,7 @@ export async function applyRaceCorrection(
       // The delta is (new − old) for THIS event's old results. A snapshot already moved to some
       // other version (an event delivered late or out of order) must not take it again on top.
       if (snap.resultsSig !== undefined && snap.resultsSig !== oldSig) { summary.skippedOutOfOrder++; return null; }
-      const plan = planTeamCorrection(snap, team, deltas, preRacePrice, standalone, opts.pastRace ? race.round : undefined);
+      const plan = planTeamCorrection(snap, team, deltas, preRacePrice, standalone, opts.pastRace ? race.round : undefined, aceMaxPrice(raceSeason(raceId, race.seasonId)));
       if (!tx) return plan;
       const now = admin.firestore.Timestamp.now();
       const snapUpdate: Record<string, unknown> = {

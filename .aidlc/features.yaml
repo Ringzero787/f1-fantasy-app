@@ -2501,3 +2501,15 @@ features:
       - declutter
       - league
       - calls
+  - id: F-195
+    name: "UC: expected-points price model and the 2027 ace line"
+    summary: "Ben's price model on the server: price = 5.25 x expected weekend points from the last 9 races and 8 qualifying sessions, constructors at the average of their two drivers, a budget path growing 0.5% a round, repriced as a whole board after every race for a season switched to the model; and the ace line is under $150 from 2027"
+    status: implemented
+    spec: .aidlc/specs/F-195.md
+    created_at: 2026-12-15
+    keywords:
+      - pricing
+      - expected-points
+      - ace
+      - constructors
+      - budget

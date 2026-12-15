@@ -20,7 +20,7 @@ import {
   SPRINT_POINTS,
   SPRINT_DNF_PENALTY,
   GRID_SIZE,
-  ACE_MAX_PRICE,
+  aceMaxPrice,
   calculateLockBonus,
   calculateQualifyingPoints,
   calculateDriverPoints,
@@ -34,7 +34,8 @@ import { buildRaceScoreRows } from './raceScoreRows';
 import { applyRaceCorrection, resultsSignature } from './raceCorrection';
 import { writeLeagueRaceResult, type RaceMeta } from './leagueRaceResultsWriter';
 import { settleMoonshotsForRace } from '../moonshot/settlement';
-import { completedRaceCount, currentSeason, refusePastSeason, seasonRaces } from '../season/current';
+import { completedRaceCount, currentSeason, raceSeason, refusePastSeason, seasonRaces } from '../season/current';
+import { loadExpectedBoard, seatsOf } from '../pricing/boardSource';
 
 const db = admin.firestore();
 
@@ -337,7 +338,7 @@ export async function handleQualifyingScoring(
       let isAce = driver.driverId === aceDriverId;
       if (isAce) {
         const price = driverPriceMap.get(driver.driverId) || 0;
-        if (price > ACE_MAX_PRICE) isAce = false;
+        if (price > aceMaxPrice(raceSeason(raceId, raceData.seasonId))) isAce = false;
       }
 
       const qualiResult = qualifyingResultsMap.get(driver.driverId);
@@ -359,7 +360,7 @@ export async function handleQualifyingScoring(
       let isAceConstructor = team.aceConstructorId === ctor.constructorId;
       if (isAceConstructor) {
         const price = ctorPriceMap.get(ctor.constructorId) || 0;
-        if (price > ACE_MAX_PRICE) isAceConstructor = false;
+        if (price > aceMaxPrice(raceSeason(raceId, raceData.seasonId))) isAceConstructor = false;
       }
 
       let ctorQualiPoints = 0;
@@ -509,7 +510,7 @@ export async function handleSprintScoring(
       let isAce = driver.driverId === aceDriverId;
       if (isAce) {
         const price = driverPriceMap.get(driver.driverId) || 0;
-        if (price > ACE_MAX_PRICE) isAce = false;
+        if (price > aceMaxPrice(raceSeason(raceId, raceData.seasonId))) isAce = false;
       }
 
       const sr = sprintResultsMap.get(driver.driverId);
@@ -910,8 +911,8 @@ export const onRaceCompleted = functions
         // Server-side ace price validation: drivers over $200 cannot be ace
         if (isAce) {
           const driverPrice = driverPriceMap.get(driver.driverId) || 0;
-          if (driverPrice > ACE_MAX_PRICE) {
-            console.warn(`Invalid ace: driver ${driver.driverId} price $${driverPrice} > $${ACE_MAX_PRICE}`);
+          if (driverPrice > aceMaxPrice(raceSeason(raceId, afterData.seasonId))) {
+            console.warn(`Invalid ace: driver ${driver.driverId} price $${driverPrice} > $${aceMaxPrice(raceSeason(raceId, afterData.seasonId))}`);
             isAce = false;
           }
         }
@@ -966,8 +967,8 @@ export const onRaceCompleted = functions
         // Server-side ace constructor price validation: constructors over $200 cannot be ace
         if (isAceConstructor) {
           const ctorPrice = ctorPriceMap.get(ctor.constructorId) || 0;
-          if (ctorPrice > ACE_MAX_PRICE) {
-            console.warn(`Invalid ace constructor: ${ctor.constructorId} price $${ctorPrice} > $${ACE_MAX_PRICE}`);
+          if (ctorPrice > aceMaxPrice(raceSeason(raceId, afterData.seasonId))) {
+            console.warn(`Invalid ace constructor: ${ctor.constructorId} price $${ctorPrice} > $${aceMaxPrice(raceSeason(raceId, afterData.seasonId))}`);
             isAceConstructor = false;
           }
         }
@@ -1217,17 +1218,37 @@ export const onRaceCompleted = functions
 
     const priceHistoryOps: Array<{ id: string; data: Record<string, any> }> = [];
 
+    // F-195: a season on the expected-points model is priced as a whole board for the NEXT round,
+    // from every driver's recent results including this race. The board replaces the per-race
+    // step below; a driver it could not price (no history, nobody to fill from) keeps his price.
+    // A season not on the model (2026 and before) gets null and the step runs as it always did.
+    const boardSeason = raceSeason(raceId, afterData.seasonId);
+    const expectedBoard = boardSeason
+      ? await loadExpectedBoard(db, boardSeason, (afterData.round || 0) + 1, seatsOf(
+        driverPriceSnap.docs.map((d) => ({ id: d.id, data: d.data() })),
+        ctorPriceSnap.docs.map((d) => ({ id: d.id, data: d.data() }))))
+      : null;
+    const boardDriverPrice = new Map<string, number>((expectedBoard?.drivers ?? []).map((d) => [d.id, d.price]));
+    const boardCtorPrice = new Map<string, number>((expectedBoard?.constructors ?? []).map((c) => [c.id, c.price]));
+    if (expectedBoard) {
+      console.log(`[Phase 2] Expected-points board for round ${expectedBoard.round}: ${expectedBoard.drivers.length} drivers, total $${expectedBoard.targetTotal}, scale ${expectedBoard.scale.toFixed(4)}`);
+      if (expectedBoard.unpriced.length) console.warn(`[Phase 2] Not priced by the board, price kept: ${expectedBoard.unpriced.join(', ')}`);
+    }
+
     for (const driverDoc of driversSnapshot.docs) {
       const driver = driverDoc.data();
-      if (!participatingDrivers.has(driverDoc.id)) continue;
+      const boardPrice = boardDriverPrice.get(driverDoc.id);
+      // the board moves every driver it priced (the budget path shifts all of them), raced or not;
+      // without a board only a driver who took part is re-priced
+      if (boardPrice === undefined && (expectedBoard || !participatingDrivers.has(driverDoc.id))) continue;
       const points = driverPricingPoints.get(driverDoc.id) || 0;
       // Defensive: a missing/NaN stored price would otherwise propagate NaN.
       const basePrice = typeof driver.price === 'number' && !isNaN(driver.price)
         ? driver.price : MIN_PRICE;
-      const performanceChange = calculatePriceChange(points, basePrice);
-      const dnfPenalty = driverDnfPenalties.get(driverDoc.id) || 0;
+      const performanceChange = boardPrice !== undefined ? boardPrice - basePrice : calculatePriceChange(points, basePrice);
+      const dnfPenalty = boardPrice !== undefined ? 0 : driverDnfPenalties.get(driverDoc.id) || 0;
       const totalPriceChange = performanceChange - dnfPenalty;
-      const newPrice = Math.min(MAX_PRICE, Math.max(MIN_PRICE, basePrice + totalPriceChange));
+      const newPrice = boardPrice !== undefined ? boardPrice : Math.min(MAX_PRICE, Math.max(MIN_PRICE, basePrice + totalPriceChange));
       // History records the change actually applied (post-clamp) so
       // previousPrice + change === price always holds for charting.
       const appliedChange = newPrice - basePrice;
@@ -1269,14 +1290,15 @@ export const onRaceCompleted = functions
 
     for (const ctorDoc of constructorsSnapshot.docs) {
       const ctor = ctorDoc.data();
-      if (!participatingCtors.has(ctorDoc.id)) continue;
+      const boardPrice = boardCtorPrice.get(ctorDoc.id);
+      if (boardPrice === undefined && (expectedBoard || !participatingCtors.has(ctorDoc.id))) continue;
       const points = constructorPricingPoints.get(ctorDoc.id) || 0;
       const basePrice = typeof ctor.price === 'number' && !isNaN(ctor.price)
         ? ctor.price : MIN_PRICE;
-      const performanceChange = calculatePriceChange(points, basePrice);
-      const dnfPenalty = constructorDnfPenalties.get(ctorDoc.id) || 0;
+      const performanceChange = boardPrice !== undefined ? boardPrice - basePrice : calculatePriceChange(points, basePrice);
+      const dnfPenalty = boardPrice !== undefined ? 0 : constructorDnfPenalties.get(ctorDoc.id) || 0;
       const totalPriceChange = performanceChange - dnfPenalty;
-      const newPrice = Math.min(MAX_PRICE, Math.max(MIN_PRICE, basePrice + totalPriceChange));
+      const newPrice = boardPrice !== undefined ? boardPrice : Math.min(MAX_PRICE, Math.max(MIN_PRICE, basePrice + totalPriceChange));
       const appliedChange = newPrice - basePrice;
 
       ctorPriceOps.push({
@@ -1499,12 +1521,12 @@ export const onRaceCompleted = functions
       // (e) Ace auto-clear if price > $200
       if (aceDriverId) {
         const aceDriver = drivers.find(d => d.driverId === aceDriverId);
-        if (aceDriver && aceDriver.currentPrice > ACE_MAX_PRICE) {
+        if (aceDriver && aceDriver.currentPrice > aceMaxPrice(raceSeason(raceId, afterData.seasonId))) {
           aceDriverId = undefined;
         }
       }
       if (aceConstructorId && teamCtor) {
-        if (teamCtor.currentPrice > ACE_MAX_PRICE) {
+        if (teamCtor.currentPrice > aceMaxPrice(raceSeason(raceId, afterData.seasonId))) {
           aceConstructorId = undefined;
         }
       }
@@ -1710,7 +1732,8 @@ export const repairTeamScoring = functions
     console.log(`[Repair] Starting team scoring repair (dryRun=${dryRun}, mode=incremental from round ${fromRound})`);
 
     // ─── Load this season's completed races (F-151: rounds repeat every season) ───
-    const racesSnap = await seasonRaces(db, await currentSeason(db), 'completed');
+    const repairSeason = await currentSeason(db);
+    const racesSnap = await seasonRaces(db, repairSeason, 'completed');
 
     if (racesSnap.empty) {
       return { success: true, message: 'No completed races found', teamsFixed: 0 };
@@ -1838,7 +1861,7 @@ export const repairTeamScoring = functions
           drivers = drivers.map(driver => {
             let isAce = driver.driverId === aceDriverId;
             // Use purchasePrice for ace validation — reflects pre-race price
-            if (isAce && (driver.purchasePrice || 0) > ACE_MAX_PRICE) {
+            if (isAce && (driver.purchasePrice || 0) > aceMaxPrice(raceSeason(race.raceId, race.seasonId))) {
               isAce = false;
             }
 
@@ -1852,7 +1875,7 @@ export const repairTeamScoring = functions
 
           if (teamCtor) {
             let isAceCtor = aceConstructorId === teamCtor.constructorId;
-            if (isAceCtor && (teamCtor.purchasePrice || 0) > ACE_MAX_PRICE) {
+            if (isAceCtor && (teamCtor.purchasePrice || 0) > aceMaxPrice(raceSeason(race.raceId, race.seasonId))) {
               isAceCtor = false;
             }
 
@@ -1893,7 +1916,7 @@ export const repairTeamScoring = functions
           const sprintResult = sprintBanked ? null : (sprintResultsMap.get(driver.driverId) || null);
           let isAce = driver.driverId === aceDriverId;
           // Use purchasePrice for ace validation — reflects pre-race price
-          if (isAce && (driver.purchasePrice || 0) > ACE_MAX_PRICE) {
+          if (isAce && (driver.purchasePrice || 0) > aceMaxPrice(raceSeason(race.raceId, race.seasonId))) {
             isAce = false;
           }
 
@@ -1926,7 +1949,7 @@ export const repairTeamScoring = functions
         // Constructor race scoring
         if (teamCtor) {
           let isAceCtor = aceConstructorId === teamCtor.constructorId;
-          if (isAceCtor && (teamCtor.purchasePrice || 0) > ACE_MAX_PRICE) {
+          if (isAceCtor && (teamCtor.purchasePrice || 0) > aceMaxPrice(raceSeason(race.raceId, race.seasonId))) {
             isAceCtor = false;
           }
 
@@ -2055,13 +2078,13 @@ export const repairTeamScoring = functions
       // Ace auto-clear if price exceeded
       if (aceDriverId) {
         const aceDriver = drivers.find(d => d.driverId === aceDriverId);
-        if (aceDriver && aceDriver.currentPrice > ACE_MAX_PRICE) {
-          changes.push(`Cleared ace ${aceDriverId} (price $${aceDriver.currentPrice} > $${ACE_MAX_PRICE})`);
+        if (aceDriver && aceDriver.currentPrice > aceMaxPrice(repairSeason)) {
+          changes.push(`Cleared ace ${aceDriverId} (price $${aceDriver.currentPrice} > $${aceMaxPrice(repairSeason)})`);
           aceDriverId = undefined;
         }
       }
       if (aceConstructorId && teamCtor) {
-        if (teamCtor.currentPrice > ACE_MAX_PRICE) {
+        if (teamCtor.currentPrice > aceMaxPrice(repairSeason)) {
           changes.push(`Cleared ace constructor ${aceConstructorId}`);
           aceConstructorId = undefined;
         }

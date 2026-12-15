@@ -112,6 +112,17 @@ export const GRID_SIZE = 22;
 
 // Ace system: only drivers/constructors at or below this price can be ace
 export const ACE_MAX_PRICE = 200;
+/**
+ * F-195: from 2027 only a pick priced UNDER $150 can be the ace (the expected-points price model's
+ * line). 2026 and a race with no season keep $200 or less, so a 2026 repair or correction re-grades
+ * by the rule the race was played under.
+ */
+export const ACE_MAX_PRICE_2027 = 149;
+export const ACE_LINE_FROM_SEASON = 2027;
+export function aceMaxPrice(season: unknown): number {
+  const year = Number(season);
+  return Number.isFinite(year) && year >= ACE_LINE_FROM_SEASON ? ACE_MAX_PRICE_2027 : ACE_MAX_PRICE;
+}
 
 // Lock bonus tiers
 export const LOCK_BONUS = {
