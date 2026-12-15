@@ -57,8 +57,14 @@ export interface PayloadInputs {
   /** per-entity points by circuit class, and where a driver's points came from (pass) */
   splits?: Map<string, EntitySplits>;
   mix?: Map<string, Mix>;
-  /** F-158: 'none' when the season's prices do not move by the tier rule: every price-projection field is then 0 */
-  priceRule?: 'tiers' | 'none';
+  /**
+   * Which rule the price projection follows. 'tiers' is the per-race step (through 2026);
+   * 'expected' is the expected-points board (F-195, projected by F-200); 'none' publishes no price
+   * projection (every price field 0).
+   */
+  priceRule?: 'tiers' | 'expected' | 'none';
+  /** F-200, 'expected' only: the worst finish that keeps each driver's price (model/boardPrices.ts) */
+  holdAt?: Map<string, number>;
   /** F-158: which seasons the numbers come from, and the season's ace line (both free: they are facts about the page) */
   basis?: Basis;
   aceMax?: number;
@@ -75,6 +81,7 @@ export function buildPayload(i: PayloadInputs) {
   const byId = new Map(i.projections.map((p) => [p.entityId, p]));
   const teams = Object.fromEntries(i.constructors.map((c) => [c.id, { id: c.id, name: shortTeamName(c.name, c.id), color: c.colors?.primary ?? '#7A7A7A' }]));
   const priced = i.priceRule !== 'none';
+  const board = i.priceRule === 'expected';
   const drivers = i.drivers.filter((d) => d.isActive).map((d) => {
     const p = byId.get(d.id);
     const med = p ? Math.round(p.median) : 0;
@@ -86,13 +93,19 @@ export function buildPayload(i: PayloadInputs) {
       med, floor: p ? Math.round(p.floor) : 0, ceil: p ? Math.round(p.ceiling) : 0,
       form: hist, dnf: p ? Math.round(p.pDnf * 100) : 0, own: Math.round(i.ownership.get(d.id) ?? 0),
       pm: priced ? r1(med - implied) : 0, cons: priced && hist.length ? Math.round((hits / hist.length) * 100) : 0,
-      dprice: p && priced ? Math.round(blendPriceChange(p.expectedPriceChange, i.pricingHistory?.get(d.id) ?? [], d.price)) : 0,
+      // The tier rule's move is blended with recent form (it keys off one noisy race). The board's is
+      // not: the board already reads the last nine races, so the simulated mean is the whole answer.
+      dprice: !p || !priced ? 0 : board ? Math.round(p.expectedPriceChange) : Math.round(blendPriceChange(p.expectedPriceChange, i.pricingHistory?.get(d.id) ?? [], d.price)),
       // from the results splits by circuit class; neutral 3 where there is not enough to say
       fit: i.fit?.get(d.id) ?? i.nextRounds.map(() => 3),
       win: p ? Math.round(p.pWin * 100) : 0, pod: p ? Math.round(p.pPodium * 100) : 0, t10: p ? Math.round(p.pTop10 * 100) : 0,
       // The price model, from the same rules production scores with, so the portal states it
       // rather than deriving a plausible-looking number from the price.
-      ptsRise: priced ? pointsToRise(d.price) : 0, ptsHold: priced ? pointsToSoftFall(d.price) : 0,
+      // points thresholds exist only under the tier rule; the board has no threshold, so 0 there
+      ptsRise: priced && !board ? pointsToRise(d.price) : 0, ptsHold: priced && !board ? pointsToSoftFall(d.price) : 0,
+      // F-200, the board only: the worst finish that holds the price, and the central 70% of the simulated move
+      holdAt: board ? i.holdAt?.get(d.id) ?? 0 : 0,
+      dlo: board && p ? Math.round(p.priceLow ?? 0) : 0, dhi: board && p ? Math.round(p.priceHigh ?? 0) : 0,
       pRise: p && priced ? Math.round(p.pRise * 100) : 0, pFall: p && priced ? Math.round(p.pFall * 100) : 0,
       // timing-derived gaps are free-only frames (ADR-001) and come from another job; 0 = unknown here
       q: 0, r: 0,
@@ -125,6 +138,8 @@ export function buildPayload(i: PayloadInputs) {
     model: { runs: 10000, band: 'central 70% of finishing runs', pDnfSeparate: true },
     basis: i.basis ?? null,
     aceMax: i.aceMax ?? null,
+    // which price rule the price fields follow (a fact about the page, so it rides in both documents)
+    priceRule: i.priceRule ?? 'tiers',
   };
   // Free look: the projection itself is free for the whole grid, and the analysis built on it is
   // what the pass buys. Holding back medians past the top ten made a reader's own lineup impossible
@@ -132,7 +147,7 @@ export function buildPayload(i: PayloadInputs) {
   // Picked, not spread: a field added to the paid driver later is not free until it is named here.
   const freeDriver = (d: (typeof drivers)[number]) => ({
     id: d.id, num: d.num, name: d.name, team: d.team, price: d.price, med: d.med, fit: d.fit, q: d.q, r: d.r,
-    floor: 0, ceil: 0, dnf: 0, own: 0, pm: 0, cons: 0, dprice: 0, win: 0, pod: 0, t10: 0, val: 0, form: [] as number[], ptsRise: 0, ptsHold: 0, pRise: 0, pFall: 0,
+    floor: 0, ceil: 0, dnf: 0, own: 0, pm: 0, cons: 0, dprice: 0, win: 0, pod: 0, t10: 0, val: 0, form: [] as number[], ptsRise: 0, ptsHold: 0, pRise: 0, pFall: 0, holdAt: 0, dlo: 0, dhi: 0,
     splits: [] as ReturnType<typeof splitRows>, mix: { quali: 0, race: 0, sprint: 0, fl: 0 },
   });
   // Built field by field rather than spread from `full`: a spread would hand the free document
@@ -164,6 +179,7 @@ export function buildPayload(i: PayloadInputs) {
     model: full.model,
     basis: full.basis,
     aceMax: full.aceMax,
+    priceRule: full.priceRule,
   };
   return { full, free };
 }

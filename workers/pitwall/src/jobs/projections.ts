@@ -24,7 +24,10 @@ import { DEFAULT_SIM, simulate, type SimOptions } from '../model/simulate';
 import { DEFAULT_FORM, estimateForm, type Entrant } from '../model/strength';
 import { carryWindow, previousSeason, scoresFor, type Basis } from '../model/carry';
 import { aceMaxPrice } from '../../../../functions/src/scoring/scoringCore';
-import { usesExpectedModel } from '../../../../functions/src/pricing/boardSource';
+import { baseTotalOf, seatsOf, usesExpectedModel } from '../../../../functions/src/pricing/boardSource';
+import { historyRace, type HistoryRace } from '../../../../functions/src/pricing/expectedPrices';
+import { GRID_SIZE } from '../../../../functions/src/scoring/scoringCore';
+import { boardMover, currentBoard, holdFinishes, impliedPoints, type BoardContext } from '../model/boardPrices';
 import type { HistRace, History, Projection } from '../model/types';
 
 /**
@@ -72,15 +75,18 @@ export async function loadRound(db: Db, season: string): Promise<RoundSchedule |
 
 /** Everything the job reads, in one place, so the input list can be asserted. */
 export async function loadProjectionInputs(db: Db, season: string) {
-  assertAllowedInputs(['races', 'raceScores', 'priceHistory', 'drivers', 'constructors']);
+  assertAllowedInputs(['races', 'raceScores', 'priceHistory', 'drivers', 'constructors', 'raceCorrections', 'seasons']);
   const before = previousSeason(season);
-  const [racesSnap, carriedSnap, scoresSnap, driversSnap, ctorsSnap] = await Promise.all([
+  const [racesSnap, carriedSnap, scoresSnap, driversSnap, ctorsSnap, correctionsSnap, seasonSnap] = await Promise.all([
     db.collection('races').where('seasonId', '==', season).get(),
     // F-158: the season before, for a season that has few races of its own (model/carry.ts)
     before ? db.collection('races').where('seasonId', '==', before).get() : Promise.resolve({ docs: [] as Snap[] }),
     db.collection('raceScores').get(),
     db.collection('drivers').get(),
     db.collection('constructors').get(),
+    // F-200: what the server's price board reads besides the races (functions/src/pricing/boardSource.ts)
+    db.collection('raceCorrections').get(),
+    db.collection('seasons').doc(season).get(),
   ]);
   const races = racesSnap.docs.map((d: Snap) => ({ id: d.id, ...d.data() }) as Record<string, any>);
   const completedOf = (rows: Array<Record<string, any>>): HistRace[] => rows
@@ -106,7 +112,14 @@ export async function loadProjectionInputs(db: Db, season: string) {
   // `history` is this season alone (the season table); `pages` is what the descriptive views read
   const history: History = { races: completed, scores: scoresFor(completed, stored), prices: [] };
   const pages: History = { races: window.pages, scores: scoresFor(window.pages, stored), prices: [] };
-  return { history, pages, modelRaces: window.model, basis: window.basis, upcoming, drivers, constructors };
+  // F-200: the same history, seats and season document the server prices the board from. Built
+  // with the server's own functions, so "active" and "corrected" mean here what they mean there.
+  const corrected = new Map(correctionsSnap.docs.map((d: Snap) => [d.id, d.data().raceResults] as [string, unknown]));
+  const boardHistory = [...racesSnap.docs, ...carriedSnap.docs]
+    .map((d: Snap) => historyRace(d.id, d.data(), corrected.get(d.id)))
+    .filter((r): r is HistoryRace => r !== null);
+  const seats = seatsOf(driversSnap.docs.map((d: Snap) => ({ id: d.id, data: d.data() })), ctorsSnap.docs.map((d: Snap) => ({ id: d.id, data: d.data() })));
+  return { history, pages, modelRaces: window.model, basis: window.basis, upcoming, drivers, constructors, boardHistory, seats, seasonDoc: seasonSnap.data() };
 }
 
 /**
@@ -154,10 +167,13 @@ export async function loadLeagueTeams(db: Db): Promise<Array<{ league: { id: str
   return out;
 }
 
+/** F-200: the board is rebuilt for every 4th run: 2,500 price samples of the default 10,000 runs. */
+export const BOARD_PRICE_EVERY = 4;
+
 export interface ProjectOptions { season: string; sessionKey: string; sim?: Partial<SimOptions>; apply: boolean; now?: Date }
 
 export async function runProjections(db: Db, opts: ProjectOptions): Promise<ProjectionRun> {
-  const { history, pages, modelRaces, basis, upcoming, drivers, constructors } = await loadProjectionInputs(db, opts.season);
+  const { history, pages, modelRaces, basis, upcoming, drivers, constructors, boardHistory, seats, seasonDoc } = await loadProjectionInputs(db, opts.season);
   const next = upcoming[0];
   if (!next) throw new Error(`no round in progress or upcoming in season ${opts.season}`);
   const round = num(next.round);
@@ -168,15 +184,14 @@ export async function runProjections(db: Db, opts: ProjectOptions): Promise<Proj
   // season, and from the season before at a reduced weight (model/carry.ts).
   const entrants: Entrant[] = active.map((d) => ({ driverId: d.id, constructorId: d.constructorId }));
   const form = estimateForm(modelRaces, entrants, DEFAULT_FORM, opts.season);
-  // F-158: a season priced by the expected-points board (F-195) does not move prices by the tier
-  // rule this worker models (priceRules.ts). Until the worker models that board, it publishes no
-  // price projection for such a season rather than one from the wrong rule: the portal then says
-  // the price model is not published. Not a model input (it is not in model/inputs.ts and never
-  // reaches the simulation's form): it only decides what is left out. An unreadable document fails
-  // the job rather than fall back to the tier rule, which is the wrong-rule output this prevents.
-  const seasonDoc = (await db.collection('seasons').doc(opts.season).get()).data();
+  // The price rule. A season on the expected-points board (F-195) is projected by asking the
+  // server's own board function what each simulated race would do to the prices (F-200,
+  // model/boardPrices.ts); any other season moves by the tier rule (priceRules.ts). The season
+  // document is read with the other inputs, and an unreadable one fails the job there: guessing the
+  // rule would publish numbers from the wrong one.
   const tierRule = !usesExpectedModel(seasonDoc);
-  const prices = new Map<string, number>(tierRule ? [...drivers.map((d) => [d.id, d.price] as [string, number]), ...constructors.map((c) => [c.id, c.price] as [string, number])] : []);
+  const prices = new Map<string, number>([...drivers.map((d) => [d.id, d.price] as [string, number]), ...constructors.map((c) => [c.id, c.price] as [string, number])]);
+  const boardCtx: BoardContext | null = tierRule ? null : { season: opts.season, round, history: boardHistory, drivers: seats.drivers, constructors: seats.constructors, gridSize: GRID_SIZE, baseTotal: baseTotalOf(seasonDoc), prices };
   const lastRace = modelRaces[modelRaces.length - 1];
   const projections = simulate(form, {
     totalLaps: num(next.totalLaps) || traitsOf(String(next.circuitId ?? ''))?.laps || (lastRace ? lastRace.totalLaps : 57),
@@ -184,6 +199,7 @@ export async function runProjections(db: Db, opts: ProjectOptions): Promise<Proj
     seasonId: opts.season,
     hasSprint: next.hasSprint === true,
     prices,
+    ...(boardCtx ? { priceMove: boardMover(boardCtx), priceEvery: BOARD_PRICE_EVERY } : {}),
   }, { ...DEFAULT_SIM, ...opts.sim });
 
   // Pricing points per entity per past race, re-scored with the real rule, so the price direction the
@@ -229,7 +245,10 @@ export async function runProjections(db: Db, opts: ProjectOptions): Promise<Proj
   const median = new Map(projections.map((p) => [p.entityId, p.median]));
   const seasonTable = buildSeasonTable(activeIds, ownSeason, median, upcoming.length, ownStarts);
   // What a pick has to score to be worth its price. Undercut has no neutral band: below this it falls.
-  const priceImplied = tierRule ? pointsToRise : () => 0;
+  // Under the board a price stands for price / 5.25 / the budget scale points, by construction.
+  const boardScale = boardCtx ? currentBoard(boardCtx).scale : 1;
+  const priceImplied = boardCtx ? (price: number) => Math.round(impliedPoints(price, boardScale)) : pointsToRise;
+  const holdAt = boardCtx ? holdFinishes(boardCtx) : undefined;
   // Conditions for each session of this round. A failure here is no weather, never a guess.
   const sessionTimes = ([
     ['fp1', 'FP1', schedule.fp1], ['fp2', 'FP2', schedule.fp2], ['fp3', 'FP3', schedule.fp3],
@@ -254,7 +273,7 @@ export async function runProjections(db: Db, opts: ProjectOptions): Promise<Proj
   // to be a backlog for the next ten to come from.
   const news = buildWire(await loadWireArticles(db, new Date(now.getTime() - 7 * 86400000)).catch((err) => { console.warn('[pw] wire unavailable:', err instanceof Error ? err.message : err); return []; }), names, now, { limit: 30 });
 
-  const { full, free } = buildPayload({ round: roundMeta, nextRounds, drivers, constructors, projections, form: byEntity, ownership: new Map(), priceImplied, pricingHistory, priceRule: tierRule ? 'tiers' : 'none', asOf: opts.now ?? new Date(), budget: 1000, weather, weatherSource: weather.length || weatherMap ? MET_ATTRIBUTION : null, weatherMap, news, fit, circuit, pace, season: seasonTable, splits, mix: new Map(activeIds.map((id) => [id, driverMix(history.scores, id)])), basis, aceMax: aceMaxPrice(opts.season) });
+  const { full, free } = buildPayload({ round: roundMeta, nextRounds, drivers, constructors, projections, form: byEntity, ownership: new Map(), priceImplied, pricingHistory, priceRule: tierRule ? 'tiers' : 'expected', holdAt, asOf: opts.now ?? new Date(), budget: 1000, weather, weatherSource: weather.length || weatherMap ? MET_ATTRIBUTION : null, weatherMap, news, fit, circuit, pace, season: seasonTable, splits, mix: new Map(activeIds.map((id) => [id, driverMix(history.scores, id)])), basis, aceMax: aceMaxPrice(opts.season) });
 
   // Per-league documents: ownership and rivals, for league members only (rules).
   const leagues: LeagueDoc[] = (await loadLeagueTeams(db).catch((err) => { console.warn('[pw] leagues unavailable:', err instanceof Error ? err.message : err); return []; }))

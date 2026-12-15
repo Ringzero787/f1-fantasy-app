@@ -180,7 +180,7 @@ const round1Db = (seasonDoc, extra = {}) => fakeDb({
 });
 const quick = { season: '2027', sessionKey: 'daily', apply: false, sim: { runs: 300 }, now: new Date('2027-01-05T06:00:00Z') };
 
-test('runProjections, round 1 on the expected board: 2026 form, the 2027 ace line and rule, no tier-rule prices', async () => {
+test('runProjections, round 1 on the expected board: 2026 form, the 2027 ace line and rule, no tier-rule prices (F-200 prices it from the board; this grid has too little history to move)', async () => {
   const core = require('../dist/functions/src/scoring/scoringCore.js');
   const run = await runProjections(round1Db({ priceModel: 'expected' }), quick);
   assert.equal(run.round, 1);
@@ -217,6 +217,7 @@ test('the published documents carry the season, the basis and the ace line the j
     assert.equal(wrote[key].round.season, '2027', key);
     assert.equal(wrote[key].aceMax, 149, key);
     assert.equal(wrote[key].basis.carriedSeason, '2026', key);
-    assert.equal(wrote[key].drivers.every((d) => d.ptsRise === 0 && d.dprice === 0 && d.pm === 0), true, key);
+    assert.equal(wrote[key].priceRule, 'expected', key);
+    assert.equal(wrote[key].drivers.every((d) => d.ptsRise === 0 && d.ptsHold === 0 && d.dprice === 0), true, key);
   }
 });

@@ -27,6 +27,7 @@ function toDriver(v: Record<string, unknown>): Driver {
     dnf: num(v.dnf), own: num(v.own), pm: num(v.pm), cons: num(v.cons), dprice: num(v.dprice),
     fit: nums(v.fit), win: num(v.win), pod: num(v.pod), t10: num(v.t10),
     ptsRise: num(v.ptsRise), ptsHold: num(v.ptsHold), pRise: num(v.pRise), pFall: num(v.pFall),
+    holdAt: num(v.holdAt), dlo: num(v.dlo), dhi: num(v.dhi),
     q: num(v.q), r: num(v.r), val: num(v.val),
     splits: objects(v.splits).map((x) => ({ cls: str(x.cls), label: str(x.label, str(x.cls)), n: num(x.n), avg: num(x.avg) })).filter((x) => x.cls && x.n > 0),
     mix: (() => { const m = (v.mix && typeof v.mix === 'object' ? v.mix : {}) as Record<string, unknown>; return { quali: num(m.quali), race: num(m.race), sprint: num(m.sprint), fl: num(m.fl) }; })(),
@@ -150,6 +151,7 @@ export function toPayload(raw: Record<string, unknown>, docId = ''): Payload {
     season: objects(raw.season).map(toSeason).filter((r) => r.id),
     basis: toBasis(raw.basis),
     aceMax: typeof raw.aceMax === 'number' && Number.isFinite(raw.aceMax) && raw.aceMax > 0 ? raw.aceMax : null,
+    priceRule: raw.priceRule === 'expected' || raw.priceRule === 'none' ? raw.priceRule : 'tiers',
   };
 }
 

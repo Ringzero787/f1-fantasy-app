@@ -4,8 +4,12 @@
  * pit stops, weather, race control, anything under pw_public_timing) must
  * never reach it. This list is the whole allowed input set; loadHistory
  * refuses anything else and a test pins the list.
+ *
+ * F-200 adds two of our own collections, both for the price projection alone: `raceCorrections`
+ * (a classification corrected after the race, which the server's price board reads in place of the
+ * stored one) and `seasons` (which price rule the season uses, and its budget base).
  */
-export const ALLOWED_INPUT_COLLECTIONS = ['races', 'raceScores', 'priceHistory', 'drivers', 'constructors'] as const;
+export const ALLOWED_INPUT_COLLECTIONS = ['races', 'raceScores', 'priceHistory', 'drivers', 'constructors', 'raceCorrections', 'seasons'] as const;
 export const FORBIDDEN_INPUT_PATTERNS = [/timing/i, /^pw_public_timing/, /lap/i, /stint/i, /pit/i, /weather/i, /race_?control/i];
 
 export function assertAllowedInputs(collections: string[]): void {

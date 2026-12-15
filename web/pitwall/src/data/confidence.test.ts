@@ -12,7 +12,7 @@ import type { Constructor, Driver } from './types';
 const D = (over: Partial<Driver>): Driver => ({
   id: 'd', num: 1, name: 'D', team: 'T', price: 100, med: 40, floor: 35, ceil: 45, form: [],
   dnf: 5, own: 10, pm: 0, cons: 50, dprice: 0, fit: [3], win: 0, pod: 0, t10: 50,
-  ptsRise: 0, ptsHold: 0, pRise: 0, pFall: 0, q: 0, r: 0, val: 0, splits: [],
+  ptsRise: 0, ptsHold: 0, pRise: 0, pFall: 0, holdAt: 0, dlo: 0, dhi: 0, q: 0, r: 0, val: 0, splits: [],
   mix: { quali: 0, race: 0, sprint: 0, fl: 0 }, ...over,
 });
 
