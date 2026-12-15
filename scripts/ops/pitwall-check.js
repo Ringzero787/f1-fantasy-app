@@ -112,7 +112,11 @@ async function collect() {
       resultDrift.push({ raceId: d.id, round: r.round, raceAt, unchecked: `provider error (${String(e.message).slice(0, 80)})`, uncheckedLevel: 'ok' });
       continue;
     }
-    resultDrift.push({ raceId: d.id, round: r.round, raceAt, latest: r.round === latestRound, diffs: resultDiffs((r.results && r.results.raceResults) || [], provider, numberToId) });
+    // F-173: a past race corrected after the season keeps races/{id}.results as scored (Track Limits
+    // re-grades from it) and records the classification the teams now reflect in raceCorrections
+    const fixed = await db.collection('raceCorrections').doc(d.id).get();
+    const scored = fixed.exists && Array.isArray(fixed.data().raceResults) ? fixed.data().raceResults : (r.results && r.results.raceResults) || [];
+    resultDrift.push({ raceId: d.id, round: r.round, raceAt, latest: r.round === latestRound, corrected: fixed.exists, diffs: resultDiffs(scored, provider, numberToId) });
   }
 
   return {

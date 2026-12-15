@@ -72,7 +72,7 @@ export interface SnapshotLike {
   phases?: Partial<Record<PhaseName, SnapPhase>>;
   resultsSig?: string;
 }
-export interface TeamPick { driverId?: string; constructorId?: string; racesHeld?: number; pointsScored?: number; [k: string]: unknown }
+export interface TeamPick { driverId?: string; constructorId?: string; racesHeld?: number; pointsScored?: number; addedAtRace?: number; [k: string]: unknown }
 export interface TeamLike {
   drivers?: TeamPick[];
   constructor?: TeamPick | null;
@@ -125,7 +125,15 @@ export function planTeamCorrection(
   deltas: Map<string, EntityDelta>,
   preRacePrice: (entityId: string) => number | undefined,
   standalone: Standalone = { quali: false, sprint: false },
+  /**
+   * F-173: the round of a past race. Several rounds on, a pick sold and bought again can have
+   * racesHeld past the snapshot's again, so "same contract" is decided by when the pick held now
+   * was added (addedAtRace, a round): at or before this race. Without addedAtRace, the latest-race rule.
+   */
+  pastRound?: number,
 ): TeamCorrection | null {
+  const sameContract = (cur: TeamPick, held: number): boolean =>
+    pastRound !== undefined && typeof cur.addedAtRace === 'number' ? cur.addedAtRace <= pastRound : (cur.racesHeld || 0) >= held + 1;
   // (a `constructor` key cannot default from `{}`: TypeScript reads Object's own constructor)
   const roster = snap.roster;
   const rosterCtor: SnapRosterEntry | null = roster && Object.prototype.hasOwnProperty.call(roster, 'constructor') ? roster.constructor ?? null : null;
@@ -172,13 +180,13 @@ export function planTeamCorrection(
     // sold, expired or bought again since has had these points banked into lockedPoints.
     if (pick.kind === 'driver') {
       const i = out.drivers.findIndex((x) => x.driverId === pick.id);
-      if (i >= 0 && (out.drivers[i].racesHeld || 0) >= pick.held + 1) {
+      if (i >= 0 && sameContract(out.drivers[i], pick.held)) {
         out.drivers[i] = { ...out.drivers[i], pointsScored: (out.drivers[i].pointsScored || 0) + pickDelta };
         out.activeDelta += pickDelta;
       } else {
         out.bankedDelta += pickDelta;
       }
-    } else if (out.constructor && out.constructor.constructorId === pick.id && (out.constructor.racesHeld || 0) >= pick.held + 1) {
+    } else if (out.constructor && out.constructor.constructorId === pick.id && sameContract(out.constructor, pick.held)) {
       out.constructor = { ...out.constructor, pointsScored: (out.constructor.pointsScored || 0) + pickDelta };
       out.activeDelta += pickDelta;
     } else {
@@ -197,6 +205,8 @@ export interface CorrectionSummary {
   entityDeltas: Record<string, EntityDelta>;
   teams: Array<{ teamId: string; leagueId: string | null; userId: string | null; racePhaseDelta: number; activeDelta: number; bankedDelta: number; entityDelta: Record<string, number> }>;
   skippedAlreadyCorrected: number;
+  /** teams that had a snapshot for this race (F-173 refuses a past race with none) */
+  snapshotsSeen: number;
   /** snapshot reflects results other than this event's "before" (an out-of-order or stale event) */
   skippedOutOfOrder: number;
   aceUnknown: Array<{ teamId: string; entityId: string }>;
@@ -207,6 +217,12 @@ export interface CorrectionSummary {
 export interface ApplyOptions {
   dryRun: boolean;
   log?: (msg: string) => void;
+  /**
+   * F-173: a race that is not the latest scored one, corrected after the season. The later-race
+   * refusal is lifted; the caller passes the past-race league sync (no lastRacePoints, no
+   * previousRank) as `syncLeagues`, and a race no team has a snapshot for is refused.
+   */
+  pastRace?: boolean;
   /** league standings sync (calculatePoints.syncLeaguesForRace); injected to keep this module free of the trigger file */
   syncLeagues?: (raceId: string, race: { season: string | number | null | undefined; round: number | null | undefined; name?: string | null }, updates: { leagueId: string; userId: string; points: number }[]) => Promise<string[]>;
 }
@@ -237,7 +253,7 @@ export async function applyRaceCorrection(
   const newSig = resultsSignature(newResults);
   const summary: CorrectionSummary = {
     raceId, changed: deltas.size > 0 || rowsToWrite.length > 0, newSig, rows: rowsToWrite.length,
-    entityDeltas: Object.fromEntries(deltas), teams: [], skippedAlreadyCorrected: 0, skippedOutOfOrder: 0, aceUnknown: [], moonshotsToReview: [], leaguesSynced: [],
+    entityDeltas: Object.fromEntries(deltas), teams: [], skippedAlreadyCorrected: 0, snapshotsSeen: 0, skippedOutOfOrder: 0, aceUnknown: [], moonshotsToReview: [], leaguesSynced: [],
   };
   if (!summary.changed) { log(`${raceId}: the corrected results score the same; nothing to do`); return summary; }
   // An empty classification is a broken fetch or a manual edit, never a correction: applying it
@@ -250,7 +266,7 @@ export async function applyRaceCorrection(
 
   // A later race of the same season already scored: lastRacePoints and the weekend leaderboard
   // now belong to it, and rewriting them for this race would be wrong. Refuse; that needs a person.
-  if (race.seasonId != null && race.round) {
+  if (!opts.pastRace && race.seasonId != null && race.round) {
     const later = await db.collection('races').where('seasonId', '==', race.seasonId).where('status', '==', 'completed').get();
     const newer = later.docs.filter((d) => (d.data().round || 0) > (race.round || 0)).map((d) => d.id);
     if (newer.length) {
@@ -270,6 +286,21 @@ export async function applyRaceCorrection(
   const teamsSnap = await db.collection('fantasyTeams').get();
   const changedLeagues = new Set<string>();
 
+  // F-173: a past race corrects only teams that kept its snapshot. None at all means the race was
+  // scored before snapshots existed (or they are gone): there is nothing to compute a delta from.
+  if (opts.pastRace) {
+    const refs = teamsSnap.docs.map((t) => t.ref.collection('raceSnapshots').doc(raceId));
+    for (let i = 0; i < refs.length; i += 300) {
+      const got = await db.getAll(...refs.slice(i, i + 300));
+      summary.snapshotsSeen += got.filter((s) => s.exists).length;
+    }
+    if (summary.snapshotsSeen === 0) {
+      summary.refused = 'no team has a snapshot for this race';
+      log(`${raceId}: REFUSED — ${summary.refused}`);
+      return summary;
+    }
+  }
+
   for (const teamDoc of teamsSnap.docs) {
     const snapRef = teamDoc.ref.collection('raceSnapshots').doc(raceId);
     const run = async (tx: FirebaseFirestore.Transaction | null) => {
@@ -284,7 +315,7 @@ export async function applyRaceCorrection(
       // The delta is (new − old) for THIS event's old results. A snapshot already moved to some
       // other version (an event delivered late or out of order) must not take it again on top.
       if (snap.resultsSig !== undefined && snap.resultsSig !== oldSig) { summary.skippedOutOfOrder++; return null; }
-      const plan = planTeamCorrection(snap, team, deltas, preRacePrice, standalone);
+      const plan = planTeamCorrection(snap, team, deltas, preRacePrice, standalone, opts.pastRace ? race.round : undefined);
       if (!tx) return plan;
       const now = admin.firestore.Timestamp.now();
       const snapUpdate: Record<string, unknown> = {
@@ -382,4 +413,50 @@ function hash(s: string): string {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
   return (h >>> 0).toString(16);
+}
+
+const STATUSES: ReadonlySet<string> = new Set(['finished', 'dnf', 'dsq', 'dns', 'nc']);
+
+export interface ProviderRow { driverId: string; position: number; status: string }
+
+/**
+ * F-173: the stored race classification with only each car's position and status taken from the
+ * provider. Grid, laps, fastest lap, constructor (and the qualifying and sprint results, which the
+ * caller keeps) stay as scored: the provider's /starting_grid is gone for past races and the grid
+ * would fall back to qualifying. The provider must classify exactly the stored cars, each once;
+ * otherwise this is not a correction but a different race, and it is refused.
+ */
+export function classificationOnly(stored: RaceResult[], provider: ProviderRow[]): { results: RaceResult[] } | { refused: string } {
+  if (!stored.length) return { refused: 'the stored race has no classification' };
+  const byId = new Map<string, ProviderRow>();
+  for (const p of provider) {
+    if (byId.has(p.driverId)) return { refused: `the provider lists ${p.driverId} twice` };
+    byId.set(p.driverId, p);
+  }
+  const storedIds = new Set(stored.map((r) => r.driverId));
+  const extra = [...byId.keys()].filter((id) => !storedIds.has(id));
+  const missing = [...storedIds].filter((id) => !byId.has(id));
+  if (extra.length || missing.length) return { refused: `the provider's cars differ from the scored ones (${[...missing.map((m) => `missing ${m}`), ...extra.map((e) => `extra ${e}`)].join(', ')})` };
+  const bad = provider.find((p) => !STATUSES.has(p.status));
+  if (bad) return { refused: `the provider gives ${bad.driverId} an unknown status "${bad.status}"` };
+  const results = stored.map((r) => {
+    const p = byId.get(r.driverId)!;
+    return { ...r, position: p.position, status: p.status as RaceResult['status'] };
+  });
+  // finishers hold 1..K, each once (retirements are stored at position 0 and are not checked)
+  const positions = results.filter((r) => r.status === 'finished').map((r) => r.position).sort((a, b) => a - b);
+  if (positions.some((pos, i) => pos !== i + 1)) return { refused: 'the corrected finishing positions are not 1..K, each once' };
+  return { results };
+}
+
+/**
+ * F-173: set a team's best race from all its snapshots (the resume path: a team corrected by an
+ * interrupted run never reached the best-race step). Returns the fields written, or null.
+ */
+export async function recomputeBestRace(ref: FirebaseFirestore.DocumentReference): Promise<{ bestRaceId: string; bestRacePoints: number } | null> {
+  const all = await ref.collection('raceSnapshots').get();
+  let best: { bestRaceId: string; bestRacePoints: number } | null = null;
+  all.docs.forEach((d) => { const p = (d.data() as SnapshotLike).phases?.race?.points; if (typeof p === 'number' && (!best || p > best.bestRacePoints)) best = { bestRaceId: d.id, bestRacePoints: p }; });
+  if (best) await ref.update(best);
+  return best;
 }
