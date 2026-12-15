@@ -3,7 +3,7 @@
 //
 // The notice is DESIRED below: edit it, commit, then raise a `uc-script` op with
 // script=setAppNotice.js and backup=config/app. `DESIRED = null` clears the banner.
-// scripts/appNotice.test.js runs DESIRED through the app's own parser, so a notice the app would
+// __tests__/simple/appNoticeOp.test.ts runs DESIRED through the app's own parser, so a notice the app would
 // drop cannot be committed.
 //
 // Dry run by default: prints what is live and what would be written. `--apply` merges only the
@@ -42,7 +42,9 @@ async function run(apply, deps = {}) {
   console.log(`APP NOTICE · project ${EXPECTED_PROJECT} · ${apply ? 'APPLY' : 'dry run'}`);
   console.log(`  live:    ${live === undefined ? '(none)' : JSON.stringify(live)}`);
   console.log(`  desired: ${DESIRED === null ? '(none: the banner is cleared)' : JSON.stringify(DESIRED)}`);
-  if (JSON.stringify(live ?? null) === JSON.stringify(DESIRED)) { console.log('  already as desired: nothing to write'); return false; }
+  // key order differs between the file and what Firestore returns, so compare with the keys sorted
+  const canon = (v) => (v && typeof v === 'object' ? JSON.stringify(Object.keys(v).sort().map((k) => [k, v[k]])) : JSON.stringify(v ?? null));
+  if (canon(live) === canon(DESIRED)) { console.log('  already as desired: nothing to write'); return false; }
   if (!apply) { console.log('  dry run: nothing written (add --apply)'); return false; }
   // update, not set: config/app must exist, and a nested merge would keep keys of an older notice
   await ref.update({ notice: DESIRED === null ? admin.firestore.FieldValue.delete() : DESIRED });

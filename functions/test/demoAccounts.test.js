@@ -10,6 +10,16 @@ test('creates what is missing, leaves what exists, and never touches an address 
   assert.deepEqual(p.clash, [b]);
   assert.ok(p.create.includes(c) && !p.create.includes(a) && !p.create.includes(b));
   assert.equal(planDemo(ACCOUNTS, []).create.length, ACCOUNTS.length);
+  assert.deepEqual(p.repair, []);
+});
+
+test('a sign-in whose profile is missing or unmarked is repaired, not skipped', () => {
+  const [a, b] = ACCOUNTS;
+  // a: an earlier run died after createUser; b: fine
+  const p = planDemo(ACCOUNTS, [{ uid: a.uid, email: a.email }, { uid: b.uid, email: b.email }], [b.uid]);
+  assert.deepEqual(p.repair, [a]);
+  assert.deepEqual(p.keep, [b]);
+  assert.equal(p.create.length, ACCOUNTS.length - 2);
 });
 
 test('the accounts: distinct uids and addresses, the uid safe as a document id', () => {
