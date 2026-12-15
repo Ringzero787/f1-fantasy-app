@@ -18,7 +18,7 @@
  * team is corrected in its own transaction.
  */
 import * as admin from 'firebase-admin';
-import { ACE_MAX_PRICE, RaceResult, SprintResult, QualifyingResult } from './scoringCore';
+import { ACE_MAX_PRICE, aceMaxPrice, RaceResult, SprintResult, QualifyingResult } from './scoringCore';
 import { buildRaceScoreRows, ScoreRow } from './raceScoreRows';
 
 export interface RaceResultsDoc {
@@ -125,6 +125,8 @@ export function planTeamCorrection(
   deltas: Map<string, EntityDelta>,
   preRacePrice: (entityId: string) => number | undefined,
   standalone: Standalone = { quali: false, sprint: false },
+  /** F-195: the ace line of the race's season (aceMaxPrice); 2026's when not given */
+  aceMax: number = ACE_MAX_PRICE,
 ): TeamCorrection | null {
   // (a `constructor` key cannot default from `{}`: TypeScript reads Object's own constructor)
   const roster = snap.roster;
@@ -146,7 +148,7 @@ export function planTeamCorrection(
     if (isAce) {
       const price = preRacePrice(pick.id);
       if (price === undefined) out.aceUnknown.push(pick.id);
-      else if (price <= ACE_MAX_PRICE) factor = 2;
+      else if (price <= aceMax) factor = 2;
     }
     // constructors earn no sprint points
     const comps: Component[] = pick.kind === 'driver' ? ['race', 'quali', 'sprint'] : ['race', 'quali'];
@@ -284,7 +286,7 @@ export async function applyRaceCorrection(
       // The delta is (new − old) for THIS event's old results. A snapshot already moved to some
       // other version (an event delivered late or out of order) must not take it again on top.
       if (snap.resultsSig !== undefined && snap.resultsSig !== oldSig) { summary.skippedOutOfOrder++; return null; }
-      const plan = planTeamCorrection(snap, team, deltas, preRacePrice, standalone);
+      const plan = planTeamCorrection(snap, team, deltas, preRacePrice, standalone, aceMaxPrice(race.seasonId));
       if (!tx) return plan;
       const now = admin.firestore.Timestamp.now();
       const snapUpdate: Record<string, unknown> = {
