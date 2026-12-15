@@ -21,8 +21,9 @@ test('the opening board reproduces the published prices where the race data agre
   }
   assert.equal(b.drivers.length, 22);
   assert.deepEqual(b.unpriced, []);
-  // the published total is $3,012; a few drivers differ by stand-in and penalty data
-  assert.ok(Math.abs(b.rawTotal - 3012) <= 15, `total ${b.rawTotal}`);
+  // the published total is $3,012; a few drivers differ by stand-in and penalty data, in both directions
+  assert.equal(b.rawTotal, 3011);
+  assert.equal(b.drivers.reduce((s, d) => s + d.price, 0), 3009);
   assert.equal(b.scale, 1);
   assert.equal(b.baseTotal, b.rawTotal);
 });
@@ -120,4 +121,41 @@ test('historyRace reads a completed race, prefers a corrected classification, an
   assert.equal(P.historyRace('x_2026', { ...doc, status: 'upcoming' }), null);
   assert.equal(P.historyRace('x_2026', { status: 'completed', results: {} }), null);
   assert.equal(P.historyRace('saudi_2026', { status: 'completed', round: 5, results: doc.results }).seasonId, '2026');
+});
+
+test('the ace line: $200 or less through 2026, under $150 from 2027', () => {
+  for (const s of ['2026', 2026, '2025', null, undefined, '', 'next']) assert.equal(core.aceMaxPrice(s), 200, String(s));
+  for (const s of ['2027', 2027, '2028']) assert.equal(core.aceMaxPrice(s), 149, String(s));
+  assert.ok(149 <= core.aceMaxPrice('2027') && !(150 <= core.aceMaxPrice('2027')));
+});
+
+test('a race is of its seasonId, else of the year its id ends in', () => {
+  const { raceSeason } = require('../lib/season/current.js');
+  assert.equal(raceSeason('australia_2027', '2027'), '2027');
+  assert.equal(raceSeason('australia_2027', 2027), '2027');
+  assert.equal(raceSeason('australia_2027', undefined), '2027');
+  assert.equal(raceSeason('australia_2027', null), '2027');
+  assert.equal(raceSeason('australia', undefined), null);
+});
+
+test('a correction doubles an ace by the line of the race\'s season', () => {
+  const { planTeamCorrection } = require('../lib/scoring/raceCorrection.js');
+  const snap = { roster: { drivers: [{ driverId: 'hadjar', racesHeld: 1 }], constructor: null, aceDriverId: 'hadjar', aceConstructorId: null }, phases: { race: { entities: { hadjar: 15 }, points: 15 } } };
+  const team = { drivers: [{ driverId: 'hadjar', racesHeld: 2, pointsScored: 40 }], constructor: null, totalPoints: 100, lockedPoints: 0 };
+  const deltas = new Map([['hadjar', { race: -3, quali: 0, sprint: 0 }]]);
+  // the same ace at $181 before the race: doubled under 2026's line (and by default), single under 2027's
+  const at = (aceMax) => planTeamCorrection(snap, team, deltas, () => 181, undefined, aceMax).entityDelta.hadjar;
+  assert.equal(at(core.aceMaxPrice('2026')), -6);
+  assert.equal(planTeamCorrection(snap, team, deltas, () => 181).entityDelta.hadjar, -6);
+  assert.equal(at(core.aceMaxPrice('2027')), -3);
+  // $149 is the last price that can be the ace in 2027
+  assert.equal(planTeamCorrection(snap, team, deltas, () => 149, undefined, core.aceMaxPrice('2027')).entityDelta.hadjar, -6);
+  assert.equal(planTeamCorrection(snap, team, deltas, () => 150, undefined, core.aceMaxPrice('2027')).entityDelta.hadjar, -3);
+});
+
+test('a board reads earlier seasons and only the earlier rounds of its own', () => {
+  const r = (seasonId, round) => ({ raceId: `r${seasonId}_${round}`, seasonId, round, race: [], qualifying: [] });
+  const h = [r('2026', 24), r('2026', 25), r('2027', 1), r('2027', 2), r('2027', 3)];
+  assert.deepEqual(P.historyBefore(h, '2027', 3).map((x) => x.raceId), ['r2026_24', 'r2026_25', 'r2027_1', 'r2027_2']);
+  assert.deepEqual(P.historyBefore(h, '2027', 1).map((x) => x.raceId), ['r2026_24', 'r2026_25']);
 });

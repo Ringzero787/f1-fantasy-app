@@ -4,7 +4,8 @@
  */
 import * as admin from 'firebase-admin';
 import { GRID_SIZE } from '../scoring/scoringCore';
-import { Board, BoardDriver, HistoryRace, historyRace, priceBoard } from './expectedPrices';
+import { raceSeason } from '../season/current';
+import { Board, BoardDriver, HistoryRace, historyBefore, historyRace, priceBoard } from './expectedPrices';
 
 export const EXPECTED_MODEL = 'expected';
 
@@ -21,10 +22,7 @@ export function baseTotalOf(season: Record<string, unknown> | undefined): number
 export async function loadHistory(db: admin.firestore.Firestore, season: string): Promise<HistoryRace[]> {
   const wanted = new Set([season, String(Number(season) - 1)]);
   const snap = await db.collection('races').where('status', '==', 'completed').get();
-  const docs = snap.docs.filter((d) => {
-    const s = d.data().seasonId;
-    return wanted.has(s !== undefined && s !== null ? String(s) : (d.id.match(/_(\d{4})$/)?.[1] ?? ''));
-  });
+  const docs = snap.docs.filter((d) => wanted.has(raceSeason(d.id, d.data().seasonId) ?? ''));
   const corrections = new Map<string, unknown>();
   for (let k = 0; k < docs.length; k += 300) {
     const refs = docs.slice(k, k + 300).map((d) => db.collection('raceCorrections').doc(d.id));
@@ -36,11 +34,15 @@ export async function loadHistory(db: admin.firestore.Firestore, season: string)
 
 export interface Seats { drivers: BoardDriver[]; constructors: string[] }
 
-/** The active drivers with their seats and the active constructors, from documents already read. */
+/**
+ * The active drivers with their seats and the active constructors, from documents already read.
+ * Active is `isActive === true`, the same test phase 2 writes by: a driver counted in the budget
+ * path but never written would leave the board short of its total.
+ */
 export function seatsOf(drivers: Array<{ id: string; data: Record<string, unknown> }>, constructors: Array<{ id: string; data: Record<string, unknown> }>): Seats {
   return {
-    drivers: drivers.filter((d) => d.data.isActive !== false && typeof d.data.constructorId === 'string').map((d) => ({ id: d.id, constructorId: d.data.constructorId as string })),
-    constructors: constructors.filter((c) => c.data.isActive !== false).map((c) => c.id),
+    drivers: drivers.filter((d) => d.data.isActive === true && typeof d.data.constructorId === 'string').map((d) => ({ id: d.id, constructorId: d.data.constructorId as string })),
+    constructors: constructors.filter((c) => c.data.isActive === true).map((c) => c.id),
   };
 }
 
@@ -54,5 +56,5 @@ export async function loadExpectedBoard(db: admin.firestore.Firestore, season: s
   if (!usesExpectedModel(seasonDoc)) return null;
   const baseTotal = baseTotalOf(seasonDoc);
   if (baseTotal === null && round > 1) console.warn(`[Pricing] seasons/${season} has no priceBase; round ${round} is priced on its own total`);
-  return priceBoard({ season, round, history: await loadHistory(db, season), drivers: seats.drivers, constructors: seats.constructors, gridSize: GRID_SIZE, baseTotal });
+  return priceBoard({ season, round, history: historyBefore(await loadHistory(db, season), season, round), drivers: seats.drivers, constructors: seats.constructors, gridSize: GRID_SIZE, baseTotal });
 }

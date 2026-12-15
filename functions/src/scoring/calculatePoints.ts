@@ -34,7 +34,7 @@ import { buildRaceScoreRows } from './raceScoreRows';
 import { applyRaceCorrection, resultsSignature } from './raceCorrection';
 import { writeLeagueRaceResult, type RaceMeta } from './leagueRaceResultsWriter';
 import { settleMoonshotsForRace } from '../moonshot/settlement';
-import { completedRaceCount, currentSeason, refusePastSeason, seasonRaces } from '../season/current';
+import { completedRaceCount, currentSeason, raceSeason, refusePastSeason, seasonRaces } from '../season/current';
 import { loadExpectedBoard, seatsOf } from '../pricing/boardSource';
 
 const db = admin.firestore();
@@ -338,7 +338,7 @@ export async function handleQualifyingScoring(
       let isAce = driver.driverId === aceDriverId;
       if (isAce) {
         const price = driverPriceMap.get(driver.driverId) || 0;
-        if (price > aceMaxPrice(raceData.seasonId)) isAce = false;
+        if (price > aceMaxPrice(raceSeason(raceId, raceData.seasonId))) isAce = false;
       }
 
       const qualiResult = qualifyingResultsMap.get(driver.driverId);
@@ -360,7 +360,7 @@ export async function handleQualifyingScoring(
       let isAceConstructor = team.aceConstructorId === ctor.constructorId;
       if (isAceConstructor) {
         const price = ctorPriceMap.get(ctor.constructorId) || 0;
-        if (price > aceMaxPrice(raceData.seasonId)) isAceConstructor = false;
+        if (price > aceMaxPrice(raceSeason(raceId, raceData.seasonId))) isAceConstructor = false;
       }
 
       let ctorQualiPoints = 0;
@@ -510,7 +510,7 @@ export async function handleSprintScoring(
       let isAce = driver.driverId === aceDriverId;
       if (isAce) {
         const price = driverPriceMap.get(driver.driverId) || 0;
-        if (price > aceMaxPrice(raceData.seasonId)) isAce = false;
+        if (price > aceMaxPrice(raceSeason(raceId, raceData.seasonId))) isAce = false;
       }
 
       const sr = sprintResultsMap.get(driver.driverId);
@@ -868,8 +868,8 @@ export const onRaceCompleted = functions
         // Server-side ace price validation: drivers over $200 cannot be ace
         if (isAce) {
           const driverPrice = driverPriceMap.get(driver.driverId) || 0;
-          if (driverPrice > aceMaxPrice(afterData.seasonId)) {
-            console.warn(`Invalid ace: driver ${driver.driverId} price $${driverPrice} > $${aceMaxPrice(afterData.seasonId)}`);
+          if (driverPrice > aceMaxPrice(raceSeason(raceId, afterData.seasonId))) {
+            console.warn(`Invalid ace: driver ${driver.driverId} price $${driverPrice} > $${aceMaxPrice(raceSeason(raceId, afterData.seasonId))}`);
             isAce = false;
           }
         }
@@ -924,8 +924,8 @@ export const onRaceCompleted = functions
         // Server-side ace constructor price validation: constructors over $200 cannot be ace
         if (isAceConstructor) {
           const ctorPrice = ctorPriceMap.get(ctor.constructorId) || 0;
-          if (ctorPrice > aceMaxPrice(afterData.seasonId)) {
-            console.warn(`Invalid ace constructor: ${ctor.constructorId} price $${ctorPrice} > $${aceMaxPrice(afterData.seasonId)}`);
+          if (ctorPrice > aceMaxPrice(raceSeason(raceId, afterData.seasonId))) {
+            console.warn(`Invalid ace constructor: ${ctor.constructorId} price $${ctorPrice} > $${aceMaxPrice(raceSeason(raceId, afterData.seasonId))}`);
             isAceConstructor = false;
           }
         }
@@ -1179,9 +1179,9 @@ export const onRaceCompleted = functions
     // from every driver's recent results including this race. The board replaces the per-race
     // step below; a driver it could not price (no history, nobody to fill from) keeps his price.
     // A season not on the model (2026 and before) gets null and the step runs as it always did.
-    const raceSeason = afterData.seasonId !== undefined && afterData.seasonId !== null ? String(afterData.seasonId) : null;
-    const expectedBoard = raceSeason
-      ? await loadExpectedBoard(db, raceSeason, (afterData.round || 0) + 1, seatsOf(
+    const boardSeason = raceSeason(raceId, afterData.seasonId);
+    const expectedBoard = boardSeason
+      ? await loadExpectedBoard(db, boardSeason, (afterData.round || 0) + 1, seatsOf(
         driverPriceSnap.docs.map((d) => ({ id: d.id, data: d.data() })),
         ctorPriceSnap.docs.map((d) => ({ id: d.id, data: d.data() }))))
       : null;
@@ -1195,9 +1195,9 @@ export const onRaceCompleted = functions
     for (const driverDoc of driversSnapshot.docs) {
       const driver = driverDoc.data();
       const boardPrice = boardDriverPrice.get(driverDoc.id);
-      // the board moves every driver (the budget path shifts all of them), raced or not
-      if (!participatingDrivers.has(driverDoc.id) && boardPrice === undefined) continue;
-      if (expectedBoard && boardPrice === undefined) continue;
+      // the board moves every driver it priced (the budget path shifts all of them), raced or not;
+      // without a board only a driver who took part is re-priced
+      if (boardPrice === undefined && (expectedBoard || !participatingDrivers.has(driverDoc.id))) continue;
       const points = driverPricingPoints.get(driverDoc.id) || 0;
       // Defensive: a missing/NaN stored price would otherwise propagate NaN.
       const basePrice = typeof driver.price === 'number' && !isNaN(driver.price)
@@ -1248,8 +1248,7 @@ export const onRaceCompleted = functions
     for (const ctorDoc of constructorsSnapshot.docs) {
       const ctor = ctorDoc.data();
       const boardPrice = boardCtorPrice.get(ctorDoc.id);
-      if (!participatingCtors.has(ctorDoc.id) && boardPrice === undefined) continue;
-      if (expectedBoard && boardPrice === undefined) continue;
+      if (boardPrice === undefined && (expectedBoard || !participatingCtors.has(ctorDoc.id))) continue;
       const points = constructorPricingPoints.get(ctorDoc.id) || 0;
       const basePrice = typeof ctor.price === 'number' && !isNaN(ctor.price)
         ? ctor.price : MIN_PRICE;
@@ -1479,12 +1478,12 @@ export const onRaceCompleted = functions
       // (e) Ace auto-clear if price > $200
       if (aceDriverId) {
         const aceDriver = drivers.find(d => d.driverId === aceDriverId);
-        if (aceDriver && aceDriver.currentPrice > aceMaxPrice(afterData.seasonId)) {
+        if (aceDriver && aceDriver.currentPrice > aceMaxPrice(raceSeason(raceId, afterData.seasonId))) {
           aceDriverId = undefined;
         }
       }
       if (aceConstructorId && teamCtor) {
-        if (teamCtor.currentPrice > aceMaxPrice(afterData.seasonId)) {
+        if (teamCtor.currentPrice > aceMaxPrice(raceSeason(raceId, afterData.seasonId))) {
           aceConstructorId = undefined;
         }
       }
@@ -1819,7 +1818,7 @@ export const repairTeamScoring = functions
           drivers = drivers.map(driver => {
             let isAce = driver.driverId === aceDriverId;
             // Use purchasePrice for ace validation — reflects pre-race price
-            if (isAce && (driver.purchasePrice || 0) > aceMaxPrice(race.seasonId)) {
+            if (isAce && (driver.purchasePrice || 0) > aceMaxPrice(raceSeason(race.raceId, race.seasonId))) {
               isAce = false;
             }
 
@@ -1833,7 +1832,7 @@ export const repairTeamScoring = functions
 
           if (teamCtor) {
             let isAceCtor = aceConstructorId === teamCtor.constructorId;
-            if (isAceCtor && (teamCtor.purchasePrice || 0) > aceMaxPrice(race.seasonId)) {
+            if (isAceCtor && (teamCtor.purchasePrice || 0) > aceMaxPrice(raceSeason(race.raceId, race.seasonId))) {
               isAceCtor = false;
             }
 
@@ -1874,7 +1873,7 @@ export const repairTeamScoring = functions
           const sprintResult = sprintBanked ? null : (sprintResultsMap.get(driver.driverId) || null);
           let isAce = driver.driverId === aceDriverId;
           // Use purchasePrice for ace validation — reflects pre-race price
-          if (isAce && (driver.purchasePrice || 0) > aceMaxPrice(race.seasonId)) {
+          if (isAce && (driver.purchasePrice || 0) > aceMaxPrice(raceSeason(race.raceId, race.seasonId))) {
             isAce = false;
           }
 
@@ -1907,7 +1906,7 @@ export const repairTeamScoring = functions
         // Constructor race scoring
         if (teamCtor) {
           let isAceCtor = aceConstructorId === teamCtor.constructorId;
-          if (isAceCtor && (teamCtor.purchasePrice || 0) > aceMaxPrice(race.seasonId)) {
+          if (isAceCtor && (teamCtor.purchasePrice || 0) > aceMaxPrice(raceSeason(race.raceId, race.seasonId))) {
             isAceCtor = false;
           }
 

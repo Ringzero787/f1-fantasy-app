@@ -20,6 +20,7 @@
 import * as admin from 'firebase-admin';
 import { ACE_MAX_PRICE, aceMaxPrice, RaceResult, SprintResult, QualifyingResult } from './scoringCore';
 import { buildRaceScoreRows, ScoreRow } from './raceScoreRows';
+import { raceSeason } from '../season/current';
 
 export interface RaceResultsDoc {
   raceResults?: RaceResult[];
@@ -286,7 +287,7 @@ export async function applyRaceCorrection(
       // The delta is (new − old) for THIS event's old results. A snapshot already moved to some
       // other version (an event delivered late or out of order) must not take it again on top.
       if (snap.resultsSig !== undefined && snap.resultsSig !== oldSig) { summary.skippedOutOfOrder++; return null; }
-      const plan = planTeamCorrection(snap, team, deltas, preRacePrice, standalone, aceMaxPrice(race.seasonId));
+      const plan = planTeamCorrection(snap, team, deltas, preRacePrice, standalone, aceMaxPrice(raceSeason(raceId, race.seasonId)));
       if (!tx) return plan;
       const now = admin.firestore.Timestamp.now();
       const snapUpdate: Record<string, unknown> = {

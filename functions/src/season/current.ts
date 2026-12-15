@@ -31,6 +31,15 @@ export function seasonId(v: unknown): string | null {
 const seasonOf = (r: RaceLike): string | null => seasonId(r.seasonId);
 
 /**
+ * F-195: the season a race belongs to — its `seasonId`, else the year its id ends in
+ * ('australia_2027'). One place, so the scorer's ace line and the price board cannot disagree about
+ * a race document that carries no seasonId.
+ */
+export function raceSeason(raceId: string, raceSeasonId: unknown): string | null {
+  return seasonId(raceSeasonId) ?? seasonId(raceId.match(/_(\d{4})$/)?.[1]);
+}
+
+/**
  * Pure: the season from the race calendar — the season of the most recent race (not cancelled) whose
  * start has passed, else of the earliest one still to come. Null for an empty calendar.
  */

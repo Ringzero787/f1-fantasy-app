@@ -23,6 +23,8 @@
  * what is written.
  */
 
+import { raceSeason } from '../season/current';
+
 export const PRICE_PER_POINT = 5.25;
 export const SPREAD_PLACES = 3;
 export const MIN_PRICE = 10;
@@ -230,7 +232,7 @@ export function historyRace(raceId: string, race: Record<string, unknown>, corre
   const results = (race.results ?? {}) as Record<string, unknown>;
   const rows = Array.isArray(corrected) ? corrected : Array.isArray(results.raceResults) ? results.raceResults : [];
   if (!rows.length) return null;
-  const season = race.seasonId !== undefined && race.seasonId !== null ? String(race.seasonId) : (raceId.match(/_(\d{4})$/)?.[1] ?? '');
+  const season = raceSeason(raceId, race.seasonId);
   if (!season) return null;
   return {
     raceId,
@@ -239,4 +241,13 @@ export function historyRace(raceId: string, race: Record<string, unknown>, corre
     race: (rows as HistoryResult[]).filter((r) => r && typeof r.driverId === 'string'),
     qualifying: (Array.isArray(results.qualifyingResults) ? results.qualifyingResults as Array<{ driverId: string; position: number }> : []).filter((r) => r && typeof r.driverId === 'string'),
   };
+}
+
+/**
+ * The races a board for `round` of `season` may read: everything from earlier seasons, and this
+ * season's races before that round. Without it, re-running the price step of an older race would
+ * build that round's board from races run after it and overwrite today's prices with it.
+ */
+export function historyBefore(history: HistoryRace[], season: string, round: number): HistoryRace[] {
+  return history.filter((r) => r.seasonId !== season || r.round < round);
 }
