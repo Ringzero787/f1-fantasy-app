@@ -1,0 +1,47 @@
+id: OP-287
+title: Coming-soon banner for the 2027 season on the Team screen (F-197)
+kind: uc-script
+status: applied
+params:
+  script: setAppNotice.js
+  backup: config/app
+created_at: 2026-12-15T19:55:13.711Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-15T19:55:16.270Z
+    head_sha: 1e39e61af471b381fa094ad3e435a71e0eb1f754
+    command: node scripts/ops/run-script.js undercut 'setAppNotice.js'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-287/dry-run-2026-12-15T19-55-16-270Z.log
+    log_sha256: 571631428431d08ed80de1eb69ba92aef2dea197c863d527055864378fcdd6d2
+    lines: 4
+  - step: backup
+    at: 2026-12-15T21:30:34.655Z
+    head_sha: 1e39e61af471b381fa094ad3e435a71e0eb1f754
+    command: node scripts/ops/firestore-backup.js --out=/mnt/smb/f1-app/aidlc-ops/'OP-287'/backup.json 'config/app'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-287/backup-2026-12-15T21-30-34-655Z.log
+    log_sha256: 0a3fd1331c95a4a048b71086628466c2a7d2eb76cee1b5cbf6fdadcb8a65b87d
+    lines: 1
+  - step: gates
+    at: 2026-12-15T21:30:35.513Z
+    head_sha: 1e39e61af471b381fa094ad3e435a71e0eb1f754
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-15T21:30:35.514Z
+    head_sha: 1e39e61af471b381fa094ad3e435a71e0eb1f754
+    command: node scripts/ops/run-script.js undercut 'setAppNotice.js' --apply
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-287/apply-2026-12-15T21-30-35-514Z.log
+    log_sha256: d41386a28429f56a9babc71dd4f7c9a1d28823ad98a68703f69507e3cb35b5c5
+    lines: 4
+  - step: gates
+    at: 2026-12-15T21:30:36.308Z
+    head_sha: 1e39e61af471b381fa094ad3e435a71e0eb1f754
+    exit: 0
+    gates:
+      G15: skip

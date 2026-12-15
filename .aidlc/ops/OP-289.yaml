@@ -1,0 +1,38 @@
+id: OP-289
+title: Pit Wall portal follows the server's season (F-158)
+kind: pitwall-pages-deploy
+status: applied
+params:
+  pages_project: undercut-pitwall
+created_at: 2026-12-15T19:55:39.602Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-15T19:55:40.286Z
+    head_sha: 1e39e61af471b381fa094ad3e435a71e0eb1f754
+    command: bash scripts/ops/pitwall-pages-deploy.sh dryrun
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-289/dry-run-2026-12-15T19-55-40-286Z.log
+    log_sha256: c684c080db0f62783821371b23bfa0d4366fe3bb28948a813c7f7f484201e381
+    lines: 97
+  - step: gates
+    at: 2026-12-15T21:30:48.019Z
+    head_sha: 1e39e61af471b381fa094ad3e435a71e0eb1f754
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-15T21:30:48.023Z
+    head_sha: 1e39e61af471b381fa094ad3e435a71e0eb1f754
+    command: bash scripts/ops/pitwall-pages-deploy.sh apply 'undercut-pitwall'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-289/apply-2026-12-15T21-30-48-023Z.log
+    log_sha256: 7a3973928f0cf1afae247fde9bc77b2ab3f145ecc0eaa6a7e713b1c446681d38
+    lines: 108
+  - step: gates
+    at: 2026-12-15T21:35:53.274Z
+    head_sha: 1e39e61af471b381fa094ad3e435a71e0eb1f754
+    exit: 0
+    gates:
+      G15: skip
