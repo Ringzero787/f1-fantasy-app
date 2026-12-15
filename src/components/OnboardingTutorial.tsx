@@ -13,6 +13,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS, SPACING, FONTS, BORDER_RADIUS, GRADIENTS, SHADOWS } from '../config/constants';
 import { useTheme } from '../hooks/useTheme';
 import { useLayout } from '../hooks/useLayout';
+import { aceMaxPrice } from '../utils/aceLine';
 
 interface OnboardingTutorialProps {
   visible: boolean;
@@ -26,6 +27,7 @@ interface Slide {
   icon: keyof typeof Ionicons.glyphMap;
 }
 
+// F-198: the ace line is read when the slide is shown, not when the file loads.
 const SLIDES: Slide[] = [
   {
     id: '1',
@@ -42,7 +44,7 @@ const SLIDES: Slide[] = [
   {
     id: '3',
     title: 'Set Your Ace',
-    body: 'Choose one driver as your Ace for 2\u00D7 points each race. Only drivers $200 or under qualify \u2014 find the hidden gems.',
+    get body() { return `Choose one driver as your Ace for 2\u00D7 points each race. Only drivers $${aceMaxPrice()} or under qualify \u2014 find the hidden gems.`; },
     icon: 'diamond',
   },
   {

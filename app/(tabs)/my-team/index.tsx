@@ -34,6 +34,7 @@ import { useTheme } from '../../../src/hooks/useTheme';
 import { useLayout } from '../../../src/hooks/useLayout';
 import { demoConstructors } from '../../../src/data/demoData';
 import { PRICING_CONFIG } from '../../../src/config/pricing.config';
+import { aceMaxPrice, useAceMaxPrice } from '../../../src/utils/aceLine';
 import { formatPoints } from '../../../src/utils/formatters';
 import { DriverTeamCard } from '../../../src/components/team/DriverTeamCard';
 import type { Driver, Constructor } from '../../../src/types';
@@ -125,6 +126,8 @@ export default function MyTeamScreen() {
   const { user } = useAuth();
   const { scaledFonts, scaledSpacing, scaledIcon } = useScale();
   const theme = useTheme();
+  // F-198: subscribed, so the diamonds, the banner and the auto-clear follow the line once config loads
+  const aceLine = useAceMaxPrice();
   const { isLandscape } = useLayout();
   const currentTeam = useTeamStore(s => s.currentTeam);
   const userTeams = useTeamStore(s => s.userTeams);
@@ -581,11 +584,11 @@ export default function MyTeamScreen() {
       if (!updatedTeam.aceDriverId && !updatedTeam.aceConstructorId) {
         // Prefer cheapest eligible driver, then constructor
         const aceEligibleDrivers = updatedTeam.drivers
-          .filter(d => d.currentPrice <= PRICING_CONFIG.ACE_MAX_PRICE)
+          .filter(d => d.currentPrice <= aceMaxPrice())
           .sort((a, b) => a.currentPrice - b.currentPrice);
         if (aceEligibleDrivers.length > 0) {
           updatedTeam.aceDriverId = aceEligibleDrivers[0].driverId;
-        } else if (updatedTeam.constructor && updatedTeam.constructor.currentPrice <= PRICING_CONFIG.ACE_MAX_PRICE) {
+        } else if (updatedTeam.constructor && updatedTeam.constructor.currentPrice <= aceMaxPrice()) {
           updatedTeam.aceConstructorId = updatedTeam.constructor.constructorId;
         }
       }
@@ -665,19 +668,19 @@ export default function MyTeamScreen() {
     if (!currentTeam || !allDrivers?.length) return;
     if (currentTeam.aceDriverId) {
       const md = allDrivers.find(d => d.id === currentTeam.aceDriverId);
-      if (md && md.price > PRICING_CONFIG.ACE_MAX_PRICE) {
-        console.log(`Auto-clearing ace: ${currentTeam.aceDriverId} price $${md.price} exceeds $${PRICING_CONFIG.ACE_MAX_PRICE}`);
+      if (md && md.price > aceLine) {
+        console.log(`Auto-clearing ace: ${currentTeam.aceDriverId} price $${md.price} exceeds $${aceLine}`);
         clearAce();
       }
     }
     if (currentTeam.aceConstructorId && allConstructors?.length) {
       const mc = allConstructors.find(c => c.id === currentTeam.aceConstructorId);
-      if (mc && mc.price > PRICING_CONFIG.ACE_MAX_PRICE) {
-        console.log(`Auto-clearing ace constructor: ${currentTeam.aceConstructorId} price $${mc.price} exceeds $${PRICING_CONFIG.ACE_MAX_PRICE}`);
+      if (mc && mc.price > aceLine) {
+        console.log(`Auto-clearing ace constructor: ${currentTeam.aceConstructorId} price $${mc.price} exceeds $${aceLine}`);
         clearAce();
       }
     }
-  }, [currentTeam?.aceDriverId, currentTeam?.aceConstructorId, allDrivers, allConstructors]);
+  }, [currentTeam?.aceDriverId, currentTeam?.aceConstructorId, allDrivers, allConstructors, aceLine]);
 
   // Memoize enriched driver data to avoid recomputing on every render
   const enrichedDrivers = useMemo(() => {
@@ -690,7 +693,7 @@ export default function MyTeamScreen() {
         const resolvedConstructorId = marketDriver?.constructorId ?? driver.constructorId;
         const cInfo = constructorLookup[resolvedConstructorId];
         const isAce = currentTeam?.aceDriverId === driver.driverId;
-        const canBeAce = livePrice <= PRICING_CONFIG.ACE_MAX_PRICE;
+        const canBeAce = livePrice <= aceLine;
         const priceDiff = livePrice - driver.purchasePrice;
         const nextRate = getNextLoyaltyRate(driver.racesHeld || 0);
         const contractLen = driver.contractLength || PRICING_CONFIG.CONTRACT_LENGTH;
@@ -961,14 +964,14 @@ export default function MyTeamScreen() {
         {currentTeam && !currentTeam.aceDriverId && !currentTeam.aceConstructorId && driversCount > 0 &&
           (currentTeam.drivers.some(d => {
             const md = allDrivers?.find(m => m.id === d.driverId);
-            return (md?.price ?? d.currentPrice) <= PRICING_CONFIG.ACE_MAX_PRICE;
+            return (md?.price ?? d.currentPrice) <= aceLine;
           }) || (currentTeam.constructor && (
             allConstructors?.find(c => c.id === currentTeam.constructor?.constructorId)?.price ?? currentTeam.constructor.currentPrice
-          ) <= PRICING_CONFIG.ACE_MAX_PRICE)) && (
+          ) <= aceLine)) && (
           <View style={[styles.teamAlert, { backgroundColor: COLORS.gold + '15', borderColor: COLORS.gold + '30' }]}>
             <Ionicons name="diamond-outline" size={16} color={COLORS.gold} />
             <Text style={[styles.teamAlertText, { color: COLORS.gold, fontSize: scaledFonts.md }]}>
-              No Ace selected — tap the diamond icon on an eligible driver or constructor (under ${PRICING_CONFIG.ACE_MAX_PRICE})
+              No Ace selected — tap the diamond icon on an eligible driver or constructor (under ${aceLine})
             </Text>
           </View>
         )}
@@ -1044,7 +1047,7 @@ export default function MyTeamScreen() {
           const cAccent = cInfo?.primaryColor || theme.primary;
 
           const isAceConstructor = currentTeam?.aceConstructorId === c.constructorId;
-          const canBeAceConstructor = livePrice <= PRICING_CONFIG.ACE_MAX_PRICE;
+          const canBeAceConstructor = livePrice <= aceLine;
 
 
           return (

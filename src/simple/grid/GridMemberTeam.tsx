@@ -8,6 +8,7 @@ import { useRemoteConfigStore } from '../../store/remoteConfig.store';
 import { useRaceScoresStore } from '../../store/raceScores.store';
 import { TEAM_SIZE } from '../../config/constants';
 import { PRICING_CONFIG } from '../../config/pricing.config';
+import { useAceMaxPrice } from '../../utils/aceLine';
 import { constructorShortName, driverNumber } from './entityNames';
 import { MonoLabel, ScreenHeader } from './GridBits';
 import { GridTile } from './GridTile';
@@ -26,6 +27,7 @@ export function GridMemberTeam({ member, leagueId }: Props) {
   const { colors, family, spacing, scaled, mono } = useSimpleTheme();
   const { width } = useWindowDimensions();
   const remoteDrivers = useRemoteConfigStore((s) => s.drivers);
+  const aceLine = useAceMaxPrice();
   const lastRaceScores = useRaceScoresStore((s) => s.lastRaceScores);
   const prevRaceScores = useRaceScoresStore((s) => s.prevRaceScores);
   const fetchLastRaceScores = useRaceScoresStore((s) => s.fetchLastRaceScores);
@@ -59,8 +61,8 @@ export function GridMemberTeam({ member, leagueId }: Props) {
     const c = rosterConstructor(team);
     const constructorNames: Record<string, string> = {};
     if (c) constructorNames[c.constructorId] = constructorShortName(c.constructorId, c.name);
-    return computeTiles(team, { teamSize: TEAM_SIZE, defaultContract: PRICING_CONFIG.CONTRACT_LENGTH, lastRace: last, prevRace: prev, numbers, showCarNumbers: true, constructorNames });
-  }, [team, remoteDrivers, lastRaceScores, prevRaceScores]);
+    return computeTiles(team, { teamSize: TEAM_SIZE, defaultContract: PRICING_CONFIG.CONTRACT_LENGTH, lastRace: last, prevRace: prev, numbers, showCarNumbers: true, constructorNames, aceMaxPrice: aceLine });
+  }, [team, remoteDrivers, lastRaceScores, prevRaceScores, aceLine]);
 
   const lastPoints = useMemo(() => {
     if (!team) return null;

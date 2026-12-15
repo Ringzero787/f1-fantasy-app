@@ -58,8 +58,10 @@ jest.mock('../../src/store/admin.store', () => ({
 
 // The only place the calendar comes from. Mutated per test.
 let races: unknown[] = [];
+// F-198: the loaded game rules; empty means the bundled ace line
+let config: Record<string, unknown> = {};
 jest.mock('../../src/store/remoteConfig.store', () => ({
-  useRemoteConfigStore: { getState: () => ({ races }) },
+  useRemoteConfigStore: { getState: () => ({ races, config }) },
 }));
 
 import { useTeamStore } from '../../src/store/team.store';
@@ -104,7 +106,7 @@ const team = (): FantasyTeam =>
       { driverId: 'norris', name: 'norris', constructorId: 'mclaren', purchasePrice: 200, currentPrice: 200, pointsScored: 0, racesHeld: 1, contractLength: 3, addedAtRace: 1 },
       { driverId: 'hadjar', name: 'hadjar', constructorId: 'rb', purchasePrice: 100, currentPrice: 100, pointsScored: 0, racesHeld: 1, contractLength: 3, addedAtRace: 1 },
     ],
-    constructor: { constructorId: 'audi', name: 'Audi', purchasePrice: 150, currentPrice: 150, pointsScored: 0, racesHeld: 1, contractLength: 3 },
+    constructor: { constructorId: 'audi', name: 'Audi', purchasePrice: 140, currentPrice: 140, pointsScored: 0, racesHeld: 1, contractLength: 3 },
     budget: 700,
     totalSpent: 300,
     totalPoints: 0,
@@ -312,4 +314,23 @@ test('the window does not consult isLocked, so clearing the lock mid-race buys n
   await useTeamStore.getState().setAce('hadjar');
   expect(useTeamStore.getState().error).toBe(ACE_LOCKED);
   expect(useTeamStore.getState().currentTeam?.aceDriverId).toBeNull();
+});
+
+// F-198: the store judges the Ace against the server's line, not the bundled one.
+test('the constructor Ace follows the ace line the server publishes', async () => {
+  races = [bahrainAtSepang('upcoming'), singapore];
+  jest.setSystemTime(new Date('2026-10-01T09:00:00Z'));
+  try {
+    config = { aceMaxPrice: 120 };   // the $140 constructor is now over the line
+    await useTeamStore.getState().setAceConstructor('audi');
+    expect(useTeamStore.getState().error).toBe('Constructors over $120 cannot be your Ace');
+    expect(useTeamStore.getState().currentTeam?.aceConstructorId).toBeUndefined();
+
+    config = { aceMaxPrice: 175 };
+    useTeamStore.setState({ error: null });
+    await useTeamStore.getState().setAceConstructor('audi');
+    expect(useTeamStore.getState().currentTeam?.aceConstructorId).toBe('audi');
+  } finally {
+    config = {};
+  }
 });

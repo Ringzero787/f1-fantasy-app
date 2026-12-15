@@ -2538,3 +2538,15 @@ features:
       - coming-soon
       - demo
       - accounts
+  - id: F-198
+    name: "UC: app reads the ace price line from the server"
+    summary: "The app's ace checks, auto-pick, tile labels and written copy read config/gameRules.aceMaxPrice through src/utils/aceLine.ts instead of a bundled $200; the bundled fallback is now $149, the line the server enforces from 2027"
+    status: implemented
+    spec: .aidlc/specs/F-198.md
+    created_at: 2026-12-15
+    keywords:
+      - ace
+      - price-line
+      - remote-config
+      - app
+      - fallback
