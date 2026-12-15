@@ -1,0 +1,45 @@
+id: OP-286
+title: "2027 season wipe: delete teams, leagues and 2026 history, open Ben's prices, seed the 2027 calendar, switch the season (F-196)"
+kind: uc-season-wipe
+status: applied
+params: {}
+created_at: 2026-12-15T18:56:41.902Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-15T18:56:47.115Z
+    head_sha: ce5c021bf2087e61fc5ca1aac4963cd2a09c0c3f
+    command: node scripts/ops/run-script.js undercut seasonWipe.js --paths-out=/mnt/smb/f1-app/aidlc-ops/'OP-286'/backup-paths.txt
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-286/dry-run-2026-12-15T18-56-47-115Z.log
+    log_sha256: 1cfc1fe1ae92827e7807ab6ce0098b112146313778af49606eec8cdce96e33d7
+    lines: 88
+  - step: backup
+    at: 2026-12-15T19:48:57.493Z
+    head_sha: ce5c021bf2087e61fc5ca1aac4963cd2a09c0c3f
+    command: node scripts/ops/firestore-backup.js --out=/mnt/smb/f1-app/aidlc-ops/'OP-286'/backup.json --paths-file=/mnt/smb/f1-app/aidlc-ops/'OP-286'/backup-paths.txt
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-286/backup-2026-12-15T19-48-57-493Z.log
+    log_sha256: 950be428db36d7d070ff585703372827904cfc7b31cdc19abf22c995706309ae
+    lines: 1
+  - step: gates
+    at: 2026-12-15T19:49:26.927Z
+    head_sha: ce5c021bf2087e61fc5ca1aac4963cd2a09c0c3f
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-15T19:49:26.928Z
+    head_sha: ce5c021bf2087e61fc5ca1aac4963cd2a09c0c3f
+    command: node scripts/ops/run-script.js undercut seasonWipe.js --apply --paths-check=/mnt/smb/f1-app/aidlc-ops/'OP-286'/backup-paths.txt --backup-check=/mnt/smb/f1-app/aidlc-ops/'OP-286'/backup.json --auth-out=/mnt/smb/f1-app/aidlc-ops/'OP-286'/auth-deleted.json
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-286/apply-2026-12-15T19-49-26-928Z.log
+    log_sha256: 92289aac8ec716f56e594974ec7a94e45d4db19ebb4d4da7478ea9a7ced9a027
+    lines: 307
+  - step: gates
+    at: 2026-12-15T19:54:09.405Z
+    head_sha: ce5c021bf2087e61fc5ca1aac4963cd2a09c0c3f
+    exit: 0
+    gates:
+      G15: skip
