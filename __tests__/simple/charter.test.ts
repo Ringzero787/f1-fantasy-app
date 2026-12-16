@@ -45,6 +45,8 @@ describe('the offer', () => {
     expect(charterTester('ios', mark)).toBe(false);
     expect(charterTester('android', null)).toBe(false);
     expect(charterTester('android', undefined)).toBe(false);
+    // F-203: a demo account is marked, and is not a store tester
+    expect(charterTester('android', { reason: 'demo', by: 'F-197' })).toBe(false);
   });
   it('a store tester sees it before the sale opens, but never on Amazon, in demo or without a price', () => {
     const closed = { ...on, flagOn: false, contentOpen: true, tester: true };
