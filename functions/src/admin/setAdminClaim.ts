@@ -1,6 +1,5 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
-import * as crypto from 'crypto';
 import { warnIfNoAppCheck } from '../utils/appCheck';
 
 /**
@@ -29,47 +28,8 @@ export const setAdminClaim = functions.https.onCall(async (data, context) => {
   return { success: true, targetUid, isAdmin };
 });
 
-/**
- * Script-friendly function: bootstrap the first admin by email.
- * This is an HTTP function protected by checking a bootstrap secret
- * from the Firebase environment config.
- *
- * Usage (one-time setup):
- *   curl -X POST https://<region>-<project>.cloudfunctions.net/bootstrapAdmin \
- *     -H "Content-Type: application/json" \
- *     -d '{"email":"nathan.shanks@gmail.com","secret":"<BOOTSTRAP_SECRET>"}'
- */
-export const bootstrapAdmin = functions.https.onRequest(async (req, res) => {
-  if (req.method !== 'POST') {
-    res.status(405).send('Method not allowed');
-    return;
-  }
-
-  const { email, secret } = req.body;
-
-  // Check bootstrap secret from environment config (timing-safe comparison)
-  const bootstrapSecret = functions.config().admin?.bootstrap_secret;
-  if (!bootstrapSecret || typeof secret !== 'string' || secret.length === 0) {
-    res.status(403).json({ error: 'Invalid bootstrap secret' });
-    return;
-  }
-  const provided = Buffer.from(secret);
-  const expected = Buffer.from(bootstrapSecret);
-  if (provided.length !== expected.length || !crypto.timingSafeEqual(provided, expected)) {
-    res.status(403).json({ error: 'Invalid bootstrap secret' });
-    return;
-  }
-
-  if (!email) {
-    res.status(400).json({ error: 'Must provide email' });
-    return;
-  }
-
-  try {
-    const user = await admin.auth().getUserByEmail(email);
-    await admin.auth().setCustomUserClaims(user.uid, { admin: true });
-    res.json({ success: true, uid: user.uid, email });
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to set admin claim' });
-  }
-});
+// F-160: `bootstrapAdmin` is gone. It was a public HTTP endpoint that granted the admin claim to
+// any address for a shared secret kept in `functions.config()`, which Firebase retires in March
+// 2027. The first admin exists, and a new first admin is made from the build box with the service
+// account (`scripts/setAdminClaim.ts <email> --apply`), so nothing on the open internet needs to
+// be able to grant one. `functions/test/noRuntimeConfig.test.js` keeps both from coming back.

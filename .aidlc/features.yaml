@@ -2079,7 +2079,7 @@ features:
       - season
   - id: F-160
     name: "UC: replace functions.config() before its March 2027 retirement"
-    status: planned
+    status: implemented
     spec: .aidlc/specs/F-160.md
     created_at: 2026-11-17
     keywords:
