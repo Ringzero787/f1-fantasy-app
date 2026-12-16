@@ -2624,3 +2624,15 @@ features:
       - season-wipe
       - local-first
       - reconcile
+  - id: F-205
+    name: "UC: a hidden email sign-in for demo and tester accounts"
+    summary: "Holding the footnote on the login screen for two seconds opens an email and password form that signs in to an existing account, so the demo accounts can be used in the app"
+    status: implemented
+    spec: .aidlc/specs/F-205.md
+    created_at: 2026-12-16
+    keywords:
+      - sign-in
+      - email
+      - demo
+      - tester
+      - login

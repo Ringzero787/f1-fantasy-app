@@ -12,7 +12,17 @@
     "signIn": {
       "title": "Welkom",
       "subtitle": "Log in om je line-up samen te stellen, een ace te kiezen en tegen je vrienden te racen.",
-      "noPasswords": "GEEN WACHTWOORDEN. JE ACCOUNT IS JE INLOG."
+      "noPasswords": "GEEN WACHTWOORDEN. JE ACCOUNT IS JE INLOG.",
+      "tester": {
+        "caption": "INLOGGEN VOOR TESTERS",
+        "submit": "INLOGGEN",
+        "submitting": "BEZIG MET INLOGGEN…",
+        "passwordRequired": "Wachtwoord is verplicht",
+        "wrong": "E-mailadres of wachtwoord is onjuist",
+        "network": "De server is niet bereikbaar. Probeer het opnieuw.",
+        "tooMany": "Te veel pogingen. Probeer het later opnieuw.",
+        "failed": "Inloggen is mislukt. Probeer het opnieuw."
+      }
     },
     "register": {
       "caption": "ACCOUNT AANMAKEN",

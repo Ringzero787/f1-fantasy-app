@@ -12,7 +12,17 @@
     "signIn": {
       "title": "Witaj",
       "subtitle": "Zaloguj się, aby zbudować skład, wybrać asa i rywalizować ze znajomymi.",
-      "noPasswords": "BEZ HASEŁ. TWOJE KONTO JEST TWOIM LOGOWANIEM."
+      "noPasswords": "BEZ HASEŁ. TWOJE KONTO JEST TWOIM LOGOWANIEM.",
+      "tester": {
+        "caption": "LOGOWANIE TESTERA",
+        "submit": "ZALOGUJ SIĘ",
+        "submitting": "LOGOWANIE…",
+        "passwordRequired": "Hasło jest wymagane",
+        "wrong": "Nieprawidłowy e-mail lub hasło",
+        "network": "Nie można połączyć się z serwerem. Spróbuj ponownie.",
+        "tooMany": "Zbyt wiele prób. Spróbuj ponownie później.",
+        "failed": "Logowanie nie powiodło się. Spróbuj ponownie."
+      }
     },
     "register": {
       "caption": "UTWÓRZ KONTO",

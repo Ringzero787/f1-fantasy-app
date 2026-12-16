@@ -12,7 +12,17 @@
     "signIn": {
       "title": "Benvenuto",
       "subtitle": "Accedi per creare la tua formazione, scegliere un asso e sfidare i tuoi amici.",
-      "noPasswords": "NIENTE PASSWORD. IL TUO ACCOUNT È IL TUO ACCESSO."
+      "noPasswords": "NIENTE PASSWORD. IL TUO ACCOUNT È IL TUO ACCESSO.",
+      "tester": {
+        "caption": "ACCESSO TESTER",
+        "submit": "ACCEDI",
+        "submitting": "ACCESSO IN CORSO…",
+        "passwordRequired": "La password è obbligatoria",
+        "wrong": "Email o password non corretti",
+        "network": "Impossibile raggiungere il server. Riprova.",
+        "tooMany": "Troppi tentativi. Riprova più tardi.",
+        "failed": "Accesso non riuscito. Riprova."
+      }
     },
     "register": {
       "caption": "CREA ACCOUNT",

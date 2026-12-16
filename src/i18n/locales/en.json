@@ -12,7 +12,17 @@
     "signIn": {
       "title": "Welcome",
       "subtitle": "Sign in to build your lineup, pick an ace and race your friends.",
-      "noPasswords": "NO PASSWORDS. YOUR ACCOUNT IS YOUR SIGN-IN."
+      "noPasswords": "NO PASSWORDS. YOUR ACCOUNT IS YOUR SIGN-IN.",
+      "tester": {
+        "caption": "TESTER SIGN-IN",
+        "submit": "SIGN IN",
+        "submitting": "SIGNING IN…",
+        "passwordRequired": "Password is required",
+        "wrong": "Email or password is incorrect",
+        "network": "Could not reach the server. Try again.",
+        "tooMany": "Too many attempts. Try again later.",
+        "failed": "Sign-in failed. Try again."
+      }
     },
     "register": {
       "caption": "CREATE ACCOUNT",

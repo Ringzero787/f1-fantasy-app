@@ -12,7 +12,17 @@
     "signIn": {
       "title": "Willkommen",
       "subtitle": "Melde dich an, um dein Team aufzustellen, ein Ass zu wählen und gegen deine Freunde anzutreten.",
-      "noPasswords": "KEINE PASSWÖRTER. DEIN ACCOUNT IST DEIN ANMELDEMITTEL."
+      "noPasswords": "KEINE PASSWÖRTER. DEIN ACCOUNT IST DEIN ANMELDEMITTEL.",
+      "tester": {
+        "caption": "TESTER-ANMELDUNG",
+        "submit": "ANMELDEN",
+        "submitting": "ANMELDUNG LÄUFT…",
+        "passwordRequired": "Passwort ist erforderlich",
+        "wrong": "E-Mail oder Passwort ist falsch",
+        "network": "Der Server ist nicht erreichbar. Versuch es noch einmal.",
+        "tooMany": "Zu viele Versuche. Versuch es später noch einmal.",
+        "failed": "Anmeldung fehlgeschlagen. Versuch es noch einmal."
+      }
     },
     "register": {
       "caption": "KONTO ERSTELLEN",

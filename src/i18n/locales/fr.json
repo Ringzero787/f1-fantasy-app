@@ -12,7 +12,17 @@
     "signIn": {
       "title": "Bienvenue",
       "subtitle": "Connectez-vous pour créer votre équipe, choisir un as et défier vos amis.",
-      "noPasswords": "PAS DE MOT DE PASSE. VOTRE COMPTE EST VOTRE CONNEXION."
+      "noPasswords": "PAS DE MOT DE PASSE. VOTRE COMPTE EST VOTRE CONNEXION.",
+      "tester": {
+        "caption": "CONNEXION TESTEUR",
+        "submit": "SE CONNECTER",
+        "submitting": "CONNEXION…",
+        "passwordRequired": "Le mot de passe est requis",
+        "wrong": "Email ou mot de passe incorrect",
+        "network": "Impossible de joindre le serveur. Veuillez réessayer.",
+        "tooMany": "Trop de tentatives. Veuillez réessayer plus tard.",
+        "failed": "Échec de la connexion. Veuillez réessayer."
+      }
     },
     "register": {
       "caption": "CRÉER UN COMPTE",
