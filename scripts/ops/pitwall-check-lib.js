@@ -101,6 +101,16 @@ function evaluate(state, now = new Date()) {
   else add('ok', 'worker', `last tick ${fmtAge(beat)} ago, round ${state.worker.round}`);
   if (state.worker && state.worker.lastRun && state.worker.lastRun.ok === false) add('warn', 'worker', `last job ${state.worker.lastRun.jobId} failed: ${state.worker.lastRun.error}`);
 
+  // F-162: the off-box alarm (Cloud Functions, every 15 min) is the only thing that speaks when
+  // this box goes dark, and this check is the only thing that would notice it had stopped. A state
+  // without the key (an older caller) adds nothing.
+  if (state.offbox !== undefined) {
+    const ran = state.offbox && typeof state.offbox.lastRunAt === 'number' ? t - state.offbox.lastRunAt : null;
+    if (ran === null) add('warn', 'off-box alarm', 'it has never run (opsOffBoxAlarm not deployed?): if this box goes down nobody is told');
+    else if (ran > OFFBOX_QUIET_MS) add('fail', 'off-box alarm', `last ran ${fmtAge(ran)} ago (should be under 15 min): if this box goes down nobody is told. Read the function's log: firebase functions:log --only opsOffBoxAlarm`);
+    else add('ok', 'off-box alarm', `last ran ${fmtAge(ran)} ago`);
+  }
+
   // 2. the published payload is for the current round and fresh
   // F-147: after the last round nothing is upcoming. That is the off-season, not a fault: the
   // portal keeps the final round and the worker has no new round to publish, so the payload is
@@ -280,6 +290,8 @@ const ACKNOWLEDGED_DRIFT = {
 
 /** F-158: how long before a round's first session a parked worker or an unpublished round becomes a FAIL. */
 const PRESEASON_WINDOW_MS = 21 * 24 * HOUR;
+// F-162: four missed runs of a function scheduled every 15 minutes
+const OFFBOX_QUIET_MS = HOUR;
 
 /** The first dated session of a race, in ms; null when the schedule has none. */
 function firstSessionMs(race) {
@@ -352,4 +364,4 @@ function resultDiffs(stored, provider, numberToId) {
   return diffs;
 }
 
-module.exports = { PRESEASON_WINDOW_MS, firstSessionMs, seasonFrom, SESSION_KEYS, currentRound, pairRounds, sessionDrift, resultDiffs, acknowledgedDrift, ACKNOWLEDGED_DRIFT, isDeepRun, carMapFor, evaluate, render, fmtAge, oneLine };
+module.exports = { OFFBOX_QUIET_MS, PRESEASON_WINDOW_MS, firstSessionMs, seasonFrom, SESSION_KEYS, currentRound, pairRounds, sessionDrift, resultDiffs, acknowledgedDrift, ACKNOWLEDGED_DRIFT, isDeepRun, carMapFor, evaluate, render, fmtAge, oneLine };

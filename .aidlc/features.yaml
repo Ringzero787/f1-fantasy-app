@@ -2105,7 +2105,8 @@ features:
       - "2027"
   - id: F-162
     name: "UC: 2027 opener go/no-go checklist and an off-box alarm"
-    status: planned
+    status: implemented
+    status_note: "Waits for the functions deploy of opsOffBoxAlarm, the check's checkout moving to this commit, one live test of the alarm, and the checklist rehearsal before 2027-03-12"
     spec: .aidlc/specs/F-162.md
     created_at: 2026-11-17
     keywords:

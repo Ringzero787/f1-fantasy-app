@@ -457,3 +457,17 @@ test('no year is written into the Pit Wall season paths (F-158)', () => {
     assert.equal(hit, null, `${f} has the year literal ${hit && hit[0]}: read the season from config/app.currentSeason`);
   }
 });
+
+// ---- F-162: the check watches the off-box alarm back ----
+test('the off-box alarm: OK when it ran lately, FAIL after an hour of silence, WARN when it never ran', () => {
+  const { OFFBOX_QUIET_MS } = require('./pitwall-check-lib');
+  const at = (ago) => ({ ...healthy(), offbox: { lastRunAt: NOW.getTime() - ago } });
+  assert.deepEqual(levels(evaluate(at(min(9)), NOW), 'off-box alarm'), ['ok']);
+  assert.deepEqual(levels(evaluate(at(OFFBOX_QUIET_MS), NOW), 'off-box alarm'), ['ok']);
+  const quiet = evaluate(at(OFFBOX_QUIET_MS + 1), NOW);
+  assert.deepEqual(levels(quiet, 'off-box alarm'), ['fail']);
+  assert.match(quiet.findings.find((f) => f.check === 'off-box alarm').text, /if this box goes down nobody is told/);
+  for (const never of [null, {}, { lastRunAt: 'soon' }]) assert.deepEqual(levels(evaluate({ ...healthy(), offbox: never }, NOW), 'off-box alarm'), ['warn']);
+  // a caller that does not read the document (an older check.js) gets no line at all
+  assert.deepEqual(levels(evaluate(healthy(), NOW), 'off-box alarm'), []);
+});
