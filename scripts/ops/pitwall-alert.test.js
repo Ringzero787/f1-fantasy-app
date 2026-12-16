@@ -208,7 +208,7 @@ function wrapper(s, stubBody, extraEnv = {}) {
   fs.writeFileSync(stub, stubBody);
   const out = path.join(s.dir, 'reports');
   const r = spawnSync('bash', [path.join(__dirname, 'pitwall-check.sh')], {
-    env: { PATH: process.env.PATH, HOME: s.dir, SA_KEY: '/nonexistent', PW_CHECK_JS: stub, PW_CHECK_DIR: out, PW_CHECK_TRIAGE: '0', PW_ALERT_ENV: s.env, PW_ALERT_STATE: s.state, PW_ALERT_SYSLOG: '0', ...extraEnv },
+    env: { PATH: process.env.PATH, HOME: s.dir, SA_KEY: '/nonexistent', PW_CHECK_JS: stub, PW_CHECK_DIR: out, PW_CHECK_TRIAGE: '0', PW_ALERT_ENV: s.env, PW_ALERT_STATE: s.state, PW_ALERT_SYSLOG: '0', PW_CHECK_BEAT: '0', ...extraEnv },
     encoding: 'utf8',
   });
   return { ...r, reports: fs.existsSync(out) ? fs.readdirSync(out) : [] };
