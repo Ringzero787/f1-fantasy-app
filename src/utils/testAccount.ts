@@ -8,3 +8,17 @@
 export function isTestAccount(v: unknown): boolean {
   return v === true || (typeof v === 'object' && v !== null);
 }
+
+const STORE_TEST_REASONS = ['tester-farm', 'test-lab', 'store-reviewer'];
+
+/**
+ * F-203: whether the mark is a STORE tester's (one of the three reasons markTestAccounts.js writes,
+ * or a hand-set `true`). A demo account (F-197) is marked too and is not one. Twin of
+ * functions/src/users/testAccounts.ts isStoreTester, which is the check that decides a purchase.
+ */
+export function isStoreTester(v: unknown): boolean {
+  if (v === true) return true;
+  if (typeof v !== 'object' || v === null) return false;
+  const reason = (v as { reason?: unknown }).reason;
+  return typeof reason === 'string' && STORE_TEST_REASONS.includes(reason);
+}

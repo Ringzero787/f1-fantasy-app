@@ -21,6 +21,23 @@ export function isTestAccount(v: unknown): boolean {
   return v === true || (typeof v === 'object' && v !== null);
 }
 
+/** The marks that say "a store's own tester or reviewer": the three kinds the classifier below writes. */
+export const STORE_TEST_REASONS: readonly string[] = ['tester-farm', 'test-lab', 'store-reviewer'];
+
+/**
+ * F-203: whether the mark is a STORE tester's, which is narrower than isTestAccount. Only this lets
+ * a store test purchase (Sandbox, TestFlight, Play license tester) be granted. A mark with any
+ * other reason (the demo accounts of F-197, the save probe) keeps an account out of the counts and
+ * the mailings but buys nothing for free. A literal `true` (hand-set by an admin; the field is
+ * server-owned) still counts, as it did.
+ */
+export function isStoreTester(v: unknown): boolean {
+  if (v === true) return true;
+  if (typeof v !== 'object' || v === null) return false;
+  const reason = (v as { reason?: unknown }).reason;
+  return typeof reason === 'string' && STORE_TEST_REASONS.includes(reason);
+}
+
 /** What the classifier needs from Firebase Auth. Millisecond times; 0 when unknown. */
 export interface AccountFacts {
   email: string | null | undefined;

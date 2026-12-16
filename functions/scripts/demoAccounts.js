@@ -24,11 +24,11 @@ const MARK_REASON = 'demo';
 // mails (the one sender that does not skip test accounts) treat them as unvouched and send nothing;
 // broadcasts and the season notice skip a marked account.
 //
-// WHAT THE MARK ALSO DOES: any `testAccount` mark is treated as a store tester by the purchase code
-// (functions/src/purchases/validatePurchase.ts) and by the Charter offer (src/simple/grid/charter.ts).
-// A demo account therefore sees the Charter offer on Android even while the sale is closed, and a
-// store SANDBOX purchase made from one is granted. A real-money purchase from one while the sale is
-// closed is recorded but not applied, and needs a refund: do not buy with these accounts.
+// WHAT THE MARK DOES NOT DO (F-203): a demo account is not a store tester. The purchase code
+// (functions/src/purchases/validatePurchase.ts) grants a store SANDBOX purchase only to the three
+// store marks, and the Charter offer (src/simple/grid/charter.ts) is shown before the sale only to
+// them. A demo account buys as a player does: a real-money purchase while the sale is closed is
+// recorded but not applied, and needs a refund. Do not buy with these accounts.
 const ACCOUNTS = [
   { uid: 'demo-owner-1', email: 'undercut.demo1@humannpc.com', displayName: 'Demo Owner 1' },
   { uid: 'demo-owner-2', email: 'undercut.demo2@humannpc.com', displayName: 'Demo Owner 2' },

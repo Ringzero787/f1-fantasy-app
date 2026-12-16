@@ -322,7 +322,7 @@ test('slot packs: +3 each, on the known list, the Charter price is its own produ
   assert.equal(SP.nextMaxMembers(1000), 1003, 'no ceiling');
   const vp = fs.readFileSync(path.join(__dirname, '..', 'src', 'purchases', 'validatePurchase.ts'), 'utf8');
   const slots = vp.slice(vp.indexOf('async function applySlots'));
-  assert.match(slots, /testPurchase && !isTestAccount\(\(await db\.doc\(`users\/\$\{userId\}`\)\.get\(\)\)\.data\(\)\?\.testAccount\)/, 'a store test purchase adds slots only for a test account (F-180: the mark is a map)');
+  assert.match(slots, /testPurchase && !isStoreTester\(\(await db\.doc\(`users\/\$\{userId\}`\)\.get\(\)\)\.data\(\)\?\.testAccount\)/, 'a store test purchase adds slots only for a store tester (F-180: the mark is a map; F-203: a store reason)');
   const sweep = fs.readFileSync(path.join(__dirname, '..', 'src', 'pitwall', 'refundSweep.ts'), 'utf8');
   assert.match(sweep, /where\('productId', 'in', \[SLOT_PACK_PRODUCT, SLOT_PACK_CHARTER_PRODUCT\]\)/, 'refunded packs are swept');
   // What a refund takes back moved to refundApply.ts (slice 5), shared with the App Store notification.
@@ -385,7 +385,7 @@ test('validatePurchase: refunded purchases and non-test accounts in the sandbox 
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'purchases', 'validatePurchase.ts'), 'utf8');
   const fn = src.slice(src.indexOf('async function applyCharter'));
   assert.match(fn, /record\.status === 'refunded'\) return \{ applied: false, reason: 'refunded' \}/);
-  assert.match(fn, /const tester = testPurchase && isTestAccount\(\(await db\.doc\(`users\/\$\{userId\}`\)\.get\(\)\)\.data\(\)\?\.testAccount\)/);
+  assert.match(fn, /const tester = testPurchase && isStoreTester\(\(await db\.doc\(`users\/\$\{userId\}`\)\.get\(\)\)\.data\(\)\?\.testAccount\)/);
   assert.match(fn, /const target = typeof record\.leagueId === 'string' \? record\.leagueId : leagueId/);
   assert.match(fn, /if \(testPurchase && !tester\) \{\s*result = \{ applied: false, reason: 'disabled' \};\s*\} else if \(!charterEnabled\(appCfg\) && !tester\)/, 'a test purchase needs a test account even with the sale on');
 });

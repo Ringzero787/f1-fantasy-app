@@ -2574,3 +2574,15 @@ features:
       - expected-points
       - board
       - market
+  - id: F-203
+    name: "UC: store test purchases are granted to store testers only"
+    summary: "A sandbox or license-tester purchase is granted, and the pre-sale Charter offer shown, only for an account whose testAccount mark is one of the three store-test reasons; a demo account's mark no longer counts"
+    status: implemented
+    spec: .aidlc/specs/F-203.md
+    created_at: 2026-12-16
+    keywords:
+      - test-account
+      - sandbox
+      - purchase
+      - charter
+      - demo

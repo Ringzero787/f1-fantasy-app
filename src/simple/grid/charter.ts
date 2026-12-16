@@ -7,7 +7,7 @@
  * over the same inputs, so the two cannot drift.
  */
 import type { League } from '../../types';
-import { isTestAccount } from '../../utils/testAccount';
+import { isStoreTester } from '../../utils/testAccount';
 
 /** The Charter accent: the square, the card labels and the buttons. */
 export const CHARTER_RED = '#FF2E2E';
@@ -38,14 +38,15 @@ export function charterFlagOn(raw: unknown): boolean {
  * until the store has priced the product (nothing is offered that the store cannot sell).
  */
 /**
- * Whether this signed-in account gets the pre-sale offer as a store tester: Android only. The App
+ * Whether this signed-in account gets the pre-sale offer as a store tester: Android only, and only
+ * for a store mark (F-203: a demo account is marked and is not offered it). The App
  * Review accounts are marked testAccount too, and Apple rejects a build whose reviewer can find an
  * in-app purchase that was not submitted with it; Charter's is submitted with the flip build. A
  * tester on Android must also be a Play license tester, or the purchase is a real charge that the
  * server records unapplied (charter-setup.md).
  */
 export function charterTester(os: string, testAccount: unknown): boolean {
-  return os === 'android' && isTestAccount(testAccount);
+  return os === 'android' && isStoreTester(testAccount);
 }
 
 export function charterOfferVisible(o: { flagOn: boolean; contentOpen: boolean; amazon: boolean; demo: boolean; price: string | null | undefined; tester?: boolean }): boolean {
