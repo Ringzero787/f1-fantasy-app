@@ -57,10 +57,16 @@ test('the whole box quiet: one notice that says the game is not affected and whe
 });
 
 test('one source quiet: the notice names it and says the box itself is up', () => {
-  const w = decide({ ...fresh, worker: NOW - 45 * MIN }, {}, NOW).notice;
+  const w = decide({ worker: NOW - 45 * MIN, check: NOW - 55 * MIN }, {}, NOW).notice;
   assert.equal(w.subject, 'Undercut: the Pit Wall worker has gone quiet');
-  assert.match(w.body, /The hourly ops check is still running, so the box is up\./);
-  assert.match(w.body, /sudo systemctl restart pitwall-worker/);
+  // the check last ran before the worker was last heard: nothing shows the box is still up
+  assert.match(w.body, /The hourly ops check has not run since then \(last 2027-03-13 04:05 UTC; it runs once an hour\), so this may be the whole box\./);
+  assert.match(w.body, /First look: is the box on, and does it have a network connection\?/);
+  assert.equal(/so the box is up/.test(w.body), false);
+  // the check ran after the worker's last tick: the box is up, the worker is what stopped
+  const up = decide({ worker: NOW - 45 * MIN, check: NOW - 10 * MIN }, {}, NOW).notice;
+  assert.match(up.body, /The hourly ops check has run since then \(2027-03-13 04:50 UTC\), so the box is up and it is the worker that stopped\./);
+  assert.match(up.body, /sudo systemctl restart pitwall-worker/);
   const c = decide({ ...fresh, check: null }, {}, NOW).notice;
   assert.equal(c.subject, 'Undercut: the hourly ops check has stopped running');
   assert.match(c.body, /Hourly ops check last ran: never\./);
@@ -142,7 +148,7 @@ test('a healthy run tells nobody; the first one looks up who it would tell and r
 test('a healthy run with no admin account says so in the log: an alarm would reach nobody', async () => {
   const r = makeRun({ ...okDocs, offbox: undefined, admins: [] });
   await runAlarm(r.deps);
-  assert.equal(r.calls.writes.length, 0);
+  assert.deepEqual(r.calls.writes, [{ lastRunAt: NOW }], 'it ran, and says so; it remembers nobody');
   assert.match(r.calls.errors[0], /no account holds the admin claim/);
 });
 
@@ -168,7 +174,7 @@ test('a notice that reached nobody is not recorded as told, so the next run send
     const res = await runAlarm(r.deps);
     assert.equal(res.delivered, 0);
     assert.equal(res.notice, 'quiet');
-    assert.equal(r.calls.writes.length, 0);
+    assert.deepEqual(r.calls.writes, [{ lastRunAt: NOW }], 'only its own heartbeat: nothing is recorded as told');
     assert.match(r.calls.errors.at(-1), /reached nobody; it will be tried again on the next run/);
   }
 });
@@ -184,7 +190,7 @@ test('with something to say and no fresh list, an old list is used when the look
   const none = makeRun({ worker: { lastTickAt: NOW - 50 * MIN }, check: okDocs.check, offbox: undefined, adminsFail: true });
   assert.deepEqual(await runAlarm(none.deps), { quiet: ['worker'], notice: 'quiet', delivered: 0, contacts: 0 });
   assert.match(none.calls.errors.at(-1), /there is nobody to tell/);
-  assert.equal(none.calls.writes.length, 0);
+  assert.deepEqual(none.calls.writes, [{ lastRunAt: NOW }]);
 });
 
 test('a worker the check reports as parked is not reported; it is once the check goes quiet too', async () => {
@@ -208,4 +214,39 @@ test('the function is exported, runs off the box every 15 minutes, and replaces 
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'src', 'index.ts'), 'utf8'), /export \{ opsOffBoxAlarm \} from '\.\/ops\/offBoxAlarm';/);
   // no address, uid or token is written into the source or passed to a log call
   assert.equal(/console\.(log|error|warn)\([^)]*\b(uid|token|to)\b[^)]*\)/.test(src.replace(/\$\{e\.message\}/g, '')), false);
+});
+
+test('a source that came back leaves the stored `quiet`, run to run, through the stored state', async () => {
+  // run 1: both quiet. The fake store applies each write as mergeFields does: named fields whole.
+  let offbox = { contacts: { uids: ['admin1'], at: NOW - MIN } };
+  const step = async (docs, now) => {
+    const r = makeRun({ ...docs, offbox, now });
+    const res = await runAlarm(r.deps);
+    for (const w of r.calls.writes) offbox = { ...offbox, ...w };
+    return res;
+  };
+  const old = NOW - 50 * MIN;
+  assert.equal((await step({ worker: { lastTickAt: old }, check: { lastRunAt: NOW - 200 * MIN } }, NOW)).notice, 'quiet');
+  assert.deepEqual(Object.keys(offbox.quiet).sort(), ['check', 'worker']);
+  // run 2: the check is back, the worker is not
+  const t2 = NOW + 15 * MIN;
+  assert.equal((await step({ worker: { lastTickAt: old }, check: { lastRunAt: t2 - MIN, workerUnit: 'enabled' } }, t2)).notice, 'changed');
+  assert.deepEqual(offbox.quiet, { worker: old });
+  // run 3: nothing new, nothing sent
+  const t3 = t2 + 15 * MIN;
+  assert.equal((await step({ worker: { lastTickAt: old }, check: { lastRunAt: t2 - MIN, workerUnit: 'enabled' } }, t3)).notice, null);
+  assert.equal(offbox.lastSentAt, t2);
+  assert.equal(offbox.lastRunAt, t3);
+  // run 4: the next check finds the worker parked on purpose: that reads as back, once
+  const t4 = t3 + 15 * MIN;
+  assert.equal((await step({ worker: { lastTickAt: old }, check: { lastRunAt: t4 - MIN, workerUnit: 'disabled' } }, t4)).notice, 'back');
+  assert.deepEqual(offbox.quiet, {});
+});
+
+test('a state write that fails after a send is logged, not thrown: the notice repeats rather than vanishes', async () => {
+  const r = makeRun({ worker: { lastTickAt: NOW - 50 * MIN }, check: okDocs.check, offbox: { contacts: { uids: ['admin1'], at: NOW - MIN } } });
+  r.deps.write = async () => { throw new Error('unavailable'); };
+  const res = await runAlarm(r.deps);
+  assert.equal(res.delivered, 2);
+  assert.match(r.calls.errors.at(-1), /could not save state: unavailable/);
 });

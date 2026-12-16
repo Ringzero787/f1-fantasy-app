@@ -86,7 +86,7 @@ const ago = (at: number | null | undefined, nowMs: number): string => {
 const GAME_NOTE = 'Locks, results and scoring run in Cloud Functions and do not need the box.';
 const FROM_NOTE = 'This message comes from Cloud Functions, not from the build box (docs/RUNBOOK.md, "The build box is down").';
 
-function quietText(quiet: Partial<Record<Source, number | null>>, nowMs: number): { subject: string; body: string } {
+function quietText(quiet: Partial<Record<Source, number | null>>, nowMs: number, checkAt: number | null = null): { subject: string; body: string } {
   const w = 'worker' in quiet;
   const c = 'check' in quiet;
   const wLine = `Pit Wall worker last heard: ${utc(quiet.worker)}${ago(quiet.worker, nowMs)}.`;
@@ -104,13 +104,23 @@ function quietText(quiet: Partial<Record<Source, number | null>>, nowMs: number)
     };
   }
   if (w) {
+    // The check runs hourly, so for the first hour of any outage only the worker is past its
+    // limit. Only a check that ran AFTER the worker was last heard shows the box was still up.
+    const since = typeof quiet.worker === 'number' ? quiet.worker : 0;
+    const boxSeenSince = checkAt !== null && checkAt > since;
     return {
       subject: 'Undercut: the Pit Wall worker has gone quiet',
       body: [
         wLine,
-        'The hourly ops check is still running, so the box is up.', '',
+        boxSeenSince
+          ? `The hourly ops check has run since then (${utc(checkAt)}), so the box is up and it is the worker that stopped.`
+          : `The hourly ops check has not run since then (last ${utc(checkAt)}; it runs once an hour), so this may be the whole box. If it is, this alarm says so when the check is overdue too.`,
+        '',
         `${GAME_NOTE} Pit Wall numbers stop updating until the worker is back.`, '',
-        'First look: systemctl status pitwall-worker, then sudo systemctl restart pitwall-worker.', '',
+        boxSeenSince
+          ? 'First look: systemctl status pitwall-worker, then sudo systemctl restart pitwall-worker.'
+          : 'First look: is the box on, and does it have a network connection? Then systemctl status pitwall-worker.',
+        '',
         FROM_NOTE,
       ].join('\n'),
     };
@@ -166,7 +176,7 @@ export function decide(beats: Beats, state: AlarmState, nowMs: number, workerPar
       next,
     };
   }
-  const text = quietText(quiet, nowMs);
+  const text = quietText(quiet, nowMs, lastHeard(beats.check, nowMs));
   if (!wasQuiet) return { quiet, notice: { kind: 'quiet', ...text }, next };
   if (!sameKeys(quiet, told)) return { quiet, notice: { kind: 'changed', ...text }, next };
   // No record of a send is treated as "never sent": the reminder goes out rather than never.
@@ -225,24 +235,31 @@ export async function runAlarm(deps: AlarmDeps): Promise<AlarmResult> {
   const quiet = Object.keys(d.quiet) as Source[];
   const stored = freshContacts((docs.offbox as { contacts?: unknown } | undefined)?.contacts, nowMs);
 
+  const lookUp = async (): Promise<string[]> =>
+    (await deps.findAdmins().catch((e: Error) => { deps.log.error(`[offbox] could not list admins: ${e.message}`); return []; }))
+      .filter(isUid).slice(0, MAX_CONTACTS);
+  // `lastRunAt` is this function's own heartbeat (the hourly check reads it), written on every
+  // path: it says the alarm ran, not that it reached anyone. A failed write is logged and never
+  // undoes a send.
+  const save = (data: Record<string, unknown>): Promise<void> =>
+    deps.write({ ...data, lastRunAt: nowMs }).catch((e: Error) => deps.log.error(`[offbox] could not save state: ${e.message}`));
+
   if (!d.notice) {
     // Keep the list of who to tell warm while all is well, so a later alarm does not depend on
     // a lookup made at the moment something is wrong.
-    if (!stored) {
-      const uids = (await deps.findAdmins().catch((e: Error) => { deps.log.error(`[offbox] could not list admins: ${e.message}`); return []; }))
-        .filter(isUid).slice(0, MAX_CONTACTS);
-      if (uids.length === 0) deps.log.error('[offbox] no account holds the admin claim: an alarm would reach nobody');
-      else await deps.write({ contacts: { uids, at: nowMs }, lastRunAt: nowMs });
+    if (stored) {
+      await save({});
     } else {
-      await deps.write({ lastRunAt: nowMs });
+      const uids = await lookUp();
+      if (uids.length === 0) deps.log.error('[offbox] no account holds the admin claim: an alarm would reach nobody');
+      await save(uids.length > 0 ? { contacts: { uids, at: nowMs } } : {});
     }
     return { quiet, notice: null, delivered: 0, contacts: stored ? stored.uids.length : 0 };
   }
 
   let contacts = stored;
   if (!contacts) {
-    const uids = (await deps.findAdmins().catch((e: Error) => { deps.log.error(`[offbox] could not list admins: ${e.message}`); return []; }))
-      .filter(isUid).slice(0, MAX_CONTACTS);
+    const uids = await lookUp();
     // An old list is better than none when the lookup fails with something to say.
     const old = (docs.offbox as { contacts?: { uids?: unknown } } | undefined)?.contacts?.uids;
     contacts = uids.length > 0 ? { uids, at: nowMs }
@@ -250,6 +267,7 @@ export async function runAlarm(deps: AlarmDeps): Promise<AlarmResult> {
   }
   if (!contacts) {
     deps.log.error(`[offbox] ${d.notice.kind}: "${d.notice.subject}" but there is nobody to tell (no admin account found)`);
+    await save({});
     return { quiet, notice: d.notice.kind, delivered: 0, contacts: 0 };
   }
 
@@ -259,13 +277,15 @@ export async function runAlarm(deps: AlarmDeps): Promise<AlarmResult> {
   }
   if (delivered === 0) {
     deps.log.error(`[offbox] ${d.notice.kind}: "${d.notice.subject}" reached nobody; it will be tried again on the next run`);
+    await save({});
     return { quiet, notice: d.notice.kind, delivered, contacts: contacts.uids.length };
   }
-  await deps.write({
+  // If this write fails the notice is not recorded as sent and goes out again in 15 minutes: a
+  // repeat is the cheaper mistake than a quiet box nobody was told about.
+  await save({
     quiet: d.next.quiet ?? {},
     lastSentAt: nowMs,
     lastNotice: d.notice.kind,
-    lastRunAt: nowMs,
     ...(contacts.at > 0 ? { contacts } : {}),
   });
   deps.log.log(`[offbox] ${d.notice.kind}: told ${contacts.uids.length} account(s) over ${delivered} channel(s); quiet: ${quiet.join(', ') || 'none'}`);

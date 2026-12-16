@@ -20,6 +20,8 @@ const PUSH_BODY_MAX = 240;
 /** listUsers pages of 1000: beyond this many accounts the scan stops and says so. */
 const MAX_USER_PAGES = 50;
 
+// Stricter than the prefix check the player sends use (season/offseasonNotice.ts): the whole token
+// must have the Expo shape before it is put in a request.
 const isExpoToken = (t: unknown): t is string => typeof t === 'string' && /^Expo(nent)?PushToken\[[^\]\s]+\]$/.test(t);
 
 async function findAdmins(): Promise<string[]> {
