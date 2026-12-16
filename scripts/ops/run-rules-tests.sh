@@ -57,6 +57,9 @@ verify_jar() {
 if ! verify_jar; then
   if ! command -v java >/dev/null 2>&1; then
     # No java at all: the CLI's own JDK handling is the only hope, and it needs 21.
+    # A command passed as arguments (F-199) has no fallback: running the rules suites in its place
+    # would report green without running it.
+    if [ "$#" -gt 0 ]; then echo "No java on PATH: cannot start the emulator for: $*" >&2; exit 1; fi
     echo "No java on PATH; falling back to the firebase CLI (which needs JDK 21)." >&2
     exec firebase emulators:exec --only firestore --project demo-uc-rules "node --test rules-tests/*.test.js functions/test/emulator/*.emu.test.js"
   fi
@@ -99,4 +102,13 @@ done
 
 # F-171: the race-correction path end to end (functions/test/emulator) rides on the same emulator;
 # it uses its own demo- project, so it cannot collide with the rules tests running beside it.
+#
+# F-199: with arguments, they are the command to run against the emulator instead of the suites
+# above (`npm run test:unlock-weekend`); the jar pin and the loopback port are the same. With none,
+# nothing changes. Only the emulator runs in an empty environment: the command gets the caller's,
+# less the variables that could name a real project or a key.
+if [ "$#" -gt 0 ]; then
+  env -u GOOGLE_APPLICATION_CREDENTIALS -u GCLOUD_PROJECT -u GOOGLE_CLOUD_PROJECT -u FIREBASE_CONFIG FIRESTORE_EMULATOR_HOST="127.0.0.1:$PORT" "$@"
+  exit $?
+fi
 FIRESTORE_EMULATOR_HOST="127.0.0.1:$PORT" node --test rules-tests/*.test.js functions/test/emulator/*.emu.test.js
