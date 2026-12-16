@@ -42,3 +42,27 @@ export function testerSignInFailure(error: unknown): TesterSignInFailure {
       return 'failed';
   }
 }
+
+export type TesterSignInResult =
+  | { ok: true }
+  | { ok: false; reason: TesterSignInProblem | TesterSignInFailure; clearPassword: boolean };
+
+/**
+ * One press of the form's button. `signIn` is the auth store's: it resolves when the account is
+ * signed in and rejects with the provider's error. Nothing is sent when the form is incomplete,
+ * and the password is cleared only after an attempt that was sent and refused.
+ */
+export async function attemptTesterSignIn(
+  email: string,
+  password: string,
+  signIn: (email: string, password: string) => Promise<void>,
+): Promise<TesterSignInResult> {
+  const problem = testerSignInProblem(email, password);
+  if (problem) return { ok: false, reason: problem, clearPassword: false };
+  try {
+    await signIn(email.trim(), password);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, reason: testerSignInFailure(error), clearPassword: true };
+  }
+}
