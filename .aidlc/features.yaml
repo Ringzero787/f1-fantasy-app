@@ -2105,7 +2105,8 @@ features:
       - "2027"
   - id: F-162
     name: "UC: 2027 opener go/no-go checklist and an off-box alarm"
-    status: planned
+    status: implemented
+    status_note: "Waits for the functions deploy of opsOffBoxAlarm, the check's checkout moving to this commit, one live test of the alarm, and the checklist rehearsal before 2027-03-12"
     spec: .aidlc/specs/F-162.md
     created_at: 2026-11-17
     keywords:
@@ -2574,6 +2575,19 @@ features:
       - expected-points
       - board
       - market
+  - id: F-201
+    name: "UC: in-app rules guide for 2027 prices and the lineup unlock"
+    summary: "The app's rules guide describes the expected-points price board instead of the 2026 tiers, names qualifying (not FP3) as the normal weekend lock, and explains the lineup unlock with the server's limit"
+    status: implemented
+    status_note: "Waits for the next store build"
+    spec: .aidlc/specs/F-201.md
+    created_at: 2026-12-16
+    keywords:
+      - rules
+      - guide
+      - prices
+      - unlock
+      - "2027"
   - id: F-202
     name: "UC: older My Team and Market screens honour the lineup unlock"
     summary: "The older My Team and Market tabs judge the lock per team with the unlock rule of F-199, so a team with an unlock open can be changed there and a team the server holds cannot; My Team shows when the unlock closes"

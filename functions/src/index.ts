@@ -40,3 +40,5 @@ export { appleAuthRedirect, claimAppleSignIn } from './auth/appleWebSignIn';
 export { amazonAuthRedirect, claimAmazonSignIn } from './auth/amazonWebSignIn';
 export { googleAuthRedirect, claimGoogleSignIn } from './auth/googleWebSignIn';
 export { cleanupAuthHandoffs } from './auth/cleanup';
+// F-162: the alarm that does not live on the build box
+export { opsOffBoxAlarm } from './ops/offBoxAlarm';

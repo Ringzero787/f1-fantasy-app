@@ -12,6 +12,9 @@ import { COLORS, SPACING, FONTS, BORDER_RADIUS } from '../config/constants';
 import { useTheme } from '../hooks/useTheme';
 import { useLayout } from '../hooks/useLayout';
 import { aceMaxPrice } from '../utils/aceLine';
+import { unlockLimit } from '../utils/lineupUnlock';
+import { lockoutBlocks, priceBlocks, type RulesBlock } from '../utils/rulesCopy';
+import { useRemoteConfigStore } from '../store/remoteConfig.store';
 
 interface RulesGuideProps {
   visible: boolean;
@@ -27,11 +30,7 @@ interface RuleSection {
   content: SectionBlock[];
 }
 
-type SectionBlock =
-  | { type: 'paragraph'; text: string }
-  | { type: 'heading'; text: string }
-  | { type: 'table'; headers: string[]; rows: string[][] }
-  | { type: 'bullets'; items: string[] };
+type SectionBlock = RulesBlock;
 
 const SECTIONS: RuleSection[] = [
   {
@@ -271,66 +270,17 @@ const SECTIONS: RuleSection[] = [
     id: 'lockout',
     icon: 'lock-closed',
     title: 'Lockout',
-    content: [
-      { type: 'heading', text: 'Team Lockout' },
-      {
-        type: 'paragraph',
-        text: 'Your team locks before each race weekend so you can\u2019t make changes during the event.',
-      },
-      {
-        type: 'bullets',
-        items: [
-          'Normal weekend: locks at FP3 start',
-          'Sprint weekend: locks at Sprint Qualifying start',
-          'Teams unlock after the race is marked complete',
-        ],
-      },
-      { type: 'heading', text: 'Driver Lockout' },
-      {
-        type: 'paragraph',
-        text: 'When a driver\u2019s contract expires, or after 6 races in a row on your team, they can\u2019t be re-signed for 1 race. This prevents exploiting short contracts for free loyalty resets.',
-      },
-    ],
+    // F-201: the unlock count is the server's setting, read when the guide is shown
+    get content() {
+      return lockoutBlocks(unlockLimit(useRemoteConfigStore.getState().config));
+    },
   },
   {
     id: 'prices',
     icon: 'trending-up',
-    title: 'Price Changes',
-    content: [
-      {
-        type: 'paragraph',
-        text: 'Driver prices update after each race based on performance. Prices are grouped by tier \u2014 expensive drivers have bigger price swings.',
-      },
-      { type: 'heading', text: 'Price Tiers' },
-      {
-        type: 'table',
-        headers: ['Tier', 'Price Range'],
-        rows: [
-          ['A-Tier', 'Over $240'],
-          ['B-Tier', '$121 \u2013 $240'],
-          ['C-Tier', '$120 or under'],
-        ],
-      },
-      { type: 'heading', text: 'Price Adjustments' },
-      {
-        type: 'table',
-        headers: ['Rating', 'A', 'B', 'C'],
-        rows: [
-          ['Great', '+$36', '+$24', '+$12'],
-          ['Good', '+$12', '+$7', '+$5'],
-          ['Poor', '\u2212$12', '\u2212$7', '\u2212$5'],
-          ['Terrible', '\u2212$36', '\u2212$24', '\u2212$12'],
-        ],
-      },
-      {
-        type: 'bullets',
-        items: [
-          'Min price: $5 \u2014 Max price: $700',
-          'Price increases are dampened above $400',
-          'DNF causes an additional price penalty (up to \u2212$24 for lap 1 DNF)',
-        ],
-      },
-    ],
+    title: 'Prices',
+    // F-201: the expected-points board that prices 2027 (F-195)
+    content: priceBlocks(),
   },
   {
     id: 'leagues',

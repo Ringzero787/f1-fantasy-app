@@ -52,8 +52,10 @@ async function collect() {
   );
   if (!SEASON) throw new Error('no season: config/app.currentSeason is not set and the registry has no dated race');
 
-  const [worker, racesSnap, pubSnap, projSnap, alertsSnap, jobsSnap, heldSnap, approvedSnap] = await Promise.all([
+  const [worker, offbox, racesSnap, pubSnap, projSnap, alertsSnap, jobsSnap, heldSnap, approvedSnap] = await Promise.all([
     db.collection('pw_status').doc('worker').get(),
+    // F-162: the alarm that watches this box from Cloud Functions; this check watches it back
+    db.collection('pw_status').doc('offbox').get(),
     db.collection('races').where('seasonId', '==', SEASON).get(),
     db.collection('pw_public').orderBy('asOf', 'desc').limit(1).get(),
     db.collection('pw_projections').where('season', '==', SEASON).select('round').get(),
@@ -129,6 +131,7 @@ async function collect() {
   return {
     resultDrift,
     worker: worker.exists ? worker.data() : null,
+    offbox: offbox.exists ? { lastRunAt: offbox.data().lastRunAt } : null,
     workerUnit: workerUnitState(),
     workerUnitName: process.env.PW_WORKER_UNIT || 'pitwall-worker',
     races,
