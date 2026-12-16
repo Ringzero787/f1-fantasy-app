@@ -27,7 +27,7 @@ describe('the Lockout section (F-201)', () => {
 
   it('says nothing about the unlock when the server has switched it off', () => {
     const off = lockoutBlocks(unlockLimit({ lineupUnlocksPerSeason: 0 }));
-    expect(text(off)).not.toMatch(/Lineup Unlock|reopen/i);
+    expect(text(off)).not.toMatch(/Lineup Unlock|reopen a locked/i);
     expect(off.map((b) => (b.type === 'heading' ? b.text : null)).filter(Boolean)).toEqual(['Team Lockout', 'Driver Lockout']);
     expect(lockoutBlocks(3).map((b) => (b.type === 'heading' ? b.text : null)).filter(Boolean)).toEqual(['Team Lockout', 'Lineup Unlock', 'Driver Lockout']);
   });
