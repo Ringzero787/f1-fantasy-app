@@ -38,6 +38,7 @@ if (!EMU) {
   test('lineup unlock: a whole weekend on the Firestore emulator', { skip: 'FIRESTORE_EMULATOR_HOST is not set: run `npm run test:unlock-weekend`' }, () => {});
   return;
 }
+// A check of the constant only; the guard that matters is on the initialised app, below.
 if (!PROJECT.startsWith('demo-')) throw new Error(`refusing to run: project ${PROJECT} is not a demo- project`);
 if (!/^(127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(EMU)) throw new Error(`refusing to run: FIRESTORE_EMULATOR_HOST (${EMU}) is not a loopback address`);
 
