@@ -72,6 +72,17 @@ export function rosterLocked(calendarLocked: boolean, team: TeamLike, now: Date)
   return calendarLocked;
 }
 
+/** The older My Team screen's banner while an unlock is open. */
+export function unlockedBannerText(closesLabel: string): { title: string; hint: string } {
+  return { title: `Lineup unlocked until ${closesLabel}`, hint: 'It locks again one hour before the race.' };
+}
+
+/** What a screen says when it refuses a change to a locked lineup. */
+export function lockedAlertBody(calendarReason: string | null | undefined, teamCount: number): string {
+  if (calendarReason) return calendarReason;
+  return teamCount > 1 ? 'That team is locked right now.' : 'Your team is locked right now.';
+}
+
 export interface UnlockOffer { left: number; limit: number; closesAt: Date }
 
 /** May this team unlock now? Null when not: the button is not shown at all. */

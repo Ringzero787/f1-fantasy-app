@@ -2574,3 +2574,15 @@ features:
       - expected-points
       - board
       - market
+  - id: F-202
+    name: "UC: older My Team and Market screens honour the lineup unlock"
+    summary: "The older My Team and Market tabs judge the lock per team with the unlock rule of F-199, so a team with an unlock open can be changed there and a team the server holds cannot; My Team shows when the unlock closes"
+    status: implemented
+    spec: .aidlc/specs/F-202.md
+    created_at: 2026-12-16
+    keywords:
+      - unlock
+      - my-team
+      - market
+      - lock
+      - legacy-tabs

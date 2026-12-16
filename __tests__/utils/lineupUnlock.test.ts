@@ -5,6 +5,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import {
+  lockedAlertBody, unlockedBannerText,
   rosterLocked, unlockConfirmText, unlockLimit, unlockOffer, unlockOpenUntil, unlocksLeft,
   UNLOCK_CLOSE_LEAD_MS, UNLOCKS_PER_SEASON_DEFAULT,
 } from '../../src/utils/lineupUnlock';
@@ -119,5 +120,20 @@ describe('an unlocked lineup on screen (F-199)', () => {
     expect(text.body).toContain('until Sun 2:00 PM, one hour before the race');
     expect(text.body).toContain('uses 1 of your 3 unlocks for the season and leaves 2');
     expect(unlockConfirmText({ left: 1, limit: 3, closesAt: at(START) }, 'x').body).toContain('leaves none');
+  });
+
+  // F-202: the older My Team and Market screens
+  it('the older screens follow the unlock, and say why a change is refused', () => {
+    const src = (f: string) => fs.readFileSync(path.join(__dirname, '../../app/(tabs)', f), 'utf8');
+    const myTeam = src('my-team/index.tsx');
+    const market = src('market/index.tsx');
+    // neither screen decides "may I change the lineup" from the calendar alone any more
+    expect(myTeam).toContain('const canModify = !rosterLocked(lockoutInfo.isLocked, currentTeam, lockNow);');
+    expect(market).not.toMatch(/if \(lockoutInfo\.isLocked\)/);
+    expect(market.match(/teamLocked\(/g)?.length).toBe(4);
+    expect(unlockedBannerText('Sun 2:00 PM')).toEqual({ title: 'Lineup unlocked until Sun 2:00 PM', hint: 'It locks again one hour before the race.' });
+    expect(lockedAlertBody('Teams locked for Bahrain', 2)).toBe('Teams locked for Bahrain');
+    expect(lockedAlertBody(null, 1)).toBe('Your team is locked right now.');
+    expect(lockedAlertBody('', 2)).toBe('That team is locked right now.');
   });
 });

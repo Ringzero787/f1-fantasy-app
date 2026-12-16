@@ -21,6 +21,7 @@ import { useTeamStore, isDriverLockedOut, getLockedOutDriverIds, calculateEarlyT
 import { useAdminStore } from '../../../src/store/admin.store';
 import { PRICING_CONFIG } from '../../../src/config/pricing.config';
 import { formatDollars } from '../../../src/utils/formatters';
+import { lockedAlertBody, rosterLocked } from '../../../src/utils/lineupUnlock';
 import type { DriverFilter, Driver, Constructor, FantasyDriver, FantasyConstructor, FantasyTeam } from '../../../src/types';
 
 type Tab = 'drivers' | 'constructors';
@@ -68,6 +69,9 @@ export default function MarketScreen() {
   const removeDriver = useTeamStore(s => s.removeDriver);
   const removeConstructor = useTeamStore(s => s.removeConstructor);
   const lockoutInfo = useLockoutStatus();
+  // F-202: the calendar's lock, unless this team has an unlock open (F-199); the server's hold always locks
+  const teamLocked = (team: FantasyTeam | null | undefined) => rosterLocked(lockoutInfo.isLocked, team, new Date());
+  const teamById = (id: string) => (currentTeam?.id === id ? currentTeam : userTeams.find(u => u.id === id));
   const raceResults = useAdminStore(s => s.raceResults);
 
   const isLoading = activeTab === 'drivers' ? driversLoading : constructorsLoading;
@@ -171,8 +175,8 @@ export default function MarketScreen() {
       Alert.alert('No Team', 'Create a team first before adding drivers.');
       return;
     }
-    if (lockoutInfo.isLocked) {
-      Alert.alert('Teams Locked', lockoutInfo.lockReason || 'Team changes are locked during race weekend.');
+    if (teamLocked(currentTeam)) {
+      Alert.alert('Team Locked', lockedAlertBody(lockoutInfo.lockReason, userTeams.length));
       return;
     }
     if (currentTeam.drivers.length >= TEAM_SIZE) {
@@ -230,8 +234,8 @@ export default function MarketScreen() {
       Alert.alert('No Team', 'Create a team first before adding a constructor.');
       return;
     }
-    if (lockoutInfo.isLocked) {
-      Alert.alert('Teams Locked', lockoutInfo.lockReason || 'Team changes are locked during race weekend.');
+    if (teamLocked(currentTeam)) {
+      Alert.alert('Team Locked', lockedAlertBody(lockoutInfo.lockReason, userTeams.length));
       return;
     }
     // Calculate effective budget (sell old constructor if swapping)
@@ -340,12 +344,14 @@ export default function MarketScreen() {
   };
 
   const handleSellDriver = (driver: Driver) => {
-    if (lockoutInfo.isLocked) {
-      Alert.alert('Teams Locked', lockoutInfo.lockReason || 'Team changes are locked during race weekend.');
+    // F-202: only the teams whose lineup is open now (an unlocked team is; a held one is not)
+    const owning = driverTeamMap.get(driver.id) ?? [];
+    if (owning.length === 0) return;
+    const teams = owning.filter(t => !teamLocked(teamById(t.teamId)));
+    if (teams.length === 0) {
+      Alert.alert('Team Locked', lockedAlertBody(lockoutInfo.lockReason, userTeams.length));
       return;
     }
-    const teams = driverTeamMap.get(driver.id);
-    if (!teams || teams.length === 0) return;
 
     if (teams.length === 1) {
       confirmSellDriver(driver, teams[0].teamId);
@@ -408,12 +414,14 @@ export default function MarketScreen() {
   };
 
   const handleSellConstructor = (item: Constructor) => {
-    if (lockoutInfo.isLocked) {
-      Alert.alert('Teams Locked', lockoutInfo.lockReason || 'Team changes are locked during race weekend.');
+    // F-202: only the teams whose lineup is open now (an unlocked team is; a held one is not)
+    const owning = constructorTeamMap.get(item.id) ?? [];
+    if (owning.length === 0) return;
+    const teams = owning.filter(t => !teamLocked(teamById(t.teamId)));
+    if (teams.length === 0) {
+      Alert.alert('Team Locked', lockedAlertBody(lockoutInfo.lockReason, userTeams.length));
       return;
     }
-    const teams = constructorTeamMap.get(item.id);
-    if (!teams || teams.length === 0) return;
 
     if (teams.length === 1) {
       confirmSellConstructor(item, teams[0].teamId);
