@@ -99,4 +99,12 @@ done
 
 # F-171: the race-correction path end to end (functions/test/emulator) rides on the same emulator;
 # it uses its own demo- project, so it cannot collide with the rules tests running beside it.
+#
+# F-199: with arguments, they are the command to run against the emulator instead of the suites
+# above (`npm run test:unlock-weekend`); the jar pin, the scrubbed environment and the loopback
+# port are the same. With none, nothing changes.
+if [ "$#" -gt 0 ]; then
+  FIRESTORE_EMULATOR_HOST="127.0.0.1:$PORT" "$@"
+  exit $?
+fi
 FIRESTORE_EMULATOR_HOST="127.0.0.1:$PORT" node --test rules-tests/*.test.js functions/test/emulator/*.emu.test.js
