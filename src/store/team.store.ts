@@ -698,16 +698,19 @@ export const useTeamStore = create<TeamState>()(
         try {
           // F-204: the server's own answer (never the cache), and the ids held before asking, so a
           // team created while the read was in flight is not mistaken for one the server dropped.
-          const heldBefore = new Set(get().userTeams.map(t => t.id));
+          // The current team is persisted beside the list and can be held without being in it.
+          const held = () => { const { userTeams: l, currentTeam: c } = get(); return c && !l.some(t => t.id === c.id) ? [...l, c] : l; };
+          const heldBefore = new Set(held().map(t => t.id));
           const firebaseTeams = await teamService.getUserTeamsFromServer(userId);
-          const gone = new Set(teamsServerLacks(get().userTeams, firebaseTeams, userId, heldBefore).map(t => t.id));
+          const gone = new Set(teamsServerLacks(held(), firebaseTeams, userId, heldBefore).map(t => t.id));
           if (gone.size > 0) {
             // Every team is created by the server, so one it does not hold no longer exists (the
             // season wipe, a deletion on another device). Keeping the copy showed a team that
-            // every save was refused for.
+            // no save could reach.
             const kept = get().userTeams.filter(t => !gone.has(t.id));
             const ct = get().currentTeam;
-            set({ userTeams: kept, currentTeam: ct && gone.has(ct.id) ? (kept[0] ?? null) : ct });
+            // the next current team is one of this player's, never another account's held copy
+            set({ userTeams: kept, currentTeam: ct && gone.has(ct.id) ? (kept.find(t => t.userId === userId) ?? null) : ct });
             console.log(`loadUserTeams: dropped ${gone.size} team(s) the server no longer has`);
           }
           if (firebaseTeams.length > 0) {

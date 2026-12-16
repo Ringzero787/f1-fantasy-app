@@ -117,11 +117,57 @@ describe('loadUserTeams', () => {
     expect(useTeamStore.getState().userTeams.map((t) => t.id)).toEqual(['A', 'NEW']);
   });
 
+  it('drops a current team that is held outside the list', async () => {
+    seed([], team('A'));
+    getUserTeamsFromServer.mockResolvedValue([]);
+    await useTeamStore.getState().loadUserTeams('u1');
+    expect(useTeamStore.getState().currentTeam).toBeNull();
+  });
+
+  it('drops a team with edits still waiting to be pushed: they had nowhere to go', async () => {
+    seed([team('A', { dirtyKeys: ['name'] })]);
+    getUserTeamsFromServer.mockResolvedValue([]);
+    await useTeamStore.getState().loadUserTeams('u1');
+    expect(useTeamStore.getState().userTeams).toEqual([]);
+    expect(syncTeams).not.toHaveBeenCalled();
+  });
+
+  it('never makes another account\'s held team the current one', async () => {
+    const other = team('X', { userId: 'u2' });
+    // the pre-read filter narrows the list to this player only when it changes its length, so a
+    // read that arrives after an account switch can still find the other account's team in it
+    getUserTeamsFromServer.mockImplementation(async () => {
+      useTeamStore.setState({ userTeams: [other, ...useTeamStore.getState().userTeams] });
+      return [];
+    });
+    seed([team('A')]);
+    await useTeamStore.getState().loadUserTeams('u1');
+    const s = useTeamStore.getState();
+    expect(s.userTeams.map((t) => t.id)).toEqual(['X']);
+    expect(s.currentTeam).toBeNull();
+  });
+
   it('still adds a team the server has and the device does not', async () => {
     seed([]);
     getUserTeamsFromServer.mockResolvedValue([team('S')]);
     await useTeamStore.getState().loadUserTeams('u1');
     expect(useTeamStore.getState().userTeams.map((t) => t.id)).toEqual(['S']);
     expect(useTeamStore.getState().currentTeam?.id).toBe('S');
+  });
+});
+
+describe('the read that decides a deletion', () => {
+  const fs = jest.requireActual('fs') as typeof import('fs');
+  const path = jest.requireActual('path') as typeof import('path');
+  const src = (f: string) => fs.readFileSync(path.join(__dirname, '../../src', f), 'utf8');
+  it('is the server-only read in the service, and the one loadUserTeams uses', () => {
+    const service = src('services/team.service.ts');
+    const body = service.slice(service.indexOf('async getUserTeamsFromServer'), service.indexOf('async getLeagueTeams'));
+    expect(body).toContain("getDocsFromServer(query(teamsCollection, where('userId', '==', userId)))");
+    expect(body).not.toMatch(/[^a-zA-Z]getDocs\(/);
+    const store = src('store/team.store.ts');
+    const load = store.slice(store.indexOf('loadUserTeams: async'), store.indexOf('// Select a team from userTeams'));
+    expect(load).toContain('teamService.getUserTeamsFromServer(userId)');
+    expect(load).not.toContain('teamService.getUserTeams(');
   });
 });

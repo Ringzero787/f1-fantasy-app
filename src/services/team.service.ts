@@ -194,19 +194,6 @@ export const teamService = {
   },
 
   /**
-   * Get all teams for a user
-   */
-  async getUserTeams(userId: string): Promise<FantasyTeam[]> {
-    const q = query(teamsCollection, where('userId', '==', userId));
-    const snapshot = await getDocs(q);
-
-    return snapshot.docs.map((doc) => ({
-      id: doc.id,
-      ...doc.data(),
-    })) as FantasyTeam[];
-  },
-
-  /**
    * F-204: the same list, from the server or not at all. `getDocs` answers from the local cache
    * when the network is down, and an empty cache reads as "this player has no teams"; a caller
    * that deletes on the answer must not act on that. Rejects when the server cannot be reached.
