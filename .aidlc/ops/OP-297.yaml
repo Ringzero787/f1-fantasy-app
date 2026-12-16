@@ -1,0 +1,38 @@
+id: OP-297
+title: "Deploy opsOffBoxAlarm: off-box alarm for the worker and the hourly check (F-162)"
+kind: functions-deploy
+status: applied
+params:
+  only: functions:opsOffBoxAlarm
+created_at: 2026-12-16T17:33:33.939Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-16T17:33:39.266Z
+    head_sha: b51102afec75f7deb05872202a9c8826246b3a6c
+    command: git --no-pager diff --stat '4b825dc642cb6eb9a060e54bf8d69288fbee4904' HEAD -- functions/src functions/package.json firebase.json && npm --prefix functions run build
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-297/dry-run-2026-12-16T17-33-39-266Z.log
+    log_sha256: 7c933f72cc83795eb63b1720ae24f191452d829cd88405da1cc162dccf66d920
+    lines: 115
+  - step: gates
+    at: 2026-12-16T18:33:28.580Z
+    head_sha: b51102afec75f7deb05872202a9c8826246b3a6c
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-16T18:33:28.584Z
+    head_sha: b51102afec75f7deb05872202a9c8826246b3a6c
+    command: bash scripts/ops/firebase-deploy.sh --only 'functions:opsOffBoxAlarm' --project 'f1-app-18077'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-297/apply-2026-12-16T18-33-28-584Z.log
+    log_sha256: 54489b07e9c918ab3e1dcd7cb1e30b41c5d943e55c54f69a7890b2a7541dd08f
+    lines: 31
+  - step: gates
+    at: 2026-12-16T18:34:48.701Z
+    head_sha: b51102afec75f7deb05872202a9c8826246b3a6c
+    exit: 0
+    gates:
+      G15: skip

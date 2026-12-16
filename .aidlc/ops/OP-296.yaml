@@ -1,0 +1,38 @@
+id: OP-296
+title: "Deploy validatePurchase: store test purchases for store testers only (F-203)"
+kind: functions-deploy
+status: applied
+params:
+  only: functions:validatePurchase
+created_at: 2026-12-16T17:33:33.599Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-16T17:33:36.230Z
+    head_sha: b51102afec75f7deb05872202a9c8826246b3a6c
+    command: git --no-pager diff --stat '101e0671dd0cb759a6cc64d2a78a8a1b89a6a0da' HEAD -- functions/src functions/package.json firebase.json && npm --prefix functions run build
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-296/dry-run-2026-12-16T17-33-36-230Z.log
+    log_sha256: 86536c7e3c53ee3b4a7794992a0e6ea1efedffe6dfe253e406dce8939f7ac483
+    lines: 28
+  - step: gates
+    at: 2026-12-16T17:37:16.365Z
+    head_sha: b51102afec75f7deb05872202a9c8826246b3a6c
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-16T17:37:16.370Z
+    head_sha: b51102afec75f7deb05872202a9c8826246b3a6c
+    command: bash scripts/ops/firebase-deploy.sh --only 'functions:validatePurchase' --project 'f1-app-18077'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-296/apply-2026-12-16T17-37-16-370Z.log
+    log_sha256: ddae579504f841ad608aa6203f3d49987b61d575ae43394f7369580bac7addc6
+    lines: 31
+  - step: gates
+    at: 2026-12-16T17:38:42.447Z
+    head_sha: b51102afec75f7deb05872202a9c8826246b3a6c
+    exit: 0
+    gates:
+      G15: skip
