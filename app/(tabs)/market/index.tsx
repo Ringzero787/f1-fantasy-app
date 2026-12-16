@@ -21,7 +21,8 @@ import { useTeamStore, isDriverLockedOut, getLockedOutDriverIds, calculateEarlyT
 import { useAdminStore } from '../../../src/store/admin.store';
 import { PRICING_CONFIG } from '../../../src/config/pricing.config';
 import { formatDollars } from '../../../src/utils/formatters';
-import type { DriverFilter, Driver, Constructor, FantasyDriver, FantasyConstructor, FantasyTeam } from '../../../src/types';
+import { lockedAlertBody, openTeams, rosterLocked } from '../../../src/utils/lineupUnlock';
+import type { DriverFilter, Driver, Constructor, FantasyTeam } from '../../../src/types';
 
 type Tab = 'drivers' | 'constructors';
 type SortOption = 'price' | 'points' | 'name' | 'priceChange' | 'team';
@@ -68,6 +69,8 @@ export default function MarketScreen() {
   const removeDriver = useTeamStore(s => s.removeDriver);
   const removeConstructor = useTeamStore(s => s.removeConstructor);
   const lockoutInfo = useLockoutStatus();
+  // F-202: the calendar's lock, unless this team has an unlock open (F-199); the server's hold always locks
+  const teamLocked = (team: FantasyTeam | null | undefined) => rosterLocked(lockoutInfo.isLocked, team, new Date());
   const raceResults = useAdminStore(s => s.raceResults);
 
   const isLoading = activeTab === 'drivers' ? driversLoading : constructorsLoading;
@@ -171,8 +174,8 @@ export default function MarketScreen() {
       Alert.alert('No Team', 'Create a team first before adding drivers.');
       return;
     }
-    if (lockoutInfo.isLocked) {
-      Alert.alert('Teams Locked', lockoutInfo.lockReason || 'Team changes are locked during race weekend.');
+    if (teamLocked(currentTeam)) {
+      Alert.alert('Team Locked', lockedAlertBody(lockoutInfo.lockReason, userTeams.length));
       return;
     }
     if (currentTeam.drivers.length >= TEAM_SIZE) {
@@ -193,36 +196,19 @@ export default function MarketScreen() {
     setPendingContractLength(PRICING_CONFIG.CONTRACT_LENGTH);
   };
 
-  const handleConfirmAddDriver = () => {
+  // F-202: the buy goes to the server (addDriverSecure) through the store. It used to change only
+  // this device's copy, which the next read of the team silently undid.
+  const handleConfirmAddDriver = async () => {
     if (!pendingDriver || !currentTeam) return;
     const driver = pendingDriver;
-    const completedRaceCount = Object.values(useAdminStore.getState().raceResults)
-      .filter(r => r.isComplete).length;
-
-    const newFantasyDriver: FantasyDriver = {
-      driverId: driver.id,
-      name: driver.name,
-      shortName: driver.shortName,
-      constructorId: driver.constructorId,
-      purchasePrice: driver.price,
-      currentPrice: driver.price,
-      pointsScored: 0,
-      racesHeld: 0,
-      contractLength: pendingContractLength,
-      addedAtRace: completedRaceCount,
-    };
-
-    const updatedTeam: FantasyTeam = {
-      ...currentTeam,
-      drivers: [...currentTeam.drivers, newFantasyDriver],
-      totalSpent: currentTeam.totalSpent + driver.price,
-      budget: currentTeam.budget - driver.price,
-      racesSinceTransfer: 0,
-      updatedAt: new Date(),
-    };
-    useTeamStore.getState().setCurrentTeam(updatedTeam);
-    useTeamStore.getState().syncToFirebase();
+    const contract = pendingContractLength;
     setPendingDriver(null);
+    useTeamStore.setState({ error: null });
+    await useTeamStore.getState().addDriver(driver.id, contract, {
+      id: driver.id, name: driver.name, shortName: driver.shortName, constructorId: driver.constructorId, price: driver.price,
+    });
+    const refused = useTeamStore.getState().error;
+    if (refused) Alert.alert('Could Not Add Driver', refused);
   };
 
   const handleAddConstructor = (item: Constructor) => {
@@ -230,8 +216,8 @@ export default function MarketScreen() {
       Alert.alert('No Team', 'Create a team first before adding a constructor.');
       return;
     }
-    if (lockoutInfo.isLocked) {
-      Alert.alert('Teams Locked', lockoutInfo.lockReason || 'Team changes are locked during race weekend.');
+    if (teamLocked(currentTeam)) {
+      Alert.alert('Team Locked', lockedAlertBody(lockoutInfo.lockReason, userTeams.length));
       return;
     }
     // Calculate effective budget (sell old constructor if swapping)
@@ -252,44 +238,16 @@ export default function MarketScreen() {
     setPendingContractLength(PRICING_CONFIG.CONTRACT_LENGTH);
   };
 
-  const handleConfirmAddConstructor = () => {
+  // F-202: as for a driver, the server makes the change (setConstructorSecure sells the old one too).
+  const handleConfirmAddConstructor = async () => {
     if (!pendingConstructor || !currentTeam) return;
     const item = pendingConstructor;
-    const completedRaceCount = Object.values(useAdminStore.getState().raceResults)
-      .filter(r => r.isComplete).length;
-
-    const oldConstructor = currentTeam.constructor;
-    let saleReturn = 0;
-    let bankedPoints = 0;
-    if (oldConstructor) {
-      const oldContractLen = oldConstructor.contractLength || PRICING_CONFIG.CONTRACT_LENGTH;
-      const oldEarlyTermFee = calculateEarlyTerminationFee(oldConstructor.purchasePrice, oldContractLen, oldConstructor.racesHeld || 0);
-      saleReturn = Math.max(0, oldConstructor.currentPrice - oldEarlyTermFee);
-      bankedPoints = oldConstructor.pointsScored || 0;
-    }
-
-    const fantasyConstructor: FantasyConstructor = {
-      constructorId: item.id,
-      name: item.name,
-      purchasePrice: item.price,
-      currentPrice: item.price,
-      pointsScored: 0,
-      racesHeld: 0,
-      contractLength: pendingContractLength,
-      addedAtRace: completedRaceCount,
-    };
-
-    const updatedTeam: FantasyTeam = {
-      ...currentTeam,
-      constructor: fantasyConstructor,
-      totalSpent: currentTeam.totalSpent - (oldConstructor?.purchasePrice || 0) + item.price,
-      budget: currentTeam.budget + saleReturn - item.price,
-      lockedPoints: (currentTeam.lockedPoints || 0) + bankedPoints,
-      updatedAt: new Date(),
-    };
-    useTeamStore.getState().setCurrentTeam(updatedTeam);
-    useTeamStore.getState().syncToFirebase();
+    const contract = pendingContractLength;
     setPendingConstructor(null);
+    useTeamStore.setState({ error: null });
+    await useTeamStore.getState().setConstructor(item.id, contract, { id: item.id, name: item.name, price: item.price });
+    const refused = useTeamStore.getState().error;
+    if (refused) Alert.alert('Could Not Add Constructor', refused);
   };
 
   // === Sell Handlers ===
@@ -340,12 +298,14 @@ export default function MarketScreen() {
   };
 
   const handleSellDriver = (driver: Driver) => {
-    if (lockoutInfo.isLocked) {
-      Alert.alert('Teams Locked', lockoutInfo.lockReason || 'Team changes are locked during race weekend.');
+    // F-202: only the teams whose lineup is open now (an unlocked team is; a held one is not)
+    const owning = driverTeamMap.get(driver.id) ?? [];
+    if (owning.length === 0) return;
+    const teams = openTeams(owning, userTeams, lockoutInfo.isLocked, new Date());
+    if (teams.length === 0) {
+      Alert.alert('Team Locked', lockedAlertBody(lockoutInfo.lockReason, userTeams.length));
       return;
     }
-    const teams = driverTeamMap.get(driver.id);
-    if (!teams || teams.length === 0) return;
 
     if (teams.length === 1) {
       confirmSellDriver(driver, teams[0].teamId);
@@ -408,12 +368,14 @@ export default function MarketScreen() {
   };
 
   const handleSellConstructor = (item: Constructor) => {
-    if (lockoutInfo.isLocked) {
-      Alert.alert('Teams Locked', lockoutInfo.lockReason || 'Team changes are locked during race weekend.');
+    // F-202: only the teams whose lineup is open now (an unlocked team is; a held one is not)
+    const owning = constructorTeamMap.get(item.id) ?? [];
+    if (owning.length === 0) return;
+    const teams = openTeams(owning, userTeams, lockoutInfo.isLocked, new Date());
+    if (teams.length === 0) {
+      Alert.alert('Team Locked', lockedAlertBody(lockoutInfo.lockReason, userTeams.length));
       return;
     }
-    const teams = constructorTeamMap.get(item.id);
-    if (!teams || teams.length === 0) return;
 
     if (teams.length === 1) {
       confirmSellConstructor(item, teams[0].teamId);
