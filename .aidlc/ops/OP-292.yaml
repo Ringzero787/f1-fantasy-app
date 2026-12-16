@@ -1,0 +1,39 @@
+id: OP-292
+title: "Pit Wall portal: Market table for the 2027 price rule (F-200)"
+kind: pitwall-pages-deploy
+status: applied
+params:
+  pages_project: undercut-pitwall
+created_at: 2026-12-16T00:04:19.124Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-16T00:04:24.307Z
+    head_sha: a415cd24486b333a8134b67a542e389ad56b0ff5
+    command: bash scripts/ops/pitwall-pages-deploy.sh dryrun
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-292/dry-run-2026-12-16T00-04-24-307Z.log
+    log_sha256: 5041b6d146c483ac6a2963401297d9b6de486eaa566a290e4c7566b82c505371
+    lines: 98
+  - step: gates
+    at: 2026-12-16T01:29:35.486Z
+    head_sha: a415cd24486b333a8134b67a542e389ad56b0ff5
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-16T01:29:35.491Z
+    head_sha: a415cd24486b333a8134b67a542e389ad56b0ff5
+    command: bash scripts/ops/pitwall-pages-deploy.sh apply 'undercut-pitwall'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-292/apply-2026-12-16T01-29-35-491Z.log
+    log_sha256: aef61900f2bdd7ca500f850c758e99ff2ed920e25b6f3c9d8ed07d4d18c668f8
+    lines: 109
+  - step: gates
+    at: 2026-12-16T01:34:37.391Z
+    head_sha: a415cd24486b333a8134b67a542e389ad56b0ff5
+    exit: 0
+    gates:
+      G15: skip
+feature: F-200

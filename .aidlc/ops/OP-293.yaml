@@ -1,0 +1,38 @@
+id: OP-293
+title: "Pit Wall worker: price projection under the expected-points board (F-200)"
+kind: pitwall-worker-deploy
+status: applied
+params: {}
+created_at: 2026-12-16T00:04:19.515Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-16T00:09:24.136Z
+    head_sha: a415cd24486b333a8134b67a542e389ad56b0ff5
+    command: bash scripts/ops/pitwall-worker-deploy.sh dryrun
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-293/dry-run-2026-12-16T00-09-24-136Z.log
+    log_sha256: cdf3266432bc64808b752293b1b53d438808f1be299a254afc2497e2f3be7cac
+    lines: 49
+  - step: gates
+    at: 2026-12-16T01:34:42.812Z
+    head_sha: a415cd24486b333a8134b67a542e389ad56b0ff5
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-16T01:34:42.815Z
+    head_sha: a415cd24486b333a8134b67a542e389ad56b0ff5
+    command: bash scripts/ops/pitwall-worker-deploy.sh apply
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-293/apply-2026-12-16T01-34-42-815Z.log
+    log_sha256: 4581d2841f6378378baae38cf74bdc234187e76ea53cba8c62f9ee2cdac0b2ef
+    lines: 61
+  - step: gates
+    at: 2026-12-16T01:34:57.204Z
+    head_sha: a415cd24486b333a8134b67a542e389ad56b0ff5
+    exit: 0
+    gates:
+      G15: skip
+feature: F-200
