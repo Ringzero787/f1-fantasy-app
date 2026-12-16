@@ -1,4 +1,5 @@
 import { money } from '../data/logic';
+import { holdLabel, moveRange } from '../data/priceBoard';
 import { useStore } from '../state';
 import { Arrow, Empty, Spark, Tabs, TeamBar, Tile, Tr } from '../ui/bits';
 import { NOT_PUBLISHED } from '../data/coverage';
@@ -16,6 +17,22 @@ export function Market() {
   let body;
   if (ui.mktTab === 'PRICE MODEL' && !has.priceModel) {
     body = <Empty>{NOT_PUBLISHED.priceModel}</Empty>;
+  } else if (ui.mktTab === 'PRICE MODEL' && p.priceRule === 'expected') {
+    // F-200: the expected-points board. There is no points threshold: a price is reset each round
+    // from the driver's recent results, so the table gives the finish that holds it and the spread.
+    body = (
+      <>
+        <div className="scroll"><table>
+          <thead><tr><th scope="col">Driver</th><th scope="col">Price</th><th scope="col">Holds price at</th><th scope="col">P(rise)</th><th scope="col">P(fall)</th><th scope="col">Likely range</th><th scope="col">Expected</th></tr></thead>
+          <tbody>{[...p.drivers].sort((a, b) => b.dprice - a.dprice).map((d) => (
+            <Tr key={d.id} onClick={() => open(d.id)} focus={ui.focus === d.id} label={`${d.name} price model`}>
+              <td><TeamBar p={p} team={d.team} /><b>{d.name}</b></td><td>{money(d.price)}</td><td>{holdLabel(d.holdAt)}</td><td>{d.pRise}%</td><td>{d.pFall}%</td><td>{moveRange(d.dlo, d.dhi)}</td><td><Arrow n={d.dprice} /></td>
+            </Tr>
+          ))}</tbody>
+        </table></div>
+        <span className="mut">Prices are reset after every round from each driver's last nine races and last eight qualifying sessions, so one race moves a price only as far as it moves that record. "Holds price at" is the worst finish that keeps today's price if everyone else finishes where their price expects; the chances and the range come from the race simulation.</span>
+      </>
+    );
   } else if (ui.mktTab === 'PRICE MODEL') {
     body = (
       <div className="scroll"><table>

@@ -60,7 +60,9 @@ export function coverage(p: Payload): Coverage {
     rivals: p.rivals.length > 0,
     league: p.league.size > 0 && p.league.name !== '',
     form: p.drivers.some((d) => d.form.length > 0),
-    priceModel: p.drivers.some((d) => d.ptsRise > 0),
+    // the tier rule publishes a points threshold for every driver; the board (F-200) has none, and
+    // is published when the simulation gave anyone a chance of moving
+    priceModel: p.priceRule === 'expected' ? p.drivers.some((d) => d.pRise > 0 || d.pFall > 0) : p.drivers.some((d) => d.ptsRise > 0),
     weather: p.weather.length > 0,
     weatherMap: p.weatherMap !== null && p.weatherMap.sessions.length > 0,
     circuit: p.circuit !== null && p.circuit.profile.length > 0,

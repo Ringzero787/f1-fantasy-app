@@ -38,8 +38,8 @@ admin.initializeApp({ credential: admin.credential.cert(cred), projectId: EXPECT
   console.log(`${apply ? 'APPLY' : 'DRY RUN'} · season ${run.season} round ${run.round} (${run.raceId}) · session ${run.sessionKey}`);
   console.log(`${run.counts.pastRaces} completed races used (${run.basis.races} of ${run.basis.season}${run.basis.carriedSeason ? `, ${run.basis.carriedRaces} carried from ${run.basis.carriedSeason}` : ''}) · ${run.counts.drivers} drivers · ${run.counts.constructors} constructors\n`);
   const drivers = run.projections.filter((p) => p.entityType === 'driver').sort((a, b) => b.median - a.median);
-  console.log('DRIVER        FLOOR   MED  CEIL   WIN  PODIUM  TOP10   DNF   d$');
-  for (const p of drivers) console.log(`${p.entityId.padEnd(12)} ${pad(p.floor.toFixed(0), 5)} ${pad(p.median.toFixed(0), 5)} ${pad(p.ceiling.toFixed(0), 5)} ${pad((p.pWin * 100).toFixed(0) + '%', 5)} ${pad((p.pPodium * 100).toFixed(0) + '%', 7)} ${pad((p.pTop10 * 100).toFixed(0) + '%', 6)} ${pad((p.pDnf * 100).toFixed(0) + '%', 5)} ${pad(p.expectedPriceChange.toFixed(0), 4)}`);
+  console.log('DRIVER        FLOOR   MED  CEIL   WIN  PODIUM  TOP10   DNF   d$   RISE  FALL   d$ 15-85%');
+  for (const p of drivers) console.log(`${p.entityId.padEnd(12)} ${pad(p.floor.toFixed(0), 5)} ${pad(p.median.toFixed(0), 5)} ${pad(p.ceiling.toFixed(0), 5)} ${pad((p.pWin * 100).toFixed(0) + '%', 5)} ${pad((p.pPodium * 100).toFixed(0) + '%', 7)} ${pad((p.pTop10 * 100).toFixed(0) + '%', 6)} ${pad((p.pDnf * 100).toFixed(0) + '%', 5)} ${pad(p.expectedPriceChange.toFixed(0), 4)} ${pad((p.pRise * 100).toFixed(0) + '%', 6)} ${pad((p.pFall * 100).toFixed(0) + '%', 5)}   ${p.priceLow === undefined ? '' : `${p.priceLow.toFixed(0)} to ${p.priceHigh?.toFixed(0)}`}`);
   const ctors = run.projections.filter((p) => p.entityType === 'constructor').sort((a, b) => b.median - a.median);
   console.log('\nCONSTRUCTOR   FLOOR   MED  CEIL   d$');
   for (const p of ctors) console.log(`${p.entityId.padEnd(12)} ${pad(p.floor.toFixed(0), 5)} ${pad(p.median.toFixed(0), 5)} ${pad(p.ceiling.toFixed(0), 5)} ${pad(p.expectedPriceChange.toFixed(0), 4)}`);

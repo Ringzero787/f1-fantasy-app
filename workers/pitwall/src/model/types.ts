@@ -48,4 +48,7 @@ export interface Projection {
    * page may display. Filled in by the payload builder, which holds the history.
    */
   blendedPriceChange?: number;
+  /** F-200: the central 70% of the simulated price moves (15th and 85th percentile); set where the price rule is simulated per run */
+  priceLow?: number;
+  priceHigh?: number;
 }

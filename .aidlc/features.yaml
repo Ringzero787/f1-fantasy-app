@@ -2562,3 +2562,15 @@ features:
       - lock
       - qualifying
       - season-limit
+  - id: F-200
+    name: "UC: Pit Wall price projection under the expected-points board"
+    summary: "For a season priced by the expected-points board the worker prices each simulated race with the server's own board function and publishes the chance a price rises or falls, the expected move and its likely range, and the finish that holds the price; the portal's Market page shows them"
+    status: implemented
+    spec: .aidlc/specs/F-200.md
+    created_at: 2026-12-15
+    keywords:
+      - pitwall
+      - price-projection
+      - expected-points
+      - board
+      - market

@@ -27,7 +27,17 @@ export interface SimOptions {
 export const DEFAULT_SIM: SimOptions = { runs: 10000, seed: 20260919, carSd: 1.5, qualiSd: 2.2, chaosRate: 0.3, chaosFactor: 1.25, gridWeight: 0.25 };
 
 /** `seasonId` reaches scoring: rounds repeat every season and a rule may start in one (F-151, F-158). */
-export interface SimContext { totalLaps: number; round: number; seasonId?: string; hasSprint: boolean; prices: Map<string, number> }
+export interface SimContext {
+  totalLaps: number; round: number; seasonId?: string; hasSprint: boolean; prices: Map<string, number>;
+  /**
+   * F-200: the price move of every entity for one simulated race, when the season's prices do not
+   * move by the tier rule (the expected-points board). Given, it replaces the tier rule; it is asked
+   * every `priceEvery`-th run (a board is rebuilt per ask, and a few thousand samples settle a
+   * probability to about a point).
+   */
+  priceMove?: (race: HistRaceResult[], qualifying: HistQualiResult[]) => Map<string, number>;
+  priceEvery?: number;
+}
 
 function order<T>(items: T[], score: (t: T) => number): T[] {
   return items.map((t) => ({ t, s: score(t) })).sort((a, b) => a.s - b.s).map((x) => x.t);
@@ -47,6 +57,7 @@ export function simulate(form: Form, ctx: SimContext, opts: SimOptions = DEFAULT
   for (const id of [...drivers.map((d) => d.driverId), ...cars]) tally.set(id, { win: 0, podium: 0, top10: 0, dnf: 0 });
 
   const carOfId = new Set(cars);
+  const stride = Math.max(1, Math.floor(ctx.priceEvery ?? 1));
   for (let run = 0; run < opts.runs; run++) {
     const chaos = u() < opts.chaosRate ? opts.chaosFactor : 1;
     const shock = new Map(cars.map((c) => [c, normal(u) * opts.carSd]));
@@ -81,9 +92,16 @@ export function simulate(form: Form, ctx: SimContext, opts: SimOptions = DEFAULT
       const retiredHere = carOfId.has(id) ? drivers.filter((d) => d.constructorId === id).every((d) => retired.has(d.driverId)) : retired.has(id);
       if (!retiredHere) finishedSamples.get(id)!.push(pts);
     }
-    for (const [id, arr] of priceMoves) {
-      const price = ctx.prices.get(id);
-      arr.push(price === undefined ? 0 : appliedPriceChange(scored.pricingPoints.get(id) ?? 0, scored.dnfPricePenalty.get(id) ?? 0, price));
+    if (ctx.priceMove) {
+      if (run % stride === 0) {
+        const moved = ctx.priceMove(raceResults, qualifying);
+        for (const [id, arr] of priceMoves) arr.push(moved.get(id) ?? 0);
+      }
+    } else {
+      for (const [id, arr] of priceMoves) {
+        const price = ctx.prices.get(id);
+        arr.push(price === undefined ? 0 : appliedPriceChange(scored.pricingPoints.get(id) ?? 0, scored.dnfPricePenalty.get(id) ?? 0, price));
+      }
     }
     finishers.forEach((d, i) => { const t = tally.get(d.driverId)!; if (i === 0) t.win++; if (i < 3) t.podium++; if (i < 10) t.top10++; });
     for (const id of retired) tally.get(id)!.dnf++;
@@ -117,8 +135,10 @@ export function simulate(form: Form, ctx: SimContext, opts: SimOptions = DEFAULT
       mean: arr.reduce((s, v) => s + v, 0) / n,
       pWin: t ? t.win / n : 0, pPodium: t ? t.podium / n : 0, pTop10: t ? t.top10 / n : 0, pDnf: t ? t.dnf / n : 0,
       aceMedian: median * 2,
-      pRise: moves.filter((m) => m > 0).length / n, pFall: moves.filter((m) => m < 0).length / n,
-      expectedPriceChange: moves.reduce((s, v) => s + v, 0) / n,
+      // over the runs the price rule was asked for (every run under the tier rule)
+      pRise: moves.length ? moves.filter((m) => m > 0).length / moves.length : 0, pFall: moves.length ? moves.filter((m) => m < 0).length / moves.length : 0,
+      expectedPriceChange: moves.length ? moves.reduce((s, v) => s + v, 0) / moves.length : 0,
+      ...(ctx.priceMove && moves.length ? (() => { const m = [...moves].sort((a, b) => a - b); return { priceLow: quantile(m, 0.15), priceHigh: quantile(m, 0.85) }; })() : {}),
     };
   });
 }

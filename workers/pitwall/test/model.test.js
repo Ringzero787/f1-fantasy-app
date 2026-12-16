@@ -12,7 +12,8 @@ const { backtest } = require(D + 'backtest.js');
 const core = require('../dist/functions/src/scoring/scoringCore.js');
 
 test('the model input set is closed: results, prices and our own data only, never timing (ADR-001)', () => {
-  assert.deepEqual([...ALLOWED_INPUT_COLLECTIONS], ['races', 'raceScores', 'priceHistory', 'drivers', 'constructors']);
+  // F-200 added raceCorrections and seasons: our own data, read for the price projection as the server's board reads them
+  assert.deepEqual([...ALLOWED_INPUT_COLLECTIONS], ['races', 'raceScores', 'priceHistory', 'drivers', 'constructors', 'raceCorrections', 'seasons']);
   assert.doesNotThrow(() => assertAllowedInputs(['races', 'raceScores']));
   for (const bad of ['pw_public_timing', 'laps', 'stints', 'pitStops', 'weather', 'race_control', 'articles']) assert.throws(() => assertAllowedInputs([bad]), /not allowed/);
 });

@@ -16,6 +16,12 @@ export interface Driver {
   win: number; pod: number; t10: number;
   /** price model: points needed to rise, points needed to avoid a fall, and the two chances */
   ptsRise: number; ptsHold: number; pRise: number; pFall: number;
+  /**
+   * F-200, a season priced by the expected-points board (`priceRule: 'expected'`): the worst finish
+   * that keeps the price (0 = not even a win), and the central 70% of the simulated price move.
+   * All 0 under the tier rule and in the free document.
+   */
+  holdAt: number; dlo: number; dhi: number;
   /** qualifying and race pace gaps (timing-derived: free frames only, ADR-001) */
   q: number; r: number;
   val: number;
@@ -75,6 +81,8 @@ export interface Payload {
   basis?: Basis | null;
   /** F-158: the season's ace line, as the server applies it; absent on older payloads */
   aceMax?: number | null;
+  /** F-200: which rule the price fields follow; absent in a payload from before it means the tier rule */
+  priceRule?: PriceRule;
   rounds: string[];
   budget: number;
   teams: Record<string, Team>;
@@ -98,3 +106,6 @@ export interface Payload {
 }
 
 export interface Lineup { drivers: string[]; ctor: string; ace: string }
+
+/** 'tiers' is the per-race step (through 2026); 'expected' the expected-points board (2027); 'none' no price projection. */
+export type PriceRule = 'tiers' | 'expected' | 'none';
