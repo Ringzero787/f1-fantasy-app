@@ -308,6 +308,11 @@ test('script: a dry run prints the diff, saves the plan and its document list, w
   assert.equal(saved.digest, planRecord('2027', saved.ops).digest);
   // the backup list names the race to be created, so the backup records it as absent and a rollback deletes it
   assert.deepEqual(fs.readFileSync(`${file}.paths`, 'utf8').trim().split('\n'), ['races/canada_2027', 'races/japan_2027', 'races/miami_2027', 'seasons/2027']);
+  // sessions listed in another order are the same plan
+  const shuffled = saved.ops.map((o) => (o.data.schedule ? { ...o, data: { ...o.data, schedule: Object.fromEntries(Object.entries(o.data.schedule).reverse()) } } : o));
+  assert.equal(planRecord('2027', shuffled).digest, saved.digest);
+  // a plan that does not write the season document does not list it for the rollback
+  assert.deepEqual(planRecord('2027', [{ kind: 'update', path: 'races/x_2027', data: { round: 2 } }]).paths, ['races/x_2027']);
   // in step: exit 0, and the list still names the season document so the op's backup has something to take
   const same = seeded(provider()), f2 = tmp(), o2 = quiet();
   assert.equal(await dry(same, prov(), f2, o2), 0);
@@ -364,6 +369,8 @@ test('script: a race that starts between the read and the commit is not written'
   assert.deepEqual(db.writes, []);
   assert.equal(out.lines.filter((l) => /^CALENDAR RECONCILE/.test(l)).length, 1);
   assert.equal(out.lines.filter((l) => /NOT WRITTEN/.test(l)).length, 1, 'only the last attempt is printed');
+  assert.doesNotMatch(out.text(), /Written:/, 'the attempt that did not stand never says it wrote');
+  assert.equal(out.lines.filter((l) => /^provider:/.test(l)).length, 1);
 });
 
 test('script: a refusal exits 1 on the dry run, and the locked weekend is read from config/lockState', async () => {
@@ -414,4 +421,14 @@ test('the check script names no season of its own', () => {
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'scripts', 'checkRaceCalendar.js'), 'utf8');
   const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   assert.doesNotMatch(code, /['"`]20\d\d['"`]|races20\d\d/);
+});
+
+test('script: a commit that fails says nothing was written', async () => {
+  const file = tmp();
+  assert.equal(await dry(seeded(provider({ circuits: FOUR })), prov(), file), 0);
+  const db = seeded(provider({ circuits: FOUR }));
+  db.runTransaction = async (fn) => { await fn({ get: (ref) => ref.get(), create() {}, update() {} }); throw new Error('ALREADY_EXISTS'); };
+  const out = quiet();
+  await assert.rejects(applyIt(db, prov(), file, out), /ALREADY_EXISTS/);
+  assert.doesNotMatch(out.text(), /Written:/);
 });

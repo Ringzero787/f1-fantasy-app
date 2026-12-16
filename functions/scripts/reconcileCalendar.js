@@ -52,10 +52,13 @@ function toStored(op, Timestamp) {
 
 /** The plan as saved and compared: the writes in path order, and a digest of exactly those. */
 function planRecord(season, ops) {
-  const sorted = ops.slice().sort((a, b) => a.path.localeCompare(b.path));
+  // schedule keys in a fixed order, so the provider listing sessions differently is not a new plan
+  const tidy = (data) => (data.schedule ? { ...data, schedule: Object.fromEntries(Object.entries(data.schedule).sort(([a], [b]) => a.localeCompare(b))) } : data);
+  const sorted = ops.map((o) => ({ ...o, data: tidy(o.data) })).sort((a, b) => a.path.localeCompare(b.path));
   const digest = crypto.createHash('sha256').update(JSON.stringify(sorted)).digest('hex');
-  // the season document is always listed, so the op's backup has something to take when in step
-  const paths = [...new Set([`seasons/${season}`, ...sorted.map((o) => o.path)])].sort();
+  // exactly what the plan writes; when it writes nothing, the season document alone, so the op's
+  // backup has something to take (a rollback of an apply that wrote nothing is never needed)
+  const paths = sorted.length ? [...new Set(sorted.map((o) => o.path))].sort() : [`seasons/${season}`];
   return { season, digest, ops: sorted, paths };
 }
 
@@ -86,14 +89,14 @@ async function reconcile(db, args, deps = {}) {
   const { planReconcile } = lib('season/reconcile.js');
   const { buildCalendar, cancelledRaceIds } = lib('season/calendar.js');
   const { lockStateFrom, LOCK_STATE_PATH } = lib('locks/lockState.js');
-  const now = deps.now ?? Date.now();
+  const clock = () => deps.now ?? Date.now();
 
   const season = ((await db.doc('config/app').get()).data() || {}).currentSeason;
   if (typeof season !== 'string' || !/^\d{4}$/.test(season)) {
     log(`config/app.currentSeason is ${JSON.stringify(season)}: this tool needs a season that has been switched to. Nothing was written.`);
     return 2;
   }
-  log(`CALENDAR RECONCILE · project ${EXPECTED_PROJECT} · season ${season} · ${apply ? 'APPLY' : 'dry run'} · ${new Date(now).toISOString()}`);
+  log(`CALENDAR RECONCILE · project ${EXPECTED_PROJECT} · season ${season} · ${apply ? 'APPLY' : 'dry run'} · ${new Date(clock()).toISOString()}`);
 
   let saved = null;
   if (apply) {
@@ -111,7 +114,11 @@ async function reconcile(db, args, deps = {}) {
 
   // Reads, plan and writes in one transaction: a race that locks, starts or is rescheduled after
   // the read makes the commit retry against what is there now, so a protected race is never written.
-  return db.runTransaction(async (tx) => {
+  // The body can run more than once and its writes are not made until it has returned, so it says
+  // nothing itself: it returns what to print, and only the attempt that stood is printed, after
+  // the commit.
+  const result = await db.runTransaction(async (tx) => {
+    const now = clock();   // read per attempt: what is protected depends on it
     const live = (await tx.get(db.collection('races').where('seasonId', '==', season))).docs.map((d) => ({ id: d.id, data: d.data() }));
     const lock = lockStateFrom((await tx.get(db.doc(LOCK_STATE_PATH))).data(), now);
     const seasonSnap = await tx.get(db.doc(`seasons/${season}`));
@@ -130,8 +137,7 @@ async function reconcile(db, args, deps = {}) {
       out.push(`\nNOTES (${plan.notes.length}), nothing is written for these:`);
       for (const n of plan.notes) out.push(`  - ${n}`);
     }
-    // a transaction body can run more than once; only the last run's words are printed
-    const done = (code, ...more) => { for (const l of [...out, ...more]) log(l); return code; };
+    const done = (code, ...more) => ({ code, lines: [...out, ...more] });
 
     if (plan.refusals.length) {
       return done(1, `\nREFUSED (${plan.refusals.length}). Nothing was written, including the differences above:`, ...plan.refusals.map((r) => `  - ${r}`));
@@ -160,6 +166,8 @@ async function reconcile(db, args, deps = {}) {
     }
     return done(0, ...fixtureNote, `\nWritten: ${record.ops.length} document(s), in one transaction. plan ${record.digest}`);
   });
+  for (const l of result.lines) log(l);
+  return result.code;
 }
 
 function main() {
