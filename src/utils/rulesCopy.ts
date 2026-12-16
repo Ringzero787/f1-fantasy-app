@@ -13,7 +13,7 @@ export type RulesBlock =
   | { type: 'table'; headers: string[]; rows: string[][] }
   | { type: 'bullets'; items: string[] };
 
-const times = (n: number): string => (n === 1 ? 'once' : `${n} times`);
+const upTo = (n: number): string => (n === 1 ? 'Once' : `Up to ${n} times`);
 
 /** The Lockout section. `unlocks` is the season's limit (unlockLimit in lineupUnlock.ts). */
 export function lockoutBlocks(unlocks: number): RulesBlock[] {
@@ -28,7 +28,7 @@ export function lockoutBlocks(unlocks: number): RulesBlock[] {
       items: [
         'Normal weekend: locks at Qualifying start',
         'Sprint weekend: locks at Sprint Qualifying start',
-        'Teams unlock after the race is marked complete',
+        'Teams reopen after the race is marked complete',
       ],
     },
   ];
@@ -37,7 +37,7 @@ export function lockoutBlocks(unlocks: number): RulesBlock[] {
       { type: 'heading', text: 'Lineup Unlock' },
       {
         type: 'paragraph',
-        text: `Up to ${times(unlocks)} a season you can reopen a locked lineup after qualifying and change your drivers, your constructor and your Ace at current prices.`,
+        text: `${upTo(unlocks)} a season you can reopen a locked lineup after qualifying and change your drivers, your constructor and your Ace at current prices.`,
       },
       {
         type: 'bullets',
@@ -83,8 +83,8 @@ export function priceBlocks(): RulesBlock[] {
     {
       type: 'bullets',
       items: [
-        'All prices change after every race, including drivers who did not race',
-        'Prices across the grid rise slightly through the season (0.5% per round)',
+        'Prices are set again after every race, including for drivers who did not race',
+        'The total of all driver prices grows 0.5% per round, so prices drift up slightly through the season; a single price can still fall',
         'Minimum price: $10',
         'A driver with fewer than 4 recent races is priced just behind their teammate',
       ],

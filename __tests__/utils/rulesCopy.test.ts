@@ -14,14 +14,14 @@ describe('the Lockout section (F-201)', () => {
     expect(t).not.toMatch(/FP3/);
   });
 
-  it('describes the unlock with the server\'s limit and the app\'s own close lead', () => {
+  it('describes the unlock with the limit as the app reads it and the app\'s own close lead', () => {
     const t = text(lockoutBlocks(unlockLimit({})));
     expect(UNLOCKS_PER_SEASON_DEFAULT).toBe(3);
     expect(t).toContain('Up to 3 times a season you can reopen a locked lineup after qualifying');
     expect(UNLOCK_CLOSE_LEAD_MS).toBe(60 * 60 * 1000);
     expect(t).toContain('Closes 1 hour before the race starts');
     expect(t).toContain('once the sprint has been scored too');
-    expect(text(lockoutBlocks(1))).toContain('Up to once a season');
+    expect(text(lockoutBlocks(1))).toContain('Once a season you can reopen');
     expect(text(lockoutBlocks(5))).toContain('Up to 5 times a season');
   });
 
