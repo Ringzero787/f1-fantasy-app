@@ -125,3 +125,21 @@ export function buildCalendar(season: number, meetings: ReadonlyArray<OpenF1Meet
     return { ...r, round: i + 1 };
   });
 }
+
+/**
+ * F-159: the race ids the provider itself marks cancelled for `season`: a meeting flagged
+ * `is_cancelled`, or one whose Race session is. That is the only evidence the calendar reconcile
+ * accepts for cancelling a race here; a race that is merely missing from an answer is not. A
+ * testing meeting (same circuit as a race, no Race session) is left out by its name.
+ */
+export function cancelledRaceIds(season: number, meetings: ReadonlyArray<OpenF1Meeting>, sessions: ReadonlyArray<OpenF1Session>): string[] {
+  const out = new Set<string>();
+  for (const m of meetings) {
+    if (m.year !== season || typeof m.meeting_name !== 'string' || /test/i.test(m.meeting_name)) continue;
+    const race = sessions.find((s) => s.meeting_key === m.meeting_key && s.session_name === 'Race');
+    if (m.is_cancelled !== true && race?.is_cancelled !== true) continue;
+    const meta = CIRCUITS[m.circuit_short_name];
+    if (meta) out.add(`${meta.slug}_${season}`);
+  }
+  return [...out].sort();
+}
