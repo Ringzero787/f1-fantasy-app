@@ -1,0 +1,38 @@
+id: OP-295
+title: "Deploy setAdminClaim: admin grant keeps other claims (F-160)"
+kind: functions-deploy
+status: applied
+params:
+  only: functions:setAdminClaim
+created_at: 2026-12-16T03:22:43.260Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-16T03:22:43.608Z
+    head_sha: 39a95a281d457bf1f3db33b5ea3736a20ad48c48
+    command: git --no-pager diff --stat '4b825dc642cb6eb9a060e54bf8d69288fbee4904' HEAD -- functions/src functions/package.json firebase.json && npm --prefix functions run build
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-295/dry-run-2026-12-16T03-22-43-608Z.log
+    log_sha256: e660116ad6057280310031bd0b6106a87bc803247700227f91ae7e5f0fb2fdc0
+    lines: 113
+  - step: gates
+    at: 2026-12-16T15:58:39.390Z
+    head_sha: 39a95a281d457bf1f3db33b5ea3736a20ad48c48
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-16T15:58:39.394Z
+    head_sha: 39a95a281d457bf1f3db33b5ea3736a20ad48c48
+    command: bash scripts/ops/firebase-deploy.sh --only 'functions:setAdminClaim' --project 'f1-app-18077'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-295/apply-2026-12-16T15-58-39-394Z.log
+    log_sha256: 92d7e62cd6e7833af6512ec7af9ef9f258e2f65c76ca7002f070a2a2d6e0924a
+    lines: 31
+  - step: gates
+    at: 2026-12-16T16:00:05.004Z
+    head_sha: 39a95a281d457bf1f3db33b5ea3736a20ad48c48
+    exit: 0
+    gates:
+      G15: skip
