@@ -77,10 +77,22 @@ export function unlockedBannerText(closesLabel: string): { title: string; hint: 
   return { title: `Lineup unlocked until ${closesLabel}`, hint: 'It locks again one hour before the race.' };
 }
 
-/** What a screen says when it refuses a change to a locked lineup. */
+/**
+ * What a screen says when it refuses a change to a locked lineup. With one team the calendar's own
+ * reason is the best one ("Teams locked for Bahrain"); with several it would be wrong whenever
+ * another of the player's teams has an unlock open, so the message is about this team only.
+ */
 export function lockedAlertBody(calendarReason: string | null | undefined, teamCount: number): string {
-  if (calendarReason) return calendarReason;
-  return teamCount > 1 ? 'That team is locked right now.' : 'Your team is locked right now.';
+  if (teamCount > 1) return 'That team is locked right now.';
+  return calendarReason || 'Your team is locked right now.';
+}
+
+/**
+ * Of the teams that own a pick, the ones whose lineup may change now. A team the screen does not
+ * hold is judged by the calendar alone.
+ */
+export function openTeams<T extends { teamId: string }>(owning: T[], teams: Array<TeamLike & { id: string }>, calendarLocked: boolean, now: Date): T[] {
+  return owning.filter((o) => !rosterLocked(calendarLocked, teams.find((t) => t.id === o.teamId), now));
 }
 
 export interface UnlockOffer { left: number; limit: number; closesAt: Date }
