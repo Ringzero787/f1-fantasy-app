@@ -184,6 +184,12 @@ overrides:
         backup: "node scripts/ops/firestore-backup.js --out=/mnt/smb/f1-app/aidlc-ops/{op}/backup.json --paths-file=/mnt/smb/f1-app/aidlc-ops/{op}/backup-paths.txt"
         apply: "node scripts/ops/run-script.js undercut seasonWipe.js --apply --paths-check=/mnt/smb/f1-app/aidlc-ops/{op}/backup-paths.txt --backup-check=/mnt/smb/f1-app/aidlc-ops/{op}/backup.json --auth-out=/mnt/smb/f1-app/aidlc-ops/{op}/auth-deleted.json"
         rollback: "node scripts/ops/firestore-restore.js --from=/mnt/smb/f1-app/aidlc-ops/{op}/backup.json --only-file=/mnt/smb/f1-app/aidlc-ops/{op}/backup-paths.txt --write"
+      uc-calendar-reconcile:
+        summary: "F-159 calendar reconcile (functions/scripts/reconcileCalendar.js): compares the current season's races with the provider's calendar and writes the differences (added, cancelled, moved, sprint changes, renumbering before the season starts). The dry run saves the plan and the list of documents it touches into the op's folder; the backup takes exactly that list (a race to be created is recorded as absent, so a rollback deletes it); the apply works the plan out again and refuses unless it is the one the dry run saved. Track Limits reads the same documents. Plan and dry-run on the day"
+        dryrun: "node scripts/ops/run-script.js undercut reconcileCalendar.js --plan-out=/mnt/smb/f1-app/aidlc-ops/{op}/plan.json"
+        backup: "node scripts/ops/firestore-backup.js --out=/mnt/smb/f1-app/aidlc-ops/{op}/backup.json --paths-file=/mnt/smb/f1-app/aidlc-ops/{op}/plan.json.paths"
+        apply: "node scripts/ops/run-script.js undercut reconcileCalendar.js --apply --plan-check=/mnt/smb/f1-app/aidlc-ops/{op}/plan.json"
+        rollback: "node scripts/ops/firestore-restore.js --from=/mnt/smb/f1-app/aidlc-ops/{op}/backup.json --only-file=/mnt/smb/f1-app/aidlc-ops/{op}/plan.json.paths --write"
       uc-charter-support:
         summary: "F-175 Charter support (functions/scripts/charterSupport.js): action = list | apply | clear; ref = purchases/{id} or stripe:pi_… (or -); league = league id (or -). apply charters the league a paid but unapplied purchase was for; clear takes a league's charter back. The dry run writes the exact document list it can touch; the backup takes that list and the apply refuses any write outside it"
         params: [ action, ref, league ]

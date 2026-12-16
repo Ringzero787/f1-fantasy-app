@@ -10,14 +10,19 @@
  *
  * Rules:
  *  - A race that is completed, in progress, the live locked weekend, or whose first session has
- *    started is PROTECTED. Nothing is written to it. A different round or sprint flag on one is a
- *    refusal; a different session time on one is only noted (the provider restates times after the
- *    fact, and nothing reads them any more).
- *  - A cancelled race is never brought back by this tool: cancelling one settles Moonshot calls,
- *    which cannot be unsettled by flipping a status. It is a refusal, for a person to decide.
- *  - A dropped race is cancelled, not deleted, which is what the schedule monitor does; it keeps its
- *    old round number. More than MAX_DROPS at once reads as a partial answer from the provider, and
- *    is refused.
+ *    started is PROTECTED. Nothing is written to it; what differs on one is only noted.
+ *  - Rounds are frozen once the season has started (any race protected). Round numbers key price
+ *    history, Pit Wall pages and the models, so a difference is then noted, never written, and a
+ *    race the provider adds is a refusal for a person to place.
+ *  - A race is cancelled only on the provider's own word (`cancelledIds`: it marks the meeting or
+ *    its Race cancelled). A race merely missing from the answer is a refusal: a short answer must
+ *    not settle Moonshot calls, which cannot be unsettled. It is cancelled, not deleted, which is
+ *    what the schedule monitor does, and it keeps its old round number. More than MAX_DROPS at once
+ *    is refused whatever the provider says.
+ *  - A cancelled race is never brought back by this tool.
+ *  - A race is never left, or created, without the sessions the lock reads (race, qualifying, and
+ *    on a sprint weekend sprint qualifying and the sprint), nor with a session already in the past.
+ *    Teams lock on those times: losing one moves the lock.
  *  - Any refusal means nothing is written: half a renumbering leaves two races on one round.
  *  - The result is checked before it is offered: among the races still to be run, rounds must be
  *    unique and rise with the race start.
@@ -74,6 +79,16 @@ function scheduleDiff(live: Record<string, unknown>, want: Record<string, string
   return { lines, largest };
 }
 
+/** Why this schedule cannot be given to a race still to be run, or null. `hasSprint` is the race's format. */
+export function scheduleProblem(schedule: Record<string, unknown>, hasSprint: boolean, nowMs: number): string | null {
+  const need = hasSprint ? ['sprintQualifying', 'sprint', 'qualifying', 'race'] : ['qualifying', 'race'];
+  const missing = need.filter((k) => ms(schedule[k]) === null);
+  if (missing.length) return `the provider's answer has no ${missing.join(', ')} for it (teams lock on those times)`;
+  const past = Object.keys(schedule).filter((k) => { const n = ms(schedule[k]); return n !== null && n <= nowMs; });
+  if (past.length) return `its ${past.sort().join(', ')} would already be in the past`;
+  return null;
+}
+
 const DETAIL_SKIP = new Set(['id', 'seasonId', 'status', 'schedule', 'round', 'hasSprint', 'name']);
 
 export function planReconcile(i: {
@@ -82,6 +97,8 @@ export function planReconcile(i: {
   live: ReadonlyArray<LiveRace>;
   /** `config/lockState.raceId` while a weekend is locked, else null */
   liveLockRaceId: string | null;
+  /** race ids the provider itself marks cancelled (calendar.ts cancelledRaceIds) */
+  cancelledIds: ReadonlyArray<string>;
   /** the season document, or null when there is none */
   seasonDoc: Record<string, any> | null;
   nowMs: number;
@@ -97,10 +114,17 @@ export function planReconcile(i: {
 
   const liveById = new Map(i.live.map((l) => [l.id, l]));
   const wanted = new Set(i.calendar.map((c) => c.id));
+  const saidCancelled = new Set(i.cancelledIds);
+  const whyOf = new Map(i.live.map((l) => [l.id, protectedBecause(l, i.liveLockRaceId, i.nowMs)]));
+  // rounds are frozen from the moment any race of the season is protected
+  const started = i.live.some((l) => l.data.status !== 'cancelled' && whyOf.get(l.id));
 
   for (const c of i.calendar) {
     const l = liveById.get(c.id);
     if (!l) {
+      if (started) { refusals.push(`${c.id} is on the provider's calendar (race ${iso(ms(c.schedule.race))}) and has no document, but the season has started and rounds are frozen: place it by hand.`); continue; }
+      const bad = scheduleProblem(c.schedule, c.hasSprint, i.nowMs);
+      if (bad) { refusals.push(`${c.id} would be created, but ${bad}.`); continue; }
       changes.push({ id: c.id, kind: 'added', detail: `round ${c.round}, race ${iso(ms(c.schedule.race))}${c.hasSprint ? ', sprint weekend' : ''}` });
       ops.push({ kind: 'create', path: `races/${c.id}`, data: { ...c } });
       continue;
@@ -109,19 +133,27 @@ export function planReconcile(i: {
       refusals.push(`${c.id} is cancelled here but is on the provider's calendar (round ${c.round}). This tool does not bring a cancelled race back: decide by hand.`);
       continue;
     }
-    const why = protectedBecause(l, i.liveLockRaceId, i.nowMs);
+    const why = whyOf.get(l.id);
     const sched = scheduleDiff(l.data.schedule ?? {}, c.schedule);
     const roundDiffers = l.data.round !== c.round;
     const sprintDiffers = !!l.data.hasSprint !== c.hasSprint;
     if (why) {
-      if (roundDiffers) refusals.push(`${c.id} (${why}) is round ${l.data.round} here and round ${c.round} on the provider's calendar. A protected race is never renumbered.`);
-      if (sprintDiffers) refusals.push(`${c.id} (${why}) has hasSprint ${!!l.data.hasSprint} here and ${c.hasSprint} on the provider's calendar. A protected race is never changed.`);
-      if (sched.lines.length) notes.push(`${c.id} (${why}) left alone: ${sched.lines.join('; ')}`);
+      const said = [
+        ...(roundDiffers ? [`round ${l.data.round} here, ${c.round} by the provider's order`] : []),
+        ...(sprintDiffers ? [`hasSprint ${!!l.data.hasSprint} here, ${c.hasSprint} there`] : []),
+        ...sched.lines,
+      ];
+      if (said.length) notes.push(`${c.id} (${why}) left alone: ${said.join('; ')}`);
       continue;
     }
     const data: Record<string, unknown> = {};
-    if (roundDiffers) { data.round = c.round; changes.push({ id: c.id, kind: 'renumbered', detail: `round ${l.data.round} → ${c.round}` }); }
+    if (roundDiffers && started) notes.push(`${c.id} stays round ${l.data.round} (${c.round} by the provider's order): rounds are frozen once the season has started`);
+    else if (roundDiffers) { data.round = c.round; changes.push({ id: c.id, kind: 'renumbered', detail: `round ${l.data.round} → ${c.round}` }); }
     if (sprintDiffers) { data.hasSprint = c.hasSprint; changes.push({ id: c.id, kind: 'sprint', detail: c.hasSprint ? 'becomes a sprint weekend' : 'is no longer a sprint weekend' }); }
+    if (sched.lines.length || sprintDiffers) {
+      const bad = scheduleProblem(c.schedule, c.hasSprint, i.nowMs);
+      if (bad) { refusals.push(`${c.id} would get a new schedule (${sched.lines.join('; ') || 'format change'}), but ${bad}.`); continue; }
+    }
     if (sched.lines.length) {
       // the whole map is replaced, so a session the format no longer runs does not stay behind
       data.schedule = { ...c.schedule };
@@ -141,12 +173,16 @@ export function planReconcile(i: {
   const drops: LiveRace[] = [];
   for (const l of i.live) {
     if (wanted.has(l.id) || l.data.status === 'cancelled') continue;
-    const why = protectedBecause(l, i.liveLockRaceId, i.nowMs);
-    if (why) { refusals.push(`${l.id} (${why}) is not on the provider's calendar. A protected race is never cancelled by this tool.`); continue; }
+    const why = whyOf.get(l.id);
+    if (why) { notes.push(`${l.id} (${why}) left alone: it is not on the provider's calendar`); continue; }
+    if (!saidCancelled.has(l.id)) {
+      refusals.push(`${l.id} (round ${l.data.round}) is missing from the provider's answer but is not marked cancelled there. A short answer is not a cancellation: if the race is really off, cancel it by hand.`);
+      continue;
+    }
     drops.push(l);
   }
   if (drops.length > MAX_DROPS) {
-    refusals.push(`${drops.length} races would be cancelled (${drops.map((d) => d.id).join(', ')}): more than ${MAX_DROPS} at once reads as a partial answer from the provider. Nothing is cancelled.`);
+    refusals.push(`${drops.length} races would be cancelled (${drops.map((d) => d.id).join(', ')}): more than ${MAX_DROPS} at once is refused whatever the provider says. Nothing is cancelled.`);
   } else {
     for (const d of drops) {
       changes.push({ id: d.id, kind: 'dropped', detail: `round ${d.data.round}, race ${iso(ms(d.data.schedule?.race))}: cancelled (it keeps its round number)` });
