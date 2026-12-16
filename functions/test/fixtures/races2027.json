@@ -1,0 +1,29 @@
+{
+  "_provenance": "The 2027 calendar as seeded by the season wipe (F-196) from the provider on 2026-12-15, read back from the live races collection on 2026-12-16. Only the fields functions/scripts/checkRaceCalendar.js compares: id, round, status, hasSprint. It is the pinned copy: after reconcileCalendar.js (F-159) adds, drops, renumbers or changes the format of a race, bring it in line by hand.",
+  "races": [
+    {"id": "bahrain_2027", "round": 1, "status": "upcoming", "hasSprint": true},
+    {"id": "saudi_2027", "round": 2, "status": "upcoming", "hasSprint": false},
+    {"id": "australia_2027", "round": 3, "status": "upcoming", "hasSprint": true},
+    {"id": "japan_2027", "round": 4, "status": "upcoming", "hasSprint": true},
+    {"id": "china_2027", "round": 5, "status": "upcoming", "hasSprint": false},
+    {"id": "miami_2027", "round": 6, "status": "upcoming", "hasSprint": false},
+    {"id": "canada_2027", "round": 7, "status": "upcoming", "hasSprint": true},
+    {"id": "monaco_2027", "round": 8, "status": "upcoming", "hasSprint": true},
+    {"id": "portugal_2027", "round": 9, "status": "upcoming", "hasSprint": false},
+    {"id": "britain_2027", "round": 10, "status": "upcoming", "hasSprint": true},
+    {"id": "austria_2027", "round": 11, "status": "upcoming", "hasSprint": false},
+    {"id": "belgium_2027", "round": 12, "status": "upcoming", "hasSprint": false},
+    {"id": "hungary_2027", "round": 13, "status": "upcoming", "hasSprint": false},
+    {"id": "italy_2027", "round": 14, "status": "upcoming", "hasSprint": true},
+    {"id": "madrid_2027", "round": 15, "status": "upcoming", "hasSprint": false},
+    {"id": "azerbaijan_2027", "round": 16, "status": "upcoming", "hasSprint": false},
+    {"id": "turkey_2027", "round": 17, "status": "upcoming", "hasSprint": false},
+    {"id": "singapore_2027", "round": 18, "status": "upcoming", "hasSprint": false},
+    {"id": "usa_2027", "round": 19, "status": "upcoming", "hasSprint": false},
+    {"id": "mexico_2027", "round": 20, "status": "upcoming", "hasSprint": false},
+    {"id": "brazil_2027", "round": 21, "status": "upcoming", "hasSprint": true},
+    {"id": "las_vegas_2027", "round": 22, "status": "upcoming", "hasSprint": false},
+    {"id": "qatar_2027", "round": 23, "status": "upcoming", "hasSprint": true},
+    {"id": "abu_dhabi_2027", "round": 24, "status": "upcoming", "hasSprint": true}
+  ]
+}

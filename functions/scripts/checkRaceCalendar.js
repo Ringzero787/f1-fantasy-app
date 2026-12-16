@@ -29,7 +29,12 @@
  * operation.
  *
  * Usage (aidlc op new uc-script -p script=checkRaceCalendar.js -p backup=):
- *   node scripts/checkRaceCalendar.js
+ *   node scripts/checkRaceCalendar.js                  # the season in config/app.currentSeason
+ *   node scripts/checkRaceCalendar.js --season=2026    # a named season (F-159)
+ * The pinned calendar is functions/test/fixtures/races<season>.json; a season without one cannot
+ * be checked (exit 2). After reconcileCalendar.js adds, drops, renumbers or changes the format of
+ * a race, bring that season's fixture in line by hand: it is the pinned copy, so it never follows
+ * production by itself.
  *
  * Exit 0 when the live calendar matches, 1 when it does not, 2 on a setup
  * problem. A mismatch is worth looking at before a race weekend locks.
@@ -39,7 +44,25 @@ const path = require('path');
 const admin = require('firebase-admin');
 
 const EXPECTED_PROJECT = 'f1-app-18077';
-const SEASON = '2026';
+let SEASON = null;
+
+/** `--season=YYYY`, or null to use the server's current season. Anything else is refused. */
+function seasonArg(argv) {
+  if (argv.length === 0) return { season: null };
+  const m = argv.length === 1 && argv[0].match(/^--season=(\d{4})$/);
+  return m ? { season: m[1] } : { error: `Unknown argument: ${argv.join(' ')}. Use --season=YYYY, or nothing for the current season.` };
+}
+
+/** The pinned races of `season`, or a thrown reason. */
+function loadFixture(season) {
+  const FIXTURE = path.join(__dirname, '..', 'test', 'fixtures', `races${season}.json`);
+  if (!fs.existsSync(FIXTURE)) throw new Error(`no pinned calendar for ${season} (${path.relative(path.join(__dirname, '..', '..'), FIXTURE)}): without it this check proves nothing`);
+  const parsed = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
+  const races = Array.isArray(parsed) ? parsed : parsed.races;
+  if (!Array.isArray(races) || races.length === 0) throw new Error(`the ${season} fixture parsed but holds no races`);
+  for (const r of races) if (typeof r.id !== 'string' || !r.id.endsWith(`_${season}`)) throw new Error(`the ${season} fixture holds ${JSON.stringify(r.id)}, which is not a ${season} race`);
+  return races;
+}
 
 // Exit 2 means "could not check", exit 1 means "the calendar is wrong". Keeping
 // them apart matters: an operator who sees 1 goes looking for a Firestore
@@ -57,12 +80,6 @@ function setup() {
     if (!KEY) throw new Error('SA_KEY must point at the service-account key (set by aidlc op from ~/.config/aidlc/env).');
     cred = require(KEY);
     if (cred.project_id !== EXPECTED_PROJECT) throw new Error(`key is for project ${cred.project_id}, expected ${EXPECTED_PROJECT}`);
-
-    const FIXTURE = path.join(__dirname, '..', 'test', 'fixtures', 'races2026.json');
-    if (!fs.existsSync(FIXTURE)) throw new Error(`missing ${FIXTURE} — without it this check proves nothing`);
-    const parsedFixture = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
-    fixtureRaces = Array.isArray(parsedFixture) ? parsedFixture : parsedFixture.races;
-    if (!Array.isArray(fixtureRaces) || fixtureRaces.length === 0) throw new Error('fixture parsed but holds no races');
 
     const seasonPath = path.join(__dirname, '..', 'lib', 'ingestion', 'season.js');
     if (!fs.existsSync(seasonPath)) throw new Error('functions/lib is not built. Run: npm --prefix functions run build');
@@ -85,6 +102,17 @@ const asDate = (v) => {
 const iso = (v) => { const d = asDate(v); return d ? d.toISOString() : null; };
 
 async function main() {
+  // Which season, then its pinned calendar. Both are setup: failing here is exit 2, not "wrong".
+  try {
+    const arg = seasonArg(process.argv.slice(2));
+    if (arg.error) throw new Error(arg.error);
+    SEASON = arg.season ?? ((await db.doc('config/app').get()).data() || {}).currentSeason;
+    if (typeof SEASON !== 'string' || !/^\d{4}$/.test(SEASON)) throw new Error(`config/app.currentSeason is ${JSON.stringify(SEASON)}; pass --season=YYYY`);
+    fixtureRaces = loadFixture(SEASON);
+  } catch (e) {
+    console.error(`Cannot run the check: ${e && e.message ? e.message : e}`);
+    process.exit(2);
+  }
   console.log(`READ-ONLY CHECK · project ${EXPECTED_PROJECT} · season ${SEASON} · ${new Date().toISOString()}`);
 
   const snap = await db.collection('races').where('seasonId', '==', SEASON).get();
@@ -250,3 +278,5 @@ if (require.main === module) {
   setup();
   main().catch((e) => { console.error(e); process.exit(2); });
 }
+
+module.exports = { seasonArg, loadFixture };

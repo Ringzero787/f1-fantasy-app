@@ -2068,7 +2068,7 @@ features:
       - season
   - id: F-159
     name: "UC: re-runnable calendar reconcile op for a seeded season"
-    status: planned
+    status: implemented
     spec: .aidlc/specs/F-159.md
     created_at: 2026-11-17
     keywords:
