@@ -12,7 +12,17 @@
     "signIn": {
       "title": "Bienvenido",
       "subtitle": "Inicia sesión para armar tu alineación, elegir un as y competir con tus amigos.",
-      "noPasswords": "SIN CONTRASEÑAS. TU CUENTA ES TU INICIO DE SESIÓN."
+      "noPasswords": "SIN CONTRASEÑAS. TU CUENTA ES TU INICIO DE SESIÓN.",
+      "tester": {
+        "caption": "ACCESO DE PRUEBA",
+        "submit": "INICIAR SESIÓN",
+        "submitting": "INICIANDO SESIÓN…",
+        "passwordRequired": "La contraseña es obligatoria",
+        "wrong": "El correo o la contraseña no son correctos",
+        "network": "No se pudo conectar con el servidor. Inténtalo de nuevo.",
+        "tooMany": "Demasiados intentos. Inténtalo más tarde.",
+        "failed": "No se pudo iniciar sesión. Inténtalo de nuevo."
+      }
     },
     "register": {
       "caption": "CREAR CUENTA",

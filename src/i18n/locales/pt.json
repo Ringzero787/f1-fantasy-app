@@ -12,7 +12,17 @@
     "signIn": {
       "title": "Bem-vindo",
       "subtitle": "Entre para montar sua escalação, escolher um ás e competir com seus amigos.",
-      "noPasswords": "SEM SENHAS. SUA CONTA É SEU LOGIN."
+      "noPasswords": "SEM SENHAS. SUA CONTA É SEU LOGIN.",
+      "tester": {
+        "caption": "LOGIN DE TESTE",
+        "submit": "ENTRAR",
+        "submitting": "ENTRANDO…",
+        "passwordRequired": "A senha é obrigatória",
+        "wrong": "E-mail ou senha incorretos",
+        "network": "Não foi possível conectar ao servidor. Tente novamente.",
+        "tooMany": "Muitas tentativas. Tente novamente mais tarde.",
+        "failed": "Não foi possível entrar. Tente novamente."
+      }
     },
     "register": {
       "caption": "CRIAR CONTA",
