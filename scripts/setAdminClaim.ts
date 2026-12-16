@@ -51,7 +51,8 @@ async function main() {
 
   try {
     const user = await admin.auth().getUserByEmail(email);
-    await admin.auth().setCustomUserClaims(user.uid, { admin: true });
+    // Keep the account's other claims (a Pit Wall pass is one): this call replaces the whole set.
+    await admin.auth().setCustomUserClaims(user.uid, { ...(user.customClaims ?? {}), admin: true });
     console.log(`Admin claim set for ${email} (uid: ${user.uid})`);
     console.log('User must sign out and back in for the claim to take effect.');
   } catch (error) {

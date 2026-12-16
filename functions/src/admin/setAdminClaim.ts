@@ -1,6 +1,7 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
 import { warnIfNoAppCheck } from '../utils/appCheck';
+import { adminClaims } from './adminClaims';
 
 /**
  * Callable Cloud Function to set admin custom claims on a user.
@@ -23,7 +24,13 @@ export const setAdminClaim = functions.https.onCall(async (data, context) => {
     throw new functions.https.HttpsError('invalid-argument', 'Must provide targetUid and isAdmin boolean');
   }
 
-  await admin.auth().setCustomUserClaims(targetUid, { admin: isAdmin });
+  if (typeof targetUid !== 'string') {
+    throw new functions.https.HttpsError('invalid-argument', 'Must provide targetUid and isAdmin boolean');
+  }
+  // Keep the account's other claims (a Pit Wall pass is one) and leave a line in the log.
+  const target = await admin.auth().getUser(targetUid);
+  await admin.auth().setCustomUserClaims(targetUid, adminClaims(target.customClaims, isAdmin));
+  functions.logger.info('admin claim changed', { by: context.auth.uid, target: targetUid, isAdmin });
 
   return { success: true, targetUid, isAdmin };
 });
