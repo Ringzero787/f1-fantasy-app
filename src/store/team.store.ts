@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { adoptServer, clearDirty, markDirty } from '../utils/syncDirty';
+import { teamsServerLacks } from '../utils/teamReconcile';
 import { confirmGoneLeagues, suspectLeagueIds } from '../utils/orphanLeagues';
 import type { FantasyTeam, FantasyDriver, FantasyConstructor, Driver, Constructor, TeamSelectionState, LockStatus } from '../types';
 import { teamService, isMissingCallable, type LineupPlanInput } from '../services/team.service';
@@ -695,7 +696,23 @@ export const useTeamStore = create<TeamState>()(
       const isDemoMode2 = useAuthStore.getState().isDemoMode;
       if (!isDemoMode2) {
         try {
-          const firebaseTeams = await teamService.getUserTeams(userId);
+          // F-204: the server's own answer (never the cache), and the ids held before asking, so a
+          // team created while the read was in flight is not mistaken for one the server dropped.
+          // The current team is persisted beside the list and can be held without being in it.
+          const held = () => { const { userTeams: l, currentTeam: c } = get(); return c && !l.some(t => t.id === c.id) ? [...l, c] : l; };
+          const heldBefore = new Set(held().map(t => t.id));
+          const firebaseTeams = await teamService.getUserTeamsFromServer(userId);
+          const gone = new Set(teamsServerLacks(held(), firebaseTeams, userId, heldBefore).map(t => t.id));
+          if (gone.size > 0) {
+            // Every team is created by the server, so one it does not hold no longer exists (the
+            // season wipe, a deletion on another device). Keeping the copy showed a team that
+            // no save could reach.
+            const kept = get().userTeams.filter(t => !gone.has(t.id));
+            const ct = get().currentTeam;
+            // the next current team is one of this player's, never another account's held copy
+            set({ userTeams: kept, currentTeam: ct && gone.has(ct.id) ? (kept.find(t => t.userId === userId) ?? null) : ct });
+            console.log(`loadUserTeams: dropped ${gone.size} team(s) the server no longer has`);
+          }
           if (firebaseTeams.length > 0) {
             const { userTeams: currentLocal } = get();
             const localMap = new Map(currentLocal.map(t => [t.id, t]));

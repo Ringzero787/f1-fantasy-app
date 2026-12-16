@@ -2612,3 +2612,15 @@ features:
       - purchase
       - charter
       - demo
+  - id: F-204
+    name: "UC: a team the server no longer has is dropped from the device"
+    summary: "The team store reads the player's teams from the server only and removes a local team the server no longer has, so a wiped or deleted team stops showing on the device"
+    status: implemented
+    spec: .aidlc/specs/F-204.md
+    created_at: 2026-12-16
+    keywords:
+      - team-store
+      - stale-cache
+      - season-wipe
+      - local-first
+      - reconcile
