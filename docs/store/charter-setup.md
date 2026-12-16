@@ -29,7 +29,7 @@ pitwall.charter.season
 
 1. **Apple's Paid Applications agreement must be active.** App Store Connect → Business → Agreements, Tax, and Banking. A lapsed agreement shows up as "cannot locate the In-App Purchases".
 2. **Play's purchase verification permission** is already in place for the pass. Charter is verified by the same `validatePurchase` function and service account. Nothing new to grant.
-3. **Test buyers must be marked `testAccount` in Firestore** (F-164). Otherwise their sandbox or license-tester purchase is refused. The App Review accounts already are. A new tester account is marked by running `markTestAccounts` through `aidlc op` after they sign in once.
+3. **Test buyers must carry a store-tester mark in Firestore** (`users/{uid}.testAccount`, F-164; from F-203 the mark's reason must be `tester-farm`, `test-lab`, `store-reviewer` or the owner's `owner-charter-test`). Otherwise their sandbox or license-tester purchase is refused. A demo account's mark does not count. **The 2027 season wipe deleted every store-tester account, the App Review accounts among them**, so none is marked until one of these is done: a new tester account is marked by running `markTestAccounts` through `aidlc op` after they sign in once; the owner's own account is marked with `markOwnerTester.js` and unmarked afterwards.
 
 ---
 
@@ -74,7 +74,7 @@ profile or banking settings.
 
 ### Then test it (once slice 4 puts the button in the app, and the product is activated)
 
-In builds from 2.10.0, an account marked `testAccount` sees the Charter offer on **Android** before the sale opens (`charterTester`). It does not see it on iOS: the App Review accounts are testers too. Every such account must also be on Play's **License testing** list, or its purchase is a real charge that the server records unapplied. A newly marked tester signs out and back in.
+In builds from 2.10.0, an account marked `testAccount` (from the build that carries F-203: with one of the reasons above) sees the Charter offer on **Android** before the sale opens (`charterTester`). It does not see it on iOS: the App Review accounts are testers too. Every such account must also be on Play's **License testing** list, or its purchase is a real charge that the server records unapplied. A newly marked tester signs out and back in.
 
 1. Use a license-tester Google account whose Undercut account is marked `testAccount`.
 2. Install from the **internal testing** track. Play only sells to an app it delivered, so a sideloaded APK cannot buy.

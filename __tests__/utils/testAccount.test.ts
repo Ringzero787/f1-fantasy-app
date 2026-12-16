@@ -31,6 +31,7 @@ const STORE_CASES: Array<[unknown, boolean]> = [
   [{ reason: 'test-lab' }, true],
   [{ reason: 'store-reviewer' }, true],
   [true, true],
+  [{ reason: 'owner-charter-test', by: 'op' }, true],
   [{ reason: 'demo', by: 'F-197' }, false],
   [{ reason: 'save-probe' }, false],
   [{}, false],
