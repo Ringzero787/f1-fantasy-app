@@ -1,0 +1,45 @@
+id: OP-294
+title: Delete bootstrapAdmin, removed from source for good (F-160)
+kind: functions-delete
+status: applied
+params:
+  names: bootstrapAdmin
+  region: us-central1
+created_at: 2026-12-16T03:22:33.626Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-16T03:22:34.054Z
+    head_sha: 39a95a281d457bf1f3db33b5ea3736a20ad48c48
+    command: bash scripts/ops/firebase-functions-delete.sh dryrun 'bootstrapAdmin' 'us-central1' 'f1-app-18077'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-294/dry-run-2026-12-16T03-22-34-054Z.log
+    log_sha256: 1f31cdecbe6b5e4cec4b669e1cb61e0f0b86b01fad80ba0de1a9adf06e17ccaf
+    lines: 234
+  - step: gates
+    at: 2026-12-16T15:58:15.642Z
+    head_sha: 39a95a281d457bf1f3db33b5ea3736a20ad48c48
+    exit: 1
+    gates:
+      G14: fail
+  - step: gates
+    at: 2026-12-16T15:58:25.417Z
+    head_sha: 39a95a281d457bf1f3db33b5ea3736a20ad48c48
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-16T15:58:25.646Z
+    head_sha: 39a95a281d457bf1f3db33b5ea3736a20ad48c48
+    command: bash scripts/ops/firebase-functions-delete.sh apply 'bootstrapAdmin' 'us-central1' 'f1-app-18077'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-294/apply-2026-12-16T15-58-25-646Z.log
+    log_sha256: 7980a1c7006def6481efa2c1c14f66495b4e186bc5286166fec8bf3f741da467
+    lines: 236
+  - step: gates
+    at: 2026-12-16T15:58:35.506Z
+    head_sha: 39a95a281d457bf1f3db33b5ea3736a20ad48c48
+    exit: 0
+    gates:
+      G15: skip

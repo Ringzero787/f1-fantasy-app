@@ -36,6 +36,7 @@ import { demoConstructors } from '../../../src/data/demoData';
 import { PRICING_CONFIG } from '../../../src/config/pricing.config';
 import { aceMaxPrice, useAceMaxPrice } from '../../../src/utils/aceLine';
 import { formatPoints } from '../../../src/utils/formatters';
+import { rosterLocked, unlockOpenUntil, unlockedBannerText } from '../../../src/utils/lineupUnlock';
 import { DriverTeamCard } from '../../../src/components/team/DriverTeamCard';
 import type { Driver, Constructor } from '../../../src/types';
 
@@ -488,7 +489,11 @@ export default function MyTeamScreen() {
   }, [setAceConstructor]);
 
   // V5: Lockout-aware canModify and canChangeAce
-  const canModify = !lockoutInfo.isLocked && (currentTeam?.lockStatus.canModify ?? true);
+  // F-202: an open unlock (F-199) overrides the calendar's lock; the server's hold never is.
+  // useLockoutStatus ticks every 30 s, so this is re-read as the unlock's close passes.
+  const lockNow = new Date();
+  const unlockedUntil = unlockOpenUntil(currentTeam, lockNow);
+  const canModify = !rosterLocked(lockoutInfo.isLocked, currentTeam, lockNow);
   // F-095: and the window the server stamped. canModify alone used to cover this by
   // accident — a locked team cannot modify — but earlyUnlockTeam can now leave a team
   // with canModify true inside a window that is still frozen, and offering an ace there
@@ -863,7 +868,19 @@ export default function MyTeamScreen() {
         </View>
 
         {/* V5: Lockout Banner */}
-        {lockoutInfo.isLocked && (
+        {unlockedUntil && (() => {
+          const text = unlockedBannerText(unlockedUntil.toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }));
+          return (
+            <View style={styles.lockoutBanner}>
+              <Ionicons name="lock-open" size={16} color="#7c3aed" />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.lockoutBannerText, { fontSize: scaledFonts.md }]}>{text.title}</Text>
+                <Text style={styles.lockoutBannerHint}>{text.hint}</Text>
+              </View>
+            </View>
+          );
+        })()}
+        {lockoutInfo.isLocked && !unlockedUntil && (
           <View style={styles.lockoutBanner}>
             <Ionicons name="lock-closed" size={16} color="#7c3aed" />
             <View style={{ flex: 1 }}>

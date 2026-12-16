@@ -86,3 +86,11 @@ waivers:
       as a warn.'
     by: nathan
     date: 2026-10-01
+  - gate: G14
+    finding: Destructive operation OP-294
+    reason: Owner approved on 2026-12-16 ("apply 294"). bootstrapAdmin was removed
+      from source in F-160 (#390) and nothing recreates it; deleting the
+      deployed copy is the intent. No data is touched; the dry run named only
+      bootstrapAdmin (us-central1).
+    by: nathan
+    date: 2026-12-16

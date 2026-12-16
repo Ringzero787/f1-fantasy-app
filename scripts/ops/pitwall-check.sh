@@ -21,6 +21,22 @@ OUT_DIR="${PW_CHECK_DIR:-/mnt/smb/share/undercut/pitwall-checks}"
 ENV_FILE="${AIDLC_ENV:-$HOME/.config/aidlc/env}"
 STAMP="$(date -u +%Y-%m-%d-%H%M)"
 
+# F-162: every run that can reach Firestore, whatever it found, tells the off-box alarm that the
+# check is alive (pw_status/check). The alarm lives in Cloud Functions and speaks up when this goes
+# quiet. The beat never changes the exit code. PW_CHECK_BEAT=0 leaves it out (a run by hand from
+# another machine must not vouch for this one).
+BEAT_JS="$ROOT/scripts/ops/check-beat.js"
+ERRF=""
+on_exit() {
+  local code=$?
+  [ -n "$ERRF" ] && rm -f "$ERRF"
+  if [ "${PW_CHECK_BEAT:-1}" = "1" ] && [ -n "${SA_KEY:-}" ]; then
+    timeout 40 node "$BEAT_JS" "$code" || echo "== check-beat exit $? (the off-box alarm will read this run as missed)"
+  fi
+  return 0
+}
+trap on_exit EXIT
+
 # the check could not run: mail it (after BROKEN_CONFIRM_RUNS in a row) and keep the exit code
 broken() {
   local code="$1" why="$2"
@@ -38,7 +54,6 @@ export SA_KEY
 if ! mkdir -p "$OUT_DIR" 2>/dev/null || [ ! -w "$OUT_DIR" ]; then broken 4 "cannot write to $OUT_DIR (share not mounted?)"; fi
 REPORT="$OUT_DIR/$STAMP.md"
 ERRF="$(mktemp)"
-trap 'rm -f "$ERRF"' EXIT
 # a hung check (no deadline on its Firestore reads) must end as a "could not run", not stack up
 timeout "${PW_CHECK_TIMEOUT:-600}" node "$CHECK_JS" > "$REPORT" 2> "$ERRF"
 CODE=$?

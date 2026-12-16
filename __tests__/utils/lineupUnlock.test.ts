@@ -5,6 +5,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import {
+  lockedAlertBody, openTeams, unlockedBannerText,
   rosterLocked, unlockConfirmText, unlockLimit, unlockOffer, unlockOpenUntil, unlocksLeft,
   UNLOCK_CLOSE_LEAD_MS, UNLOCKS_PER_SEASON_DEFAULT,
 } from '../../src/utils/lineupUnlock';
@@ -119,5 +120,36 @@ describe('an unlocked lineup on screen (F-199)', () => {
     expect(text.body).toContain('until Sun 2:00 PM, one hour before the race');
     expect(text.body).toContain('uses 1 of your 3 unlocks for the season and leaves 2');
     expect(unlockConfirmText({ left: 1, limit: 3, closesAt: at(START) }, 'x').body).toContain('leaves none');
+  });
+
+  // F-202: the older My Team and Market screens
+  it('the older screens follow the unlock, and say why a change is refused', () => {
+    const src = (f: string) => fs.readFileSync(path.join(__dirname, '../../app/(tabs)', f), 'utf8');
+    const myTeam = src('my-team/index.tsx');
+    const market = src('market/index.tsx');
+    // neither screen decides "may I change the lineup" from the calendar alone any more
+    expect(myTeam).toContain('const canModify = !rosterLocked(lockoutInfo.isLocked, currentTeam, lockNow);');
+    expect(market).not.toMatch(/if \(lockoutInfo\.isLocked\)/);
+    expect(market.match(/teamLocked\(currentTeam\)/g)?.length).toBe(2);
+    expect(market.match(/openTeams\(owning, userTeams, lockoutInfo\.isLocked, new Date\(\)\)/g)?.length).toBe(2);
+    // a buy goes to the server through the store, never by editing the device's copy
+    expect(market).not.toMatch(/setCurrentTeam|syncToFirebase/);
+    expect(market).toContain('await useTeamStore.getState().addDriver(driver.id, contract,');
+    expect(market).toContain('await useTeamStore.getState().setConstructor(item.id, contract,');
+    expect(unlockedBannerText('Sun 2:00 PM')).toEqual({ title: 'Lineup unlocked until Sun 2:00 PM', hint: 'It locks again one hour before the race.' });
+    expect(lockedAlertBody('Teams locked for Bahrain', 1)).toBe('Teams locked for Bahrain');
+    expect(lockedAlertBody(null, 1)).toBe('Your team is locked right now.');
+    expect(lockedAlertBody('Teams locked for Bahrain', 2)).toBe('That team is locked right now.');
+  });
+
+  it('selling offers only the teams that are open now', () => {
+    const own = [{ teamId: 'a', teamName: 'A' }, { teamId: 'b', teamName: 'B' }, { teamId: 'c', teamName: 'C' }, { teamId: 'gone', teamName: 'G' }];
+    const teams = [{ id: 'a', ...opened() }, { id: 'b', ...locked() }, { id: 'c', lockStatus: { canModify: true } }];
+    // race weekend: only the team with an unlock open; a team the screen does not hold is locked with the calendar
+    expect(openTeams(own, teams, true, SAT).map((t) => t.teamId)).toEqual(['a']);
+    // calendar open: every team but the one the server still holds
+    expect(openTeams(own, teams, false, SAT).map((t) => t.teamId)).toEqual(['a', 'c', 'gone']);
+    // after the unlock's close the unlocked team is locked again with the rest
+    expect(openTeams(own, teams, true, at(START))).toEqual([]);
   });
 });
