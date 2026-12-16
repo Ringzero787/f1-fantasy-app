@@ -3,8 +3,9 @@
 #
 # Why this exists: firebase refuses to change a deployed function from 1st to 2nd Gen in place
 # ("Upgrading from 1st Gen to 2nd Gen is not yet supported"). The documented path is to delete the
-# old function and let the next deploy create it again at the new generation. Nothing else should
-# use this kind — a function deleted without an immediate redeploy is an outage.
+# old function and let the next deploy create it again at the new generation. A function deleted
+# without an immediate redeploy is an outage, so the only other use is a function that has been
+# removed from source for good (F-160, bootstrapAdmin): there nothing is meant to bring it back.
 #
 # Unlike a deploy, this never loads the functions source, so the service-account key can be passed
 # through GOOGLE_APPLICATION_CREDENTIALS and the ADC file is left alone.

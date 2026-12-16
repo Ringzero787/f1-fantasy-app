@@ -84,7 +84,9 @@ overrides:
         # Only for a 1st → 2nd Gen migration of the same function name, which firebase refuses to do
         # in place. The function is gone until the functions-deploy that recreates it, so plan the
         # two together and keep the window short. destructive: true, so G14 needs a waiver.
-        summary: "Delete deployed functions by name (names = comma-separated deployed names, region = us-central1). The redeploy that recreates them MUST follow immediately"
+        # The one other use: a function that has been removed from source for good (F-160,
+        # bootstrapAdmin). Then nothing recreates it, and the waiver must say so.
+        summary: "Delete deployed functions by name (names = comma-separated deployed names, region = us-central1). The redeploy that recreates them MUST follow immediately, unless the function has left the source for good"
         # deploy: true because this acts on deployed code, not on data: there is nothing to snapshot
         # (the definition lives in git and the paired functions-deploy puts it back), and it brings
         # the deploy checks that do apply — a clean tree and HEAD on the remote default branch.
