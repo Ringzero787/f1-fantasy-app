@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { adoptServer, clearDirty, markDirty } from '../utils/syncDirty';
+import { teamsServerLacks } from '../utils/teamReconcile';
 import { confirmGoneLeagues, suspectLeagueIds } from '../utils/orphanLeagues';
 import type { FantasyTeam, FantasyDriver, FantasyConstructor, Driver, Constructor, TeamSelectionState, LockStatus } from '../types';
 import { teamService, isMissingCallable, type LineupPlanInput } from '../services/team.service';
@@ -695,7 +696,20 @@ export const useTeamStore = create<TeamState>()(
       const isDemoMode2 = useAuthStore.getState().isDemoMode;
       if (!isDemoMode2) {
         try {
-          const firebaseTeams = await teamService.getUserTeams(userId);
+          // F-204: the server's own answer (never the cache), and the ids held before asking, so a
+          // team created while the read was in flight is not mistaken for one the server dropped.
+          const heldBefore = new Set(get().userTeams.map(t => t.id));
+          const firebaseTeams = await teamService.getUserTeamsFromServer(userId);
+          const gone = new Set(teamsServerLacks(get().userTeams, firebaseTeams, userId, heldBefore).map(t => t.id));
+          if (gone.size > 0) {
+            // Every team is created by the server, so one it does not hold no longer exists (the
+            // season wipe, a deletion on another device). Keeping the copy showed a team that
+            // every save was refused for.
+            const kept = get().userTeams.filter(t => !gone.has(t.id));
+            const ct = get().currentTeam;
+            set({ userTeams: kept, currentTeam: ct && gone.has(ct.id) ? (kept[0] ?? null) : ct });
+            console.log(`loadUserTeams: dropped ${gone.size} team(s) the server no longer has`);
+          }
           if (firebaseTeams.length > 0) {
             const { userTeams: currentLocal } = get();
             const localMap = new Map(currentLocal.map(t => [t.id, t]));
