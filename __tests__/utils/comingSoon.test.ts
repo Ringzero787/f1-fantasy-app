@@ -61,8 +61,19 @@ describe('wiring', () => {
     const gate = read('src/components/ComingSoonGate.tsx');
     expect(gate).toMatch(/comingSoonVisible\(\{ block, isAuthenticated, isDemoMode, isAdmin, testAccount \}\)/);
     expect(gate).toMatch(/s\.appConfig\.comingSoon/);
-    // the Android back button must not close it
-    expect(gate).toMatch(/onRequestClose=\{\(\) => \{\}\}/);
+    // a covering view, not a second Modal beside the version gate's
+    expect(gate).not.toMatch(/<Modal/);
+    expect(gate).toMatch(/StyleSheet\.absoluteFill/);
+    // a sign-out the server refused still ends the session on the device
+    expect(gate).toMatch(/catch \{[^}]*setUser\(null\)/s);
+    // and it asks the server again while it is up
+    expect(gate).toMatch(/setInterval\(\(\) => \{ void useRemoteConfigStore\.getState\(\)\.initialize\(\); \}, COMING_SOON_RECHECK_MS\)/);
+  });
+
+  it('a restored session keeps its admin flag until the claim check answers', () => {
+    const store = read('src/store/auth.store.ts');
+    expect(store).toMatch(/isAdmin: sameAccount \? get\(\)\.isAdmin : false/);
+    expect(store).toMatch(/const sameAccount = !!user && get\(\)\.user\?\.id === user\.id;/);
   });
 
   it('every language has the five strings, and none is left in English by mistake', () => {
@@ -71,7 +82,7 @@ describe('wiring', () => {
     for (const lang of ['de', 'es', 'fr', 'it', 'ja', 'nl', 'pl', 'pt', 'zh']) {
       const block = JSON.parse(read(`src/i18n/locales/${lang}.json`)).comingSoon;
       expect(Object.keys(block).sort()).toEqual(Object.keys(en).sort());
-      for (const k of ['body', 'title', 'caption']) {
+      for (const k of ['body', 'title', 'caption', 'signOut', 'signingOut']) {
         expect(typeof block[k]).toBe('string');
         expect(block[k].length).toBeGreaterThan(0);
         expect(block[k]).not.toBe(en[k]);
@@ -80,10 +91,11 @@ describe('wiring', () => {
   });
 
   it('the copy keeps to the rules: no watchlist marks, no betting words, no date it could miss', () => {
-    const en = JSON.parse(read('src/i18n/locales/en.json')).comingSoon;
-    const text = Object.values(en).join(' ');
-    expect(text).not.toMatch(/\b(F1|Formula|FIA|Grand Prix|bet|wager|odds|parlay|sportsbook|Moonshot)\b/i);
-    expect(text).not.toMatch(/\d/);
+    for (const lang of ['en', 'de', 'es', 'fr', 'it', 'ja', 'nl', 'pl', 'pt', 'zh']) {
+      const text = Object.values(JSON.parse(read(`src/i18n/locales/${lang}.json`)).comingSoon).join(' ');
+      expect(text).not.toMatch(/\b(F1|Formula|FIA|Grand Prix|Gran Premio|Grande Prêmio|bet|wager|odds|parlay|sportsbook|Moonshot)\b/i);
+      expect(text).not.toMatch(/\d/);
+    }
   });
 });
 

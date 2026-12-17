@@ -185,8 +185,8 @@ export default function RootLayout() {
           </Stack>
           {/* Remote-config version gate (config/app). Fails open: renders
               nothing unless a min/latest version is set and this build is below it. */}
-          {/* F-207: the season-not-open screen (config/app.comingSoon). Below the update gate, so a
-              required update still shows over it. Fails open. */}
+          {/* F-207: the season-not-open screen (config/app.comingSoon). A covering view, so the
+              update gate's Modal still shows over it. Fails open. */}
           <ComingSoonGate />
           <AppUpdateGate />
           {/* Cold-start reveal: the splash's U unrolls into UNDERCUT (F-067). */}

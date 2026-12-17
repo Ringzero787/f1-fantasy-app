@@ -15,6 +15,9 @@
  * from before this feature never shows it.
  */
 
+/** How often the screen asks the server whether the gate is still on, while it is showing. */
+export const COMING_SOON_RECHECK_MS = 5 * 60 * 1000;
+
 /** The marks that open the gate. */
 export const COMING_SOON_PASS_REASONS = ['demo'];
 
