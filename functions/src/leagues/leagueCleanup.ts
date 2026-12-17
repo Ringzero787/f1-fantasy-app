@@ -77,7 +77,8 @@ export const onLeagueDeleted = onDocumentDeleted(
     }
     const ok = await deleteLeagueTree(admin.firestore(), event.params.leagueId);
     if (!ok) { console.error('[leagueCleanup] unexpected league id; nothing deleted'); return; }
-    // F-212: a failure here throws, and the retry finds the documents gone and tries the files again
+    // F-212: a failure here throws, and the retry finds the documents gone and tries the files
+    // again, for as long as the event is younger than MAX_EVENT_AGE_MS; after that they are left
     await deleteFilesUnder(admin.storage().bucket(), chatFilesPrefix(event.params.leagueId));
   },
 );

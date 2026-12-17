@@ -30,10 +30,11 @@
 import type * as admin from 'firebase-admin';
 import { randomBytes } from 'crypto';
 import { isLeagueId } from '../leagues/leagueCleanup';
+import { FieldValue } from 'firebase-admin/firestore';
 import { DELETED_PLAYER } from '../season/rollover';
 
 type Db = Pick<admin.firestore.Firestore, 'collection' | 'collectionGroup' | 'batch' | 'doc' | 'runTransaction'>;
-type TreeDb = Pick<admin.firestore.Firestore, 'collection' | 'recursiveDelete'>;
+type LeagueDb = Pick<admin.firestore.Firestore, 'collection'>;
 type Query = admin.firestore.Query;
 
 /** Under Firestore's 500-write batch limit. */
@@ -177,17 +178,23 @@ export async function anonymiseRaceTables(db: Pick<Db, 'collection' | 'runTransa
  * 2026-12-17 ("delete leagues with no owners"): a league cannot be run without its owner, and
  * nothing in the game hands one over. The other members lose the league; their teams stay theirs.
  *
+ * Only the league DOCUMENT is deleted here. Everything below it, and its chat photos, are removed
+ * by `onLeagueDeleted` (leagueCleanup.ts), which fires on that delete, has its own time limit and
+ * is retried. Deleting the tree here instead could use up this trigger's one run, which nothing
+ * retries, before the account's own data was reached. Once the document is gone no rule lets a
+ * client read what is below it.
+ *
  * Only `leagues`, by `ownerId`. Returns the ids deleted and the ids whose delete threw; a lookup
  * that fails rejects, so the trigger can say the cleanup is incomplete.
  */
-export async function deleteOwnedLeagues(db: TreeDb, uid: unknown): Promise<{ deleted: string[]; failed: string[] }> {
+export async function deleteOwnedLeagues(db: LeagueDb, uid: unknown): Promise<{ deleted: string[]; failed: string[] }> {
   const out = { deleted: [] as string[], failed: [] as string[] };
   if (!isUid(uid)) return out;
   const owned = await db.collection('leagues').where('ownerId', '==', uid).get();
   for (const league of owned.docs) {
     if (!isLeagueId(league.id)) continue;
     try {
-      await db.recursiveDelete(league.ref);
+      await league.ref.delete();
       out.deleted.push(league.id);
     } catch (e) {
       out.failed.push(league.id);
@@ -200,6 +207,27 @@ export async function deleteOwnedLeagues(db: TreeDb, uid: unknown): Promise<{ de
 /** What a quote of a deleted player's message becomes. The empty id also takes it out of the query that found it. */
 export const QUOTE_OF_DELETED = { messageId: '', senderName: DELETED_PLAYER, text: '' } as const;
 
+/**
+ * F-212: every chat message also left a copy in each other member's inbox (`notifications`, written
+ * by onChatMessageCreated): the sender's name and the first 80 characters. Those go with the
+ * message. Found by the message id the notice carries; the league is checked in code, because a
+ * client chooses a message's id and two leagues could hold the same one.
+ */
+export async function deleteChatNotices(db: Pick<Db, 'collection' | 'batch'>, leagueId: string, messageIds: readonly string[]): Promise<number> {
+  if (messageIds.length === 0) return 0;
+  const found = await db.collection('notifications').where('data.messageId', 'in', [...messageIds]).get();
+  const mine = found.docs.filter((d) => { const n = d.data(); return n.type === CHAT_NOTICE && n.data?.leagueId === leagueId; });
+  for (let i = 0; i < mine.length; i += PAGE) {
+    const batch = db.batch();
+    mine.slice(i, i + PAGE).forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+  }
+  return mine.length;
+}
+
+/** The `type` onChatMessageCreated gives the inbox copy of a chat message. */
+export const CHAT_NOTICE = 'chat_message';
+
 /** Firestore's limit on the values of one `in` filter. */
 export const QUOTE_PAGE = 30;
 
@@ -207,7 +235,8 @@ export const QUOTE_PAGE = 30;
  * F-212 (owner, 2026-12-17: "delete chat for users gone"): the chat messages the account sent in
  * one league. A reply to one of them carries a copy of it (`replyTo`: the message id, the sender's
  * name and the text), in somebody else's message. That message stays; the copy is emptied first,
- * so a run that stops half way never leaves a quote of a message that is already gone.
+ * so a run that stops half way never leaves a quote of a message that is already gone. The copies
+ * in other members' inboxes go the same way (deleteChatNotices).
  * Returns the messages deleted.
  */
 export async function deleteChatOf(db: Pick<Db, 'collection' | 'batch'>, leagueId: string, uid: string): Promise<number> {
@@ -218,7 +247,9 @@ export async function deleteChatOf(db: Pick<Db, 'collection' | 'batch'>, leagueI
     if (page.empty) return done;
     const ids = page.docs.map((d) => d.id);
     for (let i = 0; i < ids.length; i += QUOTE_PAGE) {
-      await sweep(db, messages.where('replyTo.messageId', 'in', ids.slice(i, i + QUOTE_PAGE)), (batch, ref) => batch.update(ref, { replyTo: QUOTE_OF_DELETED }));
+      const chunk = ids.slice(i, i + QUOTE_PAGE);
+      await sweep(db, messages.where('replyTo.messageId', 'in', chunk), (batch, ref) => batch.update(ref, { replyTo: QUOTE_OF_DELETED }));
+      await deleteChatNotices(db, leagueId, chunk);
     }
     const batch = db.batch();
     page.docs.forEach((d) => batch.delete(d.ref));
@@ -245,7 +276,8 @@ export async function deleteAnnouncementReplies(db: Pick<Db, 'collection' | 'doc
       if (!replies[k].exists) return;
       batch.delete(replies[k].ref);
       const count = a.data().replyCount;
-      if (typeof count === 'number' && count > 0) batch.update(a.ref, { replyCount: count - 1 });
+      // an increment, not the value read: a reply arriving at the same moment must not be lost
+      if (typeof count === 'number' && count > 0) batch.update(a.ref, { replyCount: FieldValue.increment(-1) });
       n++;
     });
     if (n > 0) await batch.commit();

@@ -1,7 +1,7 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
 import { anonymiseLeagueArchive } from '../season/rollover';
-import { chatFilesPrefix, isLeagueId } from '../leagues/leagueCleanup';
+import { chatFilesPrefix, deleteFilesUnder, isLeagueId } from '../leagues/leagueCleanup';
 import { anonymiseRaceTables, deleteOwnedLeagues, deleteUserTraces, deleteWhere, leagueIdsOf } from './deleteUserTraces';
 
 const db = admin.firestore();
@@ -38,8 +38,8 @@ export const onUserDeleted = functions.runWith({ timeoutSeconds: 540 }).auth.use
   // memberships, teams and calls it is worked out from.
   const knownLeagueIds = await leagueIdsOf(db, userId).catch((err) => { console.error(`account cleanup INCOMPLETE for ${userId}: league lookup failed, its league rows are not cleaned:`, err?.message); return [] as string[]; });
 
-  // F-212: a league this account owns goes whole, first, so the per-league steps below do not
-  // work on a league that is being deleted under them
+  // F-212: a league this account owns goes whole. Its document is deleted here, first, so the
+  // per-league steps below skip it; onLeagueDeleted then removes everything below it
   const owned = await deleteOwnedLeagues(db, userId).catch((err) => { console.error(`account cleanup INCOMPLETE for ${userId}: owned-league lookup failed, its leagues are left without an owner:`, err?.message); return { deleted: [] as string[], failed: [] as string[] }; });
   if (owned.deleted.length) console.log(`Deleted ${owned.deleted.length} league(s) the account owned`);
   if (owned.failed.length) console.error(`account cleanup INCOMPLETE for ${userId}: ${owned.failed.length} owned league(s) not deleted`);
@@ -85,7 +85,10 @@ export const onUserDeleted = functions.runWith({ timeoutSeconds: 540 }).auth.use
   deletions.push(deleteStorageFolder(`avatars/${userId}/`));
 
   // 8b. F-212: the photos it sent in its leagues' chats (`chat/{leagueId}/{uid}_{time}.ext`)
-  for (const leagueId of leagueIds.filter(isLeagueId)) deletions.push(deleteStorageFolder(`${chatFilesPrefix(leagueId)}${userId}_`));
+  // a photo that could not be deleted is said out loud: nothing reruns this trigger
+  for (const leagueId of leagueIds.filter(isLeagueId)) {
+    deletions.push(deleteFilesUnder(bucket, `${chatFilesPrefix(leagueId)}${userId}_`).catch((err) => console.error(`account cleanup INCOMPLETE for ${userId}: chat photos not deleted:`, err?.message)));
+  }
 
   // 9. F-150: past-season league tables keep the row (rank and points) but not who it was
   deletions.push(anonymiseLeagueArchives(userId).catch(logAndIgnore('leagues/*/seasons')));
