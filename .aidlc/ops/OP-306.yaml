@@ -1,0 +1,38 @@
+id: OP-306
+title: "Deploy onUserDeleted: account deletion removes calls, Rank Ups, sign-in codes and names in race tables (F-209, F-210)"
+kind: functions-deploy
+status: applied
+params:
+  only: functions:onUserDeleted
+created_at: 2026-12-17T14:29:29.954Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-17T14:29:30.324Z
+    head_sha: 4dc6b86adc42833bcc04c2e55d0a01553e2aac5e
+    command: git --no-pager diff --stat '4b825dc642cb6eb9a060e54bf8d69288fbee4904' HEAD -- functions/src functions/package.json firebase.json && npm --prefix functions run build
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-306/dry-run-2026-12-17T14-29-30-324Z.log
+    log_sha256: 46174249a4fbdf46535a4cde28ebee0c2c1235679856bde8eb1feb693ac51cc4
+    lines: 117
+  - step: gates
+    at: 2026-12-17T15:42:44.182Z
+    head_sha: 4dc6b86adc42833bcc04c2e55d0a01553e2aac5e
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-17T15:42:44.187Z
+    head_sha: 4dc6b86adc42833bcc04c2e55d0a01553e2aac5e
+    command: bash scripts/ops/firebase-deploy.sh --only 'functions:onUserDeleted' --project 'f1-app-18077'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-306/apply-2026-12-17T15-42-44-187Z.log
+    log_sha256: 1955de2a346e746d0db25c0e3bc470f18fe19325069dfa80242c867914446d60
+    lines: 31
+  - step: gates
+    at: 2026-12-17T15:44:23.105Z
+    head_sha: 4dc6b86adc42833bcc04c2e55d0a01553e2aac5e
+    exit: 0
+    gates:
+      G15: skip
