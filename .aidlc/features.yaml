@@ -2696,3 +2696,15 @@ features:
       - privacy
       - raceResults
       - anonymise
+  - id: F-211
+    name: "UC: scoring does not write a deleted account back into a race table"
+    summary: "The per-race league table is written in a transaction that reads the league and its members again, so an account or league deleted during a scoring run is not written back; race wins no longer recreate a deleted member's row"
+    status: implemented
+    spec: .aidlc/specs/F-211.md
+    created_at: 2026-12-17
+    keywords:
+      - scoring
+      - raceResults
+      - account
+      - delete
+      - transaction

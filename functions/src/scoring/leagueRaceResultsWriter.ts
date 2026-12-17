@@ -20,6 +20,23 @@ export interface RaceMeta {
   name?: string | null;
 }
 
+/** Member rows written per transaction when race wins are synced: under Firestore's 500 writes. */
+export const RACE_WINS_PAGE = 400;
+
+/** A member document as scoring read it: the writer needs its ref to read it again. */
+export interface MemberDoc { id: string; ref: FirebaseFirestore.DocumentReference; data(): any }
+
+/**
+ * F-211: whether a member document is a real membership. Existing is not enough: scoring's other
+ * writes (season totals, ranks) are merge-sets from an earlier read, and one landing just after an
+ * account was deleted brings the member document back as a bare row of points. A membership is
+ * only ever created by its own account with `userId` equal to the document id (firestore.rules,
+ * F-056), and the server never writes that field, so a row without it is such a leftover.
+ */
+export function isLiveMember(m: { id: string; exists?: boolean; data(): any }): boolean {
+  return m.exists === true && m.data()?.userId === m.id;
+}
+
 /** Minimal document shapes, so the rebuild script and tests can pass plain objects. */
 interface DocLike { id?: string; data(): any; exists?: boolean }
 
@@ -82,48 +99,66 @@ export function computeLeagueRaceResult(
  * @param leagueTeams the league's team docs (already read by Phase 4)
  * @param members the league's member docs (already read by Phase 4)
  * @param racePhasePointsByUser fallback for teams with no snapshot (scored before F-029 deployed mid-weekend)
+ *
+ * F-211: `members` was read earlier in the scoring run, and an account deleted since then must not
+ * be written into the table (its names would stay there: the deletion's own clean-up of race
+ * tables, F-210, has already run or is about to). So the members are read again inside the
+ * transaction that writes the table, and only live memberships (isLiveMember) get a row. Nothing is written for
+ * a league that is itself gone. A deletion landing
+ * during the transaction either waits for it or makes it run again; either way the deletion's
+ * clean-up, which runs after the membership is gone, sees the table this wrote.
  */
 export async function writeLeagueRaceResult(
   db: FirebaseFirestore.Firestore,
   leagueId: string,
   race: RaceMeta,
   leagueTeams: FirebaseFirestore.QueryDocumentSnapshot[],
-  members: FirebaseFirestore.QueryDocumentSnapshot[],
+  members: MemberDoc[],
   racePhasePointsByUser: Map<string, number>,
 ): Promise<void> {
   const season = race.season == null ? null : String(race.season);
   const snapRefs = leagueTeams.map((t) => t.ref.collection('raceSnapshots').doc(race.raceId));
   const snaps = snapRefs.length > 0 ? await db.getAll(...snapRefs) : [];
 
-  const result = computeLeagueRaceResult(leagueTeams, snaps, members, racePhasePointsByUser);
-
   const leagueRef = db.collection('leagues').doc(leagueId);
-  // One atomic commit: the result, and its id on the league doc the app already reads
-  // (the selector lists only races that have a leaderboard).
-  const batch = db.batch();
-  batch.set(leagueRef, { raceResultIds: admin.firestore.FieldValue.arrayUnion(race.raceId) }, { merge: true });
-  batch.set(leagueRef.collection('raceResults').doc(race.raceId), {
-    raceId: race.raceId,
-    season,
-    round: typeof race.round === 'number' ? race.round : null,
-    raceName: race.name ?? null,
-    entries: result.entries,
-    winners: result.winners,
-    topPoints: result.topPoints,
-    estimated: false,
-    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+  const present = await db.runTransaction(async (tx) => {
+    // the league itself may have been deleted since scoring read it: writing would bring it back
+    // as a bare document with one table, after its clean-up (F-208) already ran
+    const [league, ...fresh] = await tx.getAll(leagueRef, ...members.map((m) => m.ref));
+    if (!league.exists) return null;
+    const here = fresh.filter(isLiveMember);
+    const result = computeLeagueRaceResult(leagueTeams, snaps, here, racePhasePointsByUser);
+    // One atomic commit: the result, and its id on the league doc the app already reads
+    // (the selector lists only races that have a leaderboard).
+    tx.set(leagueRef, { raceResultIds: admin.firestore.FieldValue.arrayUnion(race.raceId) }, { merge: true });
+    tx.set(leagueRef.collection('raceResults').doc(race.raceId), {
+      raceId: race.raceId,
+      season,
+      round: typeof race.round === 'number' ? race.round : null,
+      raceName: race.name ?? null,
+      entries: result.entries,
+      winners: result.winners,
+      topPoints: result.topPoints,
+      estimated: false,
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    return here;
   });
-  await batch.commit();
 
-  await syncRaceWins(db, leagueId, season, members);
+  if (present) await syncRaceWins(db, leagueId, season, present);
 }
 
-/** SET every member's raceWins from the stored results of `season` (idempotent). */
+/**
+ * SET every member's raceWins from the stored results of `season` (idempotent).
+ *
+ * F-211: only on a live membership (isLiveMember). A merge-set on a member whose account was
+ * deleted a moment ago would bring the document back as an empty row under the deleted account's id.
+ */
 export async function syncRaceWins(
   db: FirebaseFirestore.Firestore,
   leagueId: string,
   season: string | null,
-  members: FirebaseFirestore.QueryDocumentSnapshot[],
+  members: Array<{ id: string; data(): any }>,
 ): Promise<number> {
   const leagueRef = db.collection('leagues').doc(leagueId);
   const resultsSnap = await leagueRef.collection('raceResults').get();
@@ -131,8 +166,16 @@ export async function syncRaceWins(
   const current = new Map<string, number | undefined>(members.map((m) => [m.id, m.data().raceWins as number | undefined]));
   const writes = raceWinWrites(members.map((m) => m.id), wins, current);
   if (writes.length === 0) return 0;
-  const batch = db.batch();
-  for (const w of writes) batch.set(leagueRef.collection('members').doc(w.id), { raceWins: w.raceWins }, { merge: true });
-  await batch.commit();
-  return writes.length;
+  let written = 0;
+  for (let i = 0; i < writes.length; i += RACE_WINS_PAGE) {
+    const page = writes.slice(i, i + RACE_WINS_PAGE);
+    const refs = page.map((w) => leagueRef.collection('members').doc(w.id));
+    written += await db.runTransaction(async (tx) => {
+      const now = await tx.getAll(...refs);
+      let n = 0;
+      page.forEach((w, k) => { if (isLiveMember(now[k])) { tx.update(refs[k], { raceWins: w.raceWins }); n++; } });
+      return n;
+    });
+  }
+  return written;
 }
