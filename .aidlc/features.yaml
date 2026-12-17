@@ -2672,3 +2672,15 @@ features:
       - invites
       - subcollections
       - cleanup
+  - id: F-209
+    name: "UC: a deleted account takes its calls, Rank Ups and sign-in codes with it"
+    summary: "Account deletion now also removes the account's Moonshot calls, quotes and tokens, Pit Wall sign-in codes, error reports, and its history and Rank Up rows in every league it touched"
+    status: implemented
+    spec: .aidlc/specs/F-209.md
+    created_at: 2026-12-17
+    keywords:
+      - account
+      - delete
+      - privacy
+      - moonshots
+      - rankups

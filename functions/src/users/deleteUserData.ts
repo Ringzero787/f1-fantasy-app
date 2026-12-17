@@ -1,6 +1,7 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
 import { anonymiseLeagueArchive } from '../season/rollover';
+import { deleteUserTraces, leagueIdsOf } from './deleteUserTraces';
 
 const db = admin.firestore();
 const bucket = admin.storage().bucket();
@@ -19,11 +20,17 @@ const bucket = admin.storage().bucket();
  * - leagues/{leagueId}/chatReadReceipts/{userId}
  * - avatarRateLimits/{userId}
  * - leagues/{leagueId}/seasons/{season} (F-150): the user's standings row and champion entry lose their id and name
+ * - F-209: moonshots, moonshotQuotes, moonshotTokens, pw_handoffs, errorLogs, and the account's
+ *   activity and rankUps rows in every league it touched (deleteUserTraces.ts)
  * - Storage: avatars/{userId}/**
  */
 export const onUserDeleted = functions.auth.user().onDelete(async (user) => {
   const userId = user.uid;
   console.log(`Cleaning up data for deleted user: ${userId}`);
+
+  // F-209: which leagues hold rows of this account. Read first: the steps below delete the
+  // memberships, teams and calls it is worked out from.
+  const leagueIds = await leagueIdsOf(db, userId).catch((err) => { console.error('account cleanup: league lookup failed:', err?.message); return [] as string[]; });
 
   const deletions: Promise<any>[] = [];
 
@@ -66,6 +73,13 @@ export const onUserDeleted = functions.auth.user().onDelete(async (user) => {
 
   // 9. F-150: past-season league tables keep the row (rank and points) but not who it was
   deletions.push(anonymiseLeagueArchives(userId).catch(logAndIgnore('leagues/*/seasons')));
+
+  // 10. F-209: calls, tokens, sign-in codes, error reports, and its league history rows
+  deletions.push(
+    deleteUserTraces(db, userId, leagueIds).then((r) => {
+      if (Object.keys(r.deleted).length) console.log('Deleted account traces:', JSON.stringify(r.deleted));
+    })
+  );
 
   await Promise.all(deletions);
 
