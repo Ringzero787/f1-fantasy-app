@@ -1,0 +1,151 @@
+// F-211: scoring does not write a deleted account, or a deleted league, back.
+// Runs against the compiled output: `npm --prefix functions run build && node --test functions/test/*.test.js`.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { writeLeagueRaceResult, syncRaceWins, RACE_WINS_PAGE } = require('../lib/scoring/leagueRaceResultsWriter.js');
+
+/**
+ * A small in-memory Firestore: documents by path, transactions that read and write them.
+ * `beforeCommit` runs once, between a transaction's reads and its commit, and may change the
+ * store; the transaction then runs again, as Firestore does when a document it read has changed.
+ */
+function fakeDb(docs, { beforeCommit } = {}) {
+  const store = new Map(Object.entries(docs));
+  // a snapshot is a copy taken at the read, as in Firestore
+  const snap = (p) => { const exists = store.has(p); const data = store.get(p); return { id: p.split('/').pop(), ref: ref(p), exists, data: () => data }; };
+  const ref = (p) => ({ path: p, id: p.split('/').pop(), collection: (c) => col(`${p}/${c}`) });
+  const col = (p) => ({
+    doc: (id) => ref(`${p}/${id}`),
+    get: async () => ({ docs: [...store.keys()].filter((k) => k.startsWith(`${p}/`) && k.split('/').length === p.split('/').length + 1).map(snap) }),
+  });
+  const stats = { transactions: 0, attempts: 0, batches: 0 };
+  let interfere = beforeCommit;
+  return {
+    store, stats, snap,
+    collection: col,
+    getAll: async (...refs) => refs.map((r) => snap(r.path)),
+    batch: () => { stats.batches++; throw new Error('a batch cannot check that a member still exists'); },
+    runTransaction: async (fn) => {
+      stats.transactions++;
+      for (;;) {
+        stats.attempts++;
+        const writes = [];
+        const tx = {
+          getAll: async (...refs) => refs.map((r) => snap(r.path)),
+          set: (r, data, opts) => writes.push(['set', r.path, data, opts]),
+          update: (r, data) => writes.push(['update', r.path, data]),
+        };
+        const out = await fn(tx);
+        if (interfere) { const run = interfere; interfere = null; run(store); continue; }
+        for (const [kind, p, data, opts] of writes) {
+          if (kind === 'update' && !store.has(p)) throw new Error(`NOT_FOUND ${p}`);
+          store.set(p, kind === 'update' || (opts && opts.merge) ? { ...(store.get(p) || {}), ...data } : data);
+        }
+        return out;
+      }
+    },
+  };
+}
+
+const L = 'leagues/L1';
+const base = () => ({
+  [L]: { name: 'Fixture league' },
+  [`${L}/members/ada`]: { displayName: 'Ada', status: 'approved' },
+  [`${L}/members/bo`]: { displayName: 'Bo', status: 'approved' },
+  [`${L}/members/cy`]: { displayName: 'Cy', status: 'approved' },
+  'fantasyTeams/ta': { userId: 'ada', name: 'Ada Racing' },
+  'fantasyTeams/tb': { userId: 'bo', name: 'Bo Racing' },
+  'fantasyTeams/tc': { userId: 'cy', name: 'Cy Racing' },
+});
+const RACE = { raceId: 'r1', season: 2027, round: 1, name: 'Opening round' };
+const POINTS = new Map([['ada', 30], ['bo', 50], ['cy', 10]]);
+/** What scoring holds when it calls the writer: the teams and members as it read them earlier. */
+const asRead = (db) => ({
+  teams: ['ta', 'tb', 'tc'].map((t) => db.snap(`fantasyTeams/${t}`)),
+  members: ['ada', 'bo', 'cy'].map((m) => db.snap(`${L}/members/${m}`)),
+});
+const table = (db) => db.store.get(`${L}/raceResults/r1`);
+
+test('writes the table and race wins for the members scoring read', async () => {
+  const db = fakeDb(base());
+  const { teams, members } = asRead(db);
+  await writeLeagueRaceResult(db, 'L1', RACE, teams, members, POINTS);
+  const t = table(db);
+  assert.deepEqual(t.entries.map((e) => [e.userId, e.displayName, e.teamName, e.points, e.rank]), [['bo', 'Bo', 'Bo Racing', 50, 1], ['ada', 'Ada', 'Ada Racing', 30, 2], ['cy', 'Cy', 'Cy Racing', 10, 3]]);
+  assert.deepEqual(t.winners, ['bo']);
+  assert.equal(t.season, '2027');
+  assert.equal(t.raceName, 'Opening round');
+  assert.equal(db.store.get(`${L}/members/bo`).raceWins, 1);
+  assert.equal(db.store.get(`${L}/members/ada`).raceWins, 0);
+  assert.equal(db.stats.batches, 0);
+});
+
+test('a member deleted after scoring read it gets no row, and is not brought back', async () => {
+  const db = fakeDb(base());
+  const { teams, members } = asRead(db);
+  db.store.delete(`${L}/members/bo`);
+  await writeLeagueRaceResult(db, 'L1', RACE, teams, members, POINTS);
+  const t = table(db);
+  assert.deepEqual(t.entries.map((e) => [e.userId, e.rank]), [['ada', 1], ['cy', 2]]);
+  assert.deepEqual(t.winners, ['ada']);
+  assert.ok(!JSON.stringify(t).includes('Bo'), 'neither the display name nor the team name is in the table');
+  assert.ok(!db.store.has(`${L}/members/bo`), 'no member document is created for the deleted account');
+  assert.equal(db.store.get(`${L}/members/ada`).raceWins, 1);
+});
+
+test('a member deleted while the table is being written: the write runs again without it', async () => {
+  const db = fakeDb(base(), { beforeCommit: (store) => store.delete(`${L}/members/bo`) });
+  const { teams, members } = asRead(db);
+  await writeLeagueRaceResult(db, 'L1', RACE, teams, members, POINTS);
+  assert.deepEqual(table(db).entries.map((e) => e.userId), ['ada', 'cy']);
+  assert.ok(!db.store.has(`${L}/members/bo`));
+  assert.ok(db.stats.attempts > db.stats.transactions, 'the first attempt was thrown away');
+});
+
+test('the row carries the name the member has now, not the one scoring read', async () => {
+  const db = fakeDb(base());
+  const { teams, members } = asRead(db);
+  db.store.set(`${L}/members/ada`, { displayName: 'Ada L', status: 'approved' });
+  await writeLeagueRaceResult(db, 'L1', RACE, teams, members, POINTS);
+  assert.equal(table(db).entries.find((e) => e.userId === 'ada').displayName, 'Ada L');
+});
+
+test('a league deleted after scoring read it is not brought back', async () => {
+  const db = fakeDb(base());
+  const { teams, members } = asRead(db);
+  for (const k of [...db.store.keys()]) if (k === L || k.startsWith(`${L}/`)) db.store.delete(k);
+  await writeLeagueRaceResult(db, 'L1', RACE, teams, members, POINTS);
+  assert.deepEqual([...db.store.keys()].filter((k) => k.startsWith('leagues/')), []);
+});
+
+test('a league with no members still gets its empty table', async () => {
+  const db = fakeDb({ [L]: { name: 'Empty' } });
+  await writeLeagueRaceResult(db, 'L1', RACE, [], [], new Map());
+  assert.deepEqual(table(db).entries, []);
+  assert.deepEqual(db.store.get(L).raceResultIds !== undefined, true);
+});
+
+test('race wins: a member gone since the read is skipped, the others are still written', async () => {
+  const db = fakeDb({ ...base(), [`${L}/raceResults/r1`]: { season: '2027', winners: ['bo'], entries: [] } });
+  const { members } = asRead(db);
+  db.store.delete(`${L}/members/bo`);
+  const n = await syncRaceWins(db, 'L1', '2027', members);
+  assert.equal(n, 2);
+  assert.ok(!db.store.has(`${L}/members/bo`));
+  assert.equal(db.store.get(`${L}/members/ada`).raceWins, 0);
+  assert.equal(db.store.get(`${L}/members/cy`).raceWins, 0);
+});
+
+test('race wins: nothing to change means no transaction; a large league is written in pages', async () => {
+  const quiet = fakeDb({ [L]: {}, [`${L}/members/ada`]: { raceWins: 0 } });
+  assert.equal(await syncRaceWins(quiet, 'L1', '2027', [quiet.snap(`${L}/members/ada`)]), 0);
+  assert.equal(quiet.stats.transactions, 0);
+  const many = {};
+  const count = RACE_WINS_PAGE + 5;
+  for (let i = 0; i < count; i++) many[`${L}/members/m${i}`] = { displayName: `M${i}` };
+  const big = fakeDb({ [L]: {}, ...many });
+  const members = Object.keys(many).map((p) => big.snap(p));
+  assert.equal(await syncRaceWins(big, 'L1', '2027', members), count);
+  assert.equal(big.stats.transactions, 2);
+  assert.ok(RACE_WINS_PAGE < 500);
+});
