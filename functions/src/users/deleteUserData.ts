@@ -1,6 +1,7 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
 import { anonymiseLeagueArchive } from '../season/rollover';
+import { deleteUserTraces, deleteWhere, leagueIdsOf } from './deleteUserTraces';
 
 const db = admin.firestore();
 const bucket = admin.storage().bucket();
@@ -19,11 +20,19 @@ const bucket = admin.storage().bucket();
  * - leagues/{leagueId}/chatReadReceipts/{userId}
  * - avatarRateLimits/{userId}
  * - leagues/{leagueId}/seasons/{season} (F-150): the user's standings row and champion entry lose their id and name
+ * - F-209: moonshots, moonshotQuotes, moonshotTokens, pw_handoffs and its rate-limit row, and the
+ *   account's activity and rankUps rows in the leagues it is known in (deleteUserTraces.ts)
  * - Storage: avatars/{userId}/**
  */
-export const onUserDeleted = functions.auth.user().onDelete(async (user) => {
+// 540 s, the most a 1st Gen function gets: this trigger is not retried, so a run cut off at the
+// default 60 s would leave the rest of the account's data behind for good (F-209).
+export const onUserDeleted = functions.runWith({ timeoutSeconds: 540 }).auth.user().onDelete(async (user) => {
   const userId = user.uid;
   console.log(`Cleaning up data for deleted user: ${userId}`);
+
+  // F-209: which leagues hold rows of this account. Read first: the steps below delete the
+  // memberships, teams and calls it is worked out from.
+  const leagueIds = await leagueIdsOf(db, userId).catch((err) => { console.error(`account cleanup INCOMPLETE for ${userId}: league lookup failed, its league rows are not cleaned:`, err?.message); return [] as string[]; });
 
   const deletions: Promise<any>[] = [];
 
@@ -67,7 +76,19 @@ export const onUserDeleted = functions.auth.user().onDelete(async (user) => {
   // 9. F-150: past-season league tables keep the row (rank and points) but not who it was
   deletions.push(anonymiseLeagueArchives(userId).catch(logAndIgnore('leagues/*/seasons')));
 
-  await Promise.all(deletions);
+  // 10. F-209: calls, tokens, sign-in codes, error reports, and its league history rows
+  deletions.push(
+    deleteUserTraces(db, userId, leagueIds).then((r) => {
+      if (Object.keys(r.deleted).length) console.log('Deleted account traces:', JSON.stringify(r.deleted));
+      if (r.failed.length) console.error(`account cleanup INCOMPLETE for ${userId}: ${r.failed.join(', ')}`);
+    })
+  );
+
+  // allSettled, not all: one step rejecting must not end the function while the others are still
+  // deleting. Nothing reruns this trigger, so what a failed step left is only in this log line.
+  const settled = await Promise.allSettled(deletions);
+  const rejected = settled.filter((s) => s.status === 'rejected').length;
+  if (rejected) console.error(`account cleanup INCOMPLETE for ${userId}: ${rejected} step(s) rejected`);
 
   console.log(`Cleanup complete for user: ${userId}`);
 });
@@ -101,25 +122,7 @@ async function batchDeleteByField(
   fieldName: string,
   value: string
 ): Promise<void> {
-  const BATCH_SIZE = 450; // Stay under Firestore's 500-write batch limit
-
-  let query = db.collection(collectionName)
-    .where(fieldName, '==', value)
-    .limit(BATCH_SIZE);
-
-  let deleted = 0;
-  let snapshot = await query.get();
-
-  while (!snapshot.empty) {
-    const batch = db.batch();
-    snapshot.docs.forEach((doc) => batch.delete(doc.ref));
-    await batch.commit();
-    deleted += snapshot.size;
-
-    if (snapshot.size < BATCH_SIZE) break;
-    snapshot = await query.get();
-  }
-
+  const deleted = await deleteWhere(db, db.collection(collectionName).where(fieldName, '==', value));
   if (deleted > 0) {
     console.log(`Deleted ${deleted} docs from ${collectionName}`);
   }
