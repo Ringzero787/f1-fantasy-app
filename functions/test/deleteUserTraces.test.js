@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { deleteUserTraces, leagueIdsOf, deleteWhere, USER_ROWS, LEAGUE_ROWS, PAGE } = require('../lib/users/deleteUserTraces.js');
+const { deleteUserTraces, leagueIdsOf, deleteWhere, USER_ROWS, LEAGUE_ROWS, RANK_UPS_RECEIVED, PAGE } = require('../lib/users/deleteUserTraces.js');
 
 /** A small in-memory Firestore: documents by full path, equality queries, limits, batches. */
 function fakeDb(docs, { failOn } = {}) {
@@ -31,7 +31,15 @@ function fakeDb(docs, { failOn } = {}) {
     store, batches,
     collection: (c) => query((p) => p.startsWith(`${c}/`) && p.split('/').length === c.split('/').length + 1, c),
     collectionGroup: (g) => query((p) => { const s = p.split('/'); return s.length % 2 === 0 && s[s.length - 2] === g; }, `group:${g}`),
-    batch: () => { const dels = []; return { delete: (ref) => dels.push(ref.path), commit: async () => { batches.push(dels.length); dels.forEach((p) => store.delete(p)); } }; },
+    doc: (p) => ({ path: p, get: async () => ({ exists: store.has(p) }), delete: async () => { store.delete(p); } }),
+    batch: () => {
+      const ops = [];
+      return {
+        delete: (ref) => ops.push(() => store.delete(ref.path)),
+        update: (ref, patch) => ops.push(() => store.set(ref.path, { ...store.get(ref.path), ...patch })),
+        commit: async () => { batches.push(ops.length); ops.forEach((op) => op()); },
+      };
+    },
   };
 }
 
@@ -46,6 +54,8 @@ const world = () => ({
   [`moonshotTokens/t2_2027`]: { userId: O },
   [`pw_handoffs/h1`]: { uid: U },
   [`pw_handoffs/h2`]: { uid: O },
+  [`pw_handoff_limits/uid_${U}`]: { n: 2 },
+  [`pw_handoff_limits/uid_${O}`]: { n: 1 },
   [`errorLogs/e1`]: { userId: U },
   [`errorLogs/e2`]: { userId: 'unknown' },
   [`fantasyTeams/t1`]: { userId: U, leagueId: 'L-team' },
@@ -75,11 +85,26 @@ test('every listed row of the account goes, and nobody else\'s', async () => {
   const before = [...db.store.keys()];
   const r = await deleteUserTraces(db, U, await leagueIdsOf(db, U));
   assert.deepEqual(r.failed, []);
-  assert.deepEqual(r.deleted, { moonshots: 1, moonshotQuotes: 1, moonshotTokens: 1, pw_handoffs: 1, errorLogs: 1, 'leagues/*/activity': 3, 'leagues/*/rankUps': 2 });
+  assert.deepEqual(r.deleted, { moonshots: 1, moonshotQuotes: 1, moonshotTokens: 1, pw_handoffs: 1, pw_handoff_limits: 1, 'leagues/*/activity': 3, 'leagues/*/rankUps': 1, 'leagues/*/rankUps received (cleared)': 1 });
   const gone = before.filter((p) => !db.store.has(p)).sort();
-  assert.deepEqual(gone, ['errorLogs/e1', 'leagues/L-left/activity/a3', 'leagues/L-team/activity/a4', 'leagues/L1/activity/a1', `leagues/L1/rankUps/w1_${O}`, `leagues/L1/rankUps/w1_${U}`, 'moonshotQuotes/q1', 'moonshotTokens/t1_2027', 'moonshots/m1', 'pw_handoffs/h1'].sort());
+  assert.deepEqual(gone, ['leagues/L-left/activity/a3', 'leagues/L-team/activity/a4', 'leagues/L1/activity/a1', `leagues/L1/rankUps/w1_${U}`, 'moonshotQuotes/q1', 'moonshotTokens/t1_2027', 'moonshots/m1', 'pw_handoffs/h1', `pw_handoff_limits/uid_${U}`].sort());
+  // error reports stay: the privacy policy says they are kept
+  assert.ok(db.store.has('errorLogs/e1'));
   // what the trigger's other steps own, and Track Limits data, are not this module's to touch
-  for (const kept of ['fantasyTeams/t1', `leagues/L1/members/${U}`, `tl_leagues/TL9/members/${U}`, 'tl_leagues/TL9/activity/a6', 'errorLogs/e2']) assert.ok(db.store.has(kept), kept);
+  for (const kept of ['fantasyTeams/t1', `leagues/L1/members/${U}`, `tl_leagues/TL9/members/${U}`, 'tl_leagues/TL9/activity/a6', 'errorLogs/e2', `pw_handoff_limits/uid_${O}`]) assert.ok(db.store.has(kept), kept);
+});
+
+test('a Rank Up it received keeps its row, so the giver cannot give twice that week; only its id is cleared', async () => {
+  const db = fakeDb(world());
+  await deleteUserTraces(db, U, ['L1']);
+  assert.deepEqual(db.store.get(`leagues/L1/rankUps/w1_${O}`), { fromUid: O, toUid: null });
+  assert.deepEqual(db.store.get('leagues/L1/rankUps/w1_x'), { fromUid: 'x', toUid: O });
+  assert.deepEqual(RANK_UPS_RECEIVED.cleared, { toUid: null });
+});
+
+test('a failed league lookup rejects, so the trigger can say the cleanup is incomplete', async () => {
+  const db = fakeDb(world(), { failOn: (label) => label === 'group:members' });
+  await assert.rejects(() => leagueIdsOf(db, U), /unavailable/);
 });
 
 test('a second run finds nothing: it is safe to repeat', async () => {
@@ -130,8 +155,10 @@ test('the fields match what the writers store', () => {
   assert.match(src('pitwall/handoffCore.ts'), /return \{ uid, expiresAt:/); // pw_handoffs
   assert.match(src('moonshot/settlement.ts'), /activity\/\$\{snap\.id\}_settled`\), \{\s*type: `MOONSHOT_\$\{decision\.result\}`, moonshotId: snap\.id, userId: m\.userId,/); // activity
   assert.match(src('charter/memberStore.ts'), /tx\.create\(giftRef, \{ weekId: week, fromUid, toUid, at: now \}\)/); // rankUps
-  assert.deepEqual(USER_ROWS.map((r) => r.join('.')), ['moonshots.userId', 'moonshotQuotes.uid', 'moonshotTokens.userId', 'pw_handoffs.uid', 'errorLogs.userId']);
-  assert.deepEqual(LEAGUE_ROWS.map((r) => r.join('.')), ['activity.userId', 'rankUps.fromUid', 'rankUps.toUid']);
+  assert.match(src('pitwall/index.ts'), /takeRateSlot\(db, `uid_\$\{uid\}`, now, CREATE_LIMIT\)/); // pw_handoff_limits
+  assert.match(src('charter/memberStore.ts'), /const giftRef = leagueRef\.collection\('rankUps'\)\.doc\(`\$\{week\}_\$\{fromUid\}`\)/); // why a received Rank Up is kept
+  assert.deepEqual(USER_ROWS.map((r) => r.join('.')), ['moonshots.userId', 'moonshotQuotes.uid', 'moonshotTokens.userId', 'pw_handoffs.uid']);
+  assert.deepEqual(LEAGUE_ROWS.map((r) => r.join('.')), ['activity.userId', 'rankUps.fromUid']);
 });
 
 test('the trigger reads the leagues before it deletes anything, then runs the cleanup', () => {
@@ -139,4 +166,8 @@ test('the trigger reads the leagues before it deletes anything, then runs the cl
   const lookup = trigger.indexOf('await leagueIdsOf(db, userId)');
   assert.ok(lookup > 0 && lookup < trigger.indexOf('const deletions'));
   assert.match(trigger, /deleteUserTraces\(db, userId, leagueIds\)/);
+  // not retried, so: the longest timeout, no step ends the run early, and a failure is said out loud
+  assert.match(trigger, /functions\.runWith\(\{ timeoutSeconds: 540 \}\)\.auth\.user\(\)\.onDelete/);
+  assert.match(trigger, /await Promise\.allSettled\(deletions\)/);
+  assert.match(trigger, /if \(r\.failed\.length\) console\.error\(`account cleanup INCOMPLETE/);
 });
