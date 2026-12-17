@@ -64,6 +64,13 @@
     "language": "言語",
     "display": "表示"
   },
+  "comingSoon": {
+    "caption": "シーズン開幕前",
+    "title": "まもなく公開",
+    "body": "新しいシーズンはまだ始まっていません。アカウントの準備はできており、必要な操作はありません。最初のレースの前にゲームを公開します。",
+    "signOut": "サインアウト",
+    "signingOut": "サインアウト中…"
+  },
   "race": {
     "racesRemaining_other": "今シーズン残り{{count}}レース"
   }

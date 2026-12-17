@@ -57,10 +57,14 @@ export const useAuthStore = create<AuthState>()(
       linkedProviders: [],
 
       setUser: (user) => {
+        // F-207: the same account again (every cold start restores the session through here) keeps
+        // its admin flag until the claim check below answers. Resetting it first showed an admin
+        // the coming-soon screen for a moment on each launch.
+        const sameAccount = !!user && get().user?.id === user.id;
         set({
           user,
           isAuthenticated: !!user,
-          isAdmin: false,
+          isAdmin: sameAccount ? get().isAdmin : false,
           isLoading: false,
         });
         if (user) {

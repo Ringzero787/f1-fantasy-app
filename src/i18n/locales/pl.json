@@ -64,6 +64,13 @@
     "language": "Język",
     "display": "Wyświetlanie"
   },
+  "comingSoon": {
+    "caption": "SEZON JESZCZE NIEOTWARTY",
+    "title": "Już wkrótce",
+    "body": "Nowy sezon jeszcze się nie rozpoczął. Twoje konto jest gotowe i nie musisz nic robić. Otworzymy grę przed pierwszym wyścigiem.",
+    "signOut": "WYLOGUJ SIĘ",
+    "signingOut": "WYLOGOWYWANIE…"
+  },
   "race": {
     "racesRemaining_one": "{{count}} wyścig pozostały w tym sezonie",
     "racesRemaining_few": "{{count}} wyścigi pozostałe w tym sezonie",

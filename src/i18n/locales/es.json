@@ -64,6 +64,13 @@
     "language": "Idioma",
     "display": "Pantalla"
   },
+  "comingSoon": {
+    "caption": "TEMPORADA AÚN SIN ABRIR",
+    "title": "Próximamente",
+    "body": "La nueva temporada aún no ha abierto. Tu cuenta está lista y no tienes que hacer nada. Abriremos el juego antes de la primera carrera.",
+    "signOut": "CERRAR SESIÓN",
+    "signingOut": "CERRANDO SESIÓN…"
+  },
   "race": {
     "racesRemaining_one": "{{count}} carrera restante esta temporada",
     "racesRemaining_many": "{{count}} carreras restantes esta temporada",

@@ -64,6 +64,13 @@
     "language": "Language",
     "display": "Display"
   },
+  "comingSoon": {
+    "caption": "SEASON NOT OPEN YET",
+    "title": "Coming soon",
+    "body": "The new season has not opened yet. Your account is ready, and there is nothing you need to do. We will open the game before the first race.",
+    "signOut": "SIGN OUT",
+    "signingOut": "SIGNING OUT…"
+  },
   "race": {
     "racesRemaining_one": "{{count}} race remaining this season",
     "racesRemaining_other": "{{count}} races remaining this season"

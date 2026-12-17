@@ -69,6 +69,8 @@ export interface AppVersionConfig {
   notice?: unknown;
   /** F-175: `{ enabled }`, the Charter sale switch, read fail-closed by src/simple/grid/charter.ts */
   charter?: unknown;
+  /** F-207: `{ enabled }`, the "coming soon" gate, read fail-open by src/utils/comingSoon.ts (absent → off) */
+  comingSoon?: unknown;
 }
 
 const DEFAULT_APP_CONFIG: AppVersionConfig = {
