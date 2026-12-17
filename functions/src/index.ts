@@ -30,6 +30,8 @@ export { moonshotQuote, moonshotConfirm, moonshotCancel, moonshotMenu, moonshotL
 export { onRaceCancelled } from './moonshot/settlement';
 export { moonshotLiveSweep } from './moonshot/liveSweep';
 export { onFantasyTeamDeleted } from './teams/teamSnapshotsCleanup';
+// F-208: a deleted league takes its invites, chat and the rest of its subcollections with it
+export { onLeagueDeleted } from './leagues/leagueCleanup';
 // Undercut Pit Wall (F-075): deployed as the `pw` group, e.g. pw-createPortalHandoff
 export * as pw from './pitwall';
 // Charter (F-175): deployed as the `charter` group, e.g. charter-approveMember
