@@ -1,0 +1,56 @@
+id: OP-300
+title: Undercut 2.12.0 (vc88) to the Play internal track for owner testing
+kind: uc-play-publish
+status: verified
+params:
+  aab: /mnt/smb/share/undercut/undercut-2.12.0-vc88.aab
+  track: internal
+  notes: "2027 season test build: new prices, ace line, lineup unlock, updated rules guide."
+created_at: 2026-12-16T23:21:05.023Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-16T23:21:12.693Z
+    head_sha: afbfc9b901ac7f5c09beb3e6cb44f0801cda3bd4
+    command: "node scripts/ops/play-publish.js upload '/mnt/smb/share/undercut/undercut-2.12.0-vc88.aab' --track='internal' --notes='2027 season test build: new prices, ace line, lineup unlock, updated rules guide.'"
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-300/dry-run-2026-12-16T23-21-12-693Z.log
+    log_sha256: 6fd7cf96d0d2accb3c11245f7bd5f70e281255ae88ea15f7da11685c43976e66
+    lines: 7
+  - step: backup
+    at: 2026-12-17T02:28:16.083Z
+    head_sha: afbfc9b901ac7f5c09beb3e6cb44f0801cda3bd4
+    command: node scripts/ops/play-publish.js status > /mnt/smb/f1-app/aidlc-ops/'OP-300'/play-tracks-before.txt
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-300/backup-2026-12-17T02-28-16-083Z.log
+    log_sha256: 907e60ba15bfb20ebd96d9cb1a454c6deb7e81916121e39df02e0f767098c4dd
+    lines: 1
+  - step: gates
+    at: 2026-12-17T02:28:18.234Z
+    head_sha: afbfc9b901ac7f5c09beb3e6cb44f0801cda3bd4
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-17T02:28:18.235Z
+    head_sha: afbfc9b901ac7f5c09beb3e6cb44f0801cda3bd4
+    command: "node scripts/ops/play-publish.js upload '/mnt/smb/share/undercut/undercut-2.12.0-vc88.aab' --track='internal' --notes='2027 season test build: new prices, ace line, lineup unlock, updated rules guide.' --apply --confirm=com.undercut.app"
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-300/apply-2026-12-17T02-28-18-235Z.log
+    log_sha256: 6e0d393ee39fb39b54f61f6ebd53ea7009e65dd4e7ddd11bd5df3179302b1215
+    lines: 10
+  - step: verify
+    at: 2026-12-17T02:29:04.219Z
+    head_sha: afbfc9b901ac7f5c09beb3e6cb44f0801cda3bd4
+    command: node scripts/ops/play-publish.js status
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-300/verify-2026-12-17T02-29-04-219Z.log
+    log_sha256: 3b542d2f79cd179842ca04b3856a48c0c9c3de65d26abbdb93ee2386843cacdb
+    lines: 6
+  - step: gates
+    at: 2026-12-17T02:29:05.473Z
+    head_sha: afbfc9b901ac7f5c09beb3e6cb44f0801cda3bd4
+    exit: 0
+    gates:
+      G15: skip
