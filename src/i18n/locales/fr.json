@@ -64,6 +64,13 @@
     "language": "Langue",
     "display": "Affichage"
   },
+  "comingSoon": {
+    "caption": "SAISON PAS ENCORE OUVERTE",
+    "title": "Bientôt disponible",
+    "body": "La nouvelle saison n'est pas encore ouverte. Votre compte est prêt et vous n'avez rien à faire. Nous ouvrirons le jeu avant la première course.",
+    "signOut": "SE DÉCONNECTER",
+    "signingOut": "DÉCONNEXION…"
+  },
   "race": {
     "racesRemaining_one": "{{count}} course restante cette saison",
     "racesRemaining_many": "{{count}} courses restantes cette saison",

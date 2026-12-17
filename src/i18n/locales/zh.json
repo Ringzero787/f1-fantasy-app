@@ -64,6 +64,13 @@
     "language": "语言",
     "display": "显示"
   },
+  "comingSoon": {
+    "caption": "赛季尚未开放",
+    "title": "即将推出",
+    "body": "新赛季尚未开放。你的账号已准备就绪，无需任何操作。我们会在第一场比赛前开放游戏。",
+    "signOut": "退出登录",
+    "signingOut": "正在退出…"
+  },
   "race": {
     "racesRemaining_other": "本赛季还剩 {{count}} 场比赛"
   }

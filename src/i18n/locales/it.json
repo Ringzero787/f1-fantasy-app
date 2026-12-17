@@ -64,6 +64,13 @@
     "language": "Lingua",
     "display": "Schermo"
   },
+  "comingSoon": {
+    "caption": "STAGIONE NON ANCORA APERTA",
+    "title": "In arrivo",
+    "body": "La nuova stagione non è ancora aperta. Il tuo account è pronto e non devi fare nulla. Apriremo il gioco prima della prima gara.",
+    "signOut": "ESCI",
+    "signingOut": "USCITA…"
+  },
   "race": {
     "racesRemaining_one": "{{count}} gara rimanente questa stagione",
     "racesRemaining_other": "{{count}} gare rimanenti questa stagione",

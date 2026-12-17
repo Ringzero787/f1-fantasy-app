@@ -64,6 +64,13 @@
     "language": "Taal",
     "display": "Weergave"
   },
+  "comingSoon": {
+    "caption": "SEIZOEN NOG NIET GEOPEND",
+    "title": "Binnenkort",
+    "body": "Het nieuwe seizoen is nog niet geopend. Je account staat klaar en je hoeft niets te doen. We openen het spel vóór de eerste race.",
+    "signOut": "UITLOGGEN",
+    "signingOut": "UITLOGGEN…"
+  },
   "race": {
     "racesRemaining_one": "Nog {{count}} race dit seizoen",
     "racesRemaining_other": "Nog {{count}} races dit seizoen"

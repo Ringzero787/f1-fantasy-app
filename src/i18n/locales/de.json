@@ -64,6 +64,13 @@
     "language": "Sprache",
     "display": "Anzeige"
   },
+  "comingSoon": {
+    "caption": "SAISON NOCH NICHT ERÖFFNET",
+    "title": "Demnächst",
+    "body": "Die neue Saison ist noch nicht eröffnet. Dein Konto ist bereit, du musst nichts weiter tun. Wir öffnen das Spiel vor dem ersten Rennen.",
+    "signOut": "ABMELDEN",
+    "signingOut": "ABMELDUNG…"
+  },
   "race": {
     "racesRemaining_one": "Noch {{count}} Rennen in dieser Saison",
     "racesRemaining_other": "Noch {{count}} Rennen in dieser Saison"
