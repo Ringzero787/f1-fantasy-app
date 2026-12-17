@@ -1,0 +1,47 @@
+id: OP-302
+title: Switch on the coming-soon screen (F-207)
+kind: uc-script
+status: applied
+params:
+  script: setComingSoon.js
+  backup: config/app
+created_at: 2026-12-17T03:17:04.453Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-17T03:17:04.814Z
+    head_sha: 49378d953701b0d6a5a45ee8839d4f756a8455be
+    command: node scripts/ops/run-script.js undercut 'setComingSoon.js'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-302/dry-run-2026-12-17T03-17-04-814Z.log
+    log_sha256: 52e8733d71f936f458a5d49baad1d670fc0821b811784cf46e2ddb725a468b17
+    lines: 4
+  - step: backup
+    at: 2026-12-17T03:18:47.678Z
+    head_sha: 49378d953701b0d6a5a45ee8839d4f756a8455be
+    command: node scripts/ops/firestore-backup.js --out=/mnt/smb/f1-app/aidlc-ops/'OP-302'/backup.json 'config/app'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-302/backup-2026-12-17T03-18-47-678Z.log
+    log_sha256: c916dd65930c91b37bb1063a38e315a3a730752ac3721198b34b368ad2588db1
+    lines: 1
+  - step: gates
+    at: 2026-12-17T03:18:48.561Z
+    head_sha: 49378d953701b0d6a5a45ee8839d4f756a8455be
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-17T03:18:48.562Z
+    head_sha: 49378d953701b0d6a5a45ee8839d4f756a8455be
+    command: node scripts/ops/run-script.js undercut 'setComingSoon.js' --apply
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-302/apply-2026-12-17T03-18-48-562Z.log
+    log_sha256: 65f713145320b8215e01614378584e68010cf3d6cd6f5ea6eb1152f4284a293c
+    lines: 4
+  - step: gates
+    at: 2026-12-17T03:18:49.203Z
+    head_sha: 49378d953701b0d6a5a45ee8839d4f756a8455be
+    exit: 0
+    gates:
+      G15: skip

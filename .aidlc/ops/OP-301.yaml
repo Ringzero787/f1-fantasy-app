@@ -1,0 +1,47 @@
+id: OP-301
+title: Delete the store robots' accounts (F-206)
+kind: uc-script
+status: applied
+params:
+  script: pruneStoreTesters.js
+  backup: users,fantasyTeams,leagues
+created_at: 2026-12-17T03:12:00.230Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-17T03:12:02.991Z
+    head_sha: 62fd30ce27cea6859e74ebf9573da69ddc41b89e
+    command: node scripts/ops/run-script.js undercut 'pruneStoreTesters.js'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-301/dry-run-2026-12-17T03-12-02-991Z.log
+    log_sha256: 12b7406f2093dfa2fc63fead3228a7aefdbde6b0f828f0640bccae99209c9352
+    lines: 155
+  - step: backup
+    at: 2026-12-17T03:17:52.433Z
+    head_sha: 49378d953701b0d6a5a45ee8839d4f756a8455be
+    command: node scripts/ops/firestore-backup.js --out=/mnt/smb/f1-app/aidlc-ops/'OP-301'/backup.json 'users,fantasyTeams,leagues'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-301/backup-2026-12-17T03-17-52-433Z.log
+    log_sha256: 33df6a5a673cbf7d721ac23e1256f3a98081c30fc09ebb98b20edc2525e6366f
+    lines: 1
+  - step: gates
+    at: 2026-12-17T03:17:53.540Z
+    head_sha: 49378d953701b0d6a5a45ee8839d4f756a8455be
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-17T03:17:53.541Z
+    head_sha: 49378d953701b0d6a5a45ee8839d4f756a8455be
+    command: node scripts/ops/run-script.js undercut 'pruneStoreTesters.js' --apply
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-301/apply-2026-12-17T03-17-53-541Z.log
+    log_sha256: 33508ad8620d66361630a32160b1fc4f31ed5e0613d1fc1abf929f0986981eac
+    lines: 158
+  - step: gates
+    at: 2026-12-17T03:18:44.054Z
+    head_sha: 49378d953701b0d6a5a45ee8839d4f756a8455be
+    exit: 0
+    gates:
+      G15: skip
