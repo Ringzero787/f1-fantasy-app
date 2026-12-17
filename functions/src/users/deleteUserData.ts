@@ -22,6 +22,7 @@ const bucket = admin.storage().bucket();
  * - leagues/{leagueId}/seasons/{season} (F-150): the user's standings row and champion entry lose their id and name
  * - F-209: moonshots, moonshotQuotes, moonshotTokens, pw_handoffs and its rate-limit row, and the
  *   account's activity and rankUps rows in the leagues it is known in (deleteUserTraces.ts)
+ * - F-210: leagues/{leagueId}/raceResults/{raceId}: its row keeps rank and points, loses id and names
  * - Storage: avatars/{userId}/**
  */
 // 540 s, the most a 1st Gen function gets: this trigger is not retried, so a run cut off at the

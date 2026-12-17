@@ -9,7 +9,8 @@
  *   - moonshotQuotes   (uid)           - rankUps   (fromUid): Rank Ups it gave
  *   - moonshotTokens   (userId)        - rankUps   (toUid): Rank Ups it received keep their row,
  *   - pw_handoffs      (uid)             with `toUid` cleared (see RANK_UPS_RECEIVED)
- *   - pw_handoff_limits/uid_{uid}
+ *   - pw_handoff_limits/uid_{uid}       - raceResults (F-210): its row in each past race's table
+ *                                         keeps its place and points and loses its id and names
  *
  * Not `errorLogs`: the privacy policy says those are kept, and changing that is the owner's call.
  *
@@ -21,9 +22,11 @@
  * Every step is independent: one that fails is logged and the rest still run.
  */
 import type * as admin from 'firebase-admin';
+import { randomBytes } from 'crypto';
 import { isLeagueId } from '../leagues/leagueCleanup';
+import { DELETED_PLAYER } from '../season/rollover';
 
-type Db = Pick<admin.firestore.Firestore, 'collection' | 'collectionGroup' | 'batch' | 'doc'>;
+type Db = Pick<admin.firestore.Firestore, 'collection' | 'collectionGroup' | 'batch' | 'doc' | 'runTransaction'>;
 type Query = admin.firestore.Query;
 
 /** Under Firestore's 500-write batch limit. */
@@ -89,11 +92,57 @@ export async function leagueIdsOf(db: Db, uid: unknown): Promise<string[]> {
   return [...ids].filter(isLeagueId);
 }
 
+/**
+ * F-210: what stands in for a deleted account's id in a league's race tables. Random, so it says
+ * nothing about the account, and a string, because the apps in the stores key rows and winners on
+ * this field: a null would make two deleted players in one table the same row. One value is used
+ * for all of a league's tables in a run, so the round report still follows the row from race to race.
+ */
+export const DELETED_ID_PREFIX = 'deleted-';
+export const newDeletedId = (): string => `${DELETED_ID_PREFIX}${randomBytes(8).toString('hex')}`;
+
+type Doc = Record<string, unknown>;
+
+/**
+ * F-210, pure: the update that takes an account out of one `leagues/{id}/raceResults/{raceId}`
+ * document. Its entry keeps its rank and points; its id becomes `standIn`, its display name
+ * "Deleted player" and its team name null. A win stays a win, under the stand-in. Null when the
+ * document does not name the account.
+ */
+export function anonymiseRaceResult(result: Doc | undefined, uid: string, standIn: string): Doc | null {
+  if (!result) return null;
+  const entries = Array.isArray(result.entries) ? (result.entries as unknown[]) : [];
+  const winners = Array.isArray(result.winners) ? (result.winners as unknown[]) : [];
+  const named = (r: unknown) => !!r && typeof r === 'object' && (r as Doc).userId === uid;
+  if (!entries.some(named) && !winners.includes(uid)) return null;
+  return {
+    entries: entries.map((r) => (named(r) ? { ...(r as Doc), userId: standIn, displayName: DELETED_PLAYER, teamName: null } : r)),
+    winners: winners.map((w) => (w === uid ? standIn : w)),
+  };
+}
+
+/** Anonymise the account in every race table of one league. Returns how many tables changed. */
+export async function anonymiseLeagueRaceResults(db: Pick<Db, 'collection' | 'runTransaction'>, leagueId: string, uid: string, standIn = newDeletedId()): Promise<number> {
+  const tables = await db.collection(`leagues/${leagueId}/raceResults`).get();
+  let changed = 0;
+  for (const t of tables.docs) {
+    if (!anonymiseRaceResult(t.data(), uid, standIn)) continue;
+    // read again inside a transaction: scoring rewrites this document, and must not be undone by a stale copy
+    changed += await db.runTransaction(async (tx) => {
+      const fresh = await tx.get(t.ref);
+      const patch = fresh.exists ? anonymiseRaceResult(fresh.data(), uid, standIn) : null;
+      if (patch) tx.update(t.ref, patch as FirebaseFirestore.DocumentData);
+      return patch ? 1 : 0;
+    });
+  }
+  return changed;
+}
+
 export interface TraceResult { deleted: Record<string, number>; failed: string[] }
 
 /**
  * Delete the rows listed above. `leagueIds` comes from `leagueIdsOf`, read before anything else
- * was deleted. `deleted` counts rows per kind (for a received Rank Up: rows cleared); `failed`
+ * was deleted. `deleted` counts rows per kind (for a received Rank Up or a race table: rows rewritten); `failed`
  * names the steps that threw.
  */
 export async function deleteUserTraces(db: Db, uid: unknown, leagueIds: readonly unknown[]): Promise<TraceResult> {
@@ -123,6 +172,7 @@ export async function deleteUserTraces(db: Db, uid: unknown, leagueIds: readonly
     }
     const got = RANK_UPS_RECEIVED;
     steps.push(step('leagues/*/rankUps received (cleared)', () => sweep(db, db.collection(`leagues/${leagueId}/${got.sub}`).where(got.field, '==', uid), (batch, ref) => batch.update(ref, got.cleared))));
+    steps.push(step('leagues/*/raceResults (anonymised)', () => anonymiseLeagueRaceResults(db, leagueId, uid)));
   }
   await Promise.all(steps);
   return result;
