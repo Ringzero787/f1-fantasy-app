@@ -1,7 +1,7 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
 import { anonymiseLeagueArchive } from '../season/rollover';
-import { deleteUserTraces, deleteWhere, leagueIdsOf } from './deleteUserTraces';
+import { anonymiseRaceTables, deleteUserTraces, deleteWhere, leagueIdsOf } from './deleteUserTraces';
 
 const db = admin.firestore();
 const bucket = admin.storage().bucket();
@@ -90,6 +90,12 @@ export const onUserDeleted = functions.runWith({ timeoutSeconds: 540 }).auth.use
   const settled = await Promise.allSettled(deletions);
   const rejected = settled.filter((s) => s.status === 'rejected').length;
   if (rejected) console.error(`account cleanup INCOMPLETE for ${userId}: ${rejected} step(s) rejected`);
+
+  // 11. F-210: the per-race league tables, last: after the memberships and teams are gone, so a
+  // scoring run starting now no longer finds the account to write back into them
+  const tables = await anonymiseRaceTables(db, userId, leagueIds);
+  if (tables.changed) console.log(`Anonymised ${tables.changed} league race tables`);
+  if (tables.failed.length) console.error(`account cleanup INCOMPLETE for ${userId}: race tables of ${tables.failed.length} league(s) not anonymised`);
 
   console.log(`Cleanup complete for user: ${userId}`);
 });

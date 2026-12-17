@@ -115,9 +115,10 @@ export function anonymiseRaceResult(result: Doc | undefined, uid: string, standI
   const winners = Array.isArray(result.winners) ? (result.winners as unknown[]) : [];
   const named = (r: unknown) => !!r && typeof r === 'object' && (r as Doc).userId === uid;
   if (!entries.some(named) && !winners.includes(uid)) return null;
+  // only a field that is the list it should be is rewritten: a malformed one is left as it was
   return {
-    entries: entries.map((r) => (named(r) ? { ...(r as Doc), userId: standIn, displayName: DELETED_PLAYER, teamName: null } : r)),
-    winners: winners.map((w) => (w === uid ? standIn : w)),
+    ...(Array.isArray(result.entries) ? { entries: entries.map((r) => (named(r) ? { ...(r as Doc), userId: standIn, displayName: DELETED_PLAYER, teamName: null } : r)) } : {}),
+    ...(Array.isArray(result.winners) ? { winners: winners.map((w) => (w === uid ? standIn : w)) } : {}),
   };
 }
 
@@ -138,11 +139,35 @@ export async function anonymiseLeagueRaceResults(db: Pick<Db, 'collection' | 'ru
   return changed;
 }
 
+/**
+ * F-210: anonymise the account in the race tables of every listed league. Returns the tables
+ * changed and the leagues whose step threw; one league failing does not stop the others.
+ *
+ * The trigger runs this AFTER the memberships and teams are gone. Scoring builds a table from the
+ * members it read and writes it whole, so a scoring run that read the member before it was removed
+ * can still write the names back after this ran; going last makes that window as small as it can
+ * be made from this side.
+ */
+export async function anonymiseRaceTables(db: Pick<Db, 'collection' | 'runTransaction'>, uid: unknown, leagueIds: readonly unknown[]): Promise<{ changed: number; failed: string[] }> {
+  const out = { changed: 0, failed: [] as string[] };
+  if (!isUid(uid)) return out;
+  // the caller's list is filtered again here: a path is built from it
+  await Promise.all(leagueIds.filter(isLeagueId).map(async (leagueId) => {
+    try {
+      out.changed += await anonymiseLeagueRaceResults(db, leagueId, uid);
+    } catch (e) {
+      out.failed.push(leagueId);
+      console.error('account cleanup: a league\'s race tables failed:', (e as Error)?.message);
+    }
+  }));
+  return out;
+}
+
 export interface TraceResult { deleted: Record<string, number>; failed: string[] }
 
 /**
  * Delete the rows listed above. `leagueIds` comes from `leagueIdsOf`, read before anything else
- * was deleted. `deleted` counts rows per kind (for a received Rank Up or a race table: rows rewritten); `failed`
+ * was deleted. `deleted` counts rows per kind (for a received Rank Up: rows cleared); `failed`
  * names the steps that threw.
  */
 export async function deleteUserTraces(db: Db, uid: unknown, leagueIds: readonly unknown[]): Promise<TraceResult> {
@@ -172,7 +197,6 @@ export async function deleteUserTraces(db: Db, uid: unknown, leagueIds: readonly
     }
     const got = RANK_UPS_RECEIVED;
     steps.push(step('leagues/*/rankUps received (cleared)', () => sweep(db, db.collection(`leagues/${leagueId}/${got.sub}`).where(got.field, '==', uid), (batch, ref) => batch.update(ref, got.cleared))));
-    steps.push(step('leagues/*/raceResults (anonymised)', () => anonymiseLeagueRaceResults(db, leagueId, uid)));
   }
   await Promise.all(steps);
   return result;
