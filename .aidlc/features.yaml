@@ -2708,3 +2708,15 @@ features:
       - account
       - delete
       - transaction
+  - id: F-212
+    name: "UC: a deleted account's chat and the leagues it owned go with it"
+    summary: "On account deletion the account's chat messages, announcement replies and chat photos are deleted and every league it owns is deleted whole; any deleted league now takes its chat photos with it; error logs are kept"
+    status: implemented
+    spec: .aidlc/specs/F-212.md
+    created_at: 2026-12-17
+    keywords:
+      - account
+      - delete
+      - chat
+      - leagues
+      - storage

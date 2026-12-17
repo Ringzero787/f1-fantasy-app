@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { deleteUserTraces, leagueIdsOf, deleteWhere, anonymiseRaceResult, anonymiseLeagueRaceResults, anonymiseRaceTables, newDeletedId, DELETED_ID_PREFIX, USER_ROWS, LEAGUE_ROWS, RANK_UPS_RECEIVED, PAGE } = require('../lib/users/deleteUserTraces.js');
+const { deleteOwnedLeagues, deleteChatOf, CHAT_NOTICE, deleteAnnouncementReplies, QUOTE_OF_DELETED, QUOTE_PAGE, REPLY_PAGE, deleteUserTraces, leagueIdsOf, deleteWhere, anonymiseRaceResult, anonymiseLeagueRaceResults, anonymiseRaceTables, newDeletedId, DELETED_ID_PREFIX, USER_ROWS, LEAGUE_ROWS, RANK_UPS_RECEIVED, PAGE } = require('../lib/users/deleteUserTraces.js');
 
 /** A small in-memory Firestore: documents by full path, equality queries, limits, batches. */
 function fakeDb(docs, { failOn } = {}) {
@@ -16,12 +16,13 @@ function fakeDb(docs, { failOn } = {}) {
   const query = (match, label) => {
     const q = { field: null, value: null, n: Infinity };
     const api = {
-      where: (f, op, v) => { assert.equal(op, '=='); q.field = f; q.value = v; return api; },
+      where: (f, op, v) => { assert.ok(op === '==' || op === 'in'); if (op === 'in') assert.ok(Array.isArray(v) && v.length > 0 && v.length <= 30, 'an in filter takes 1 to 30 values'); q.field = f; q.value = v; q.op = op; return api; },
       limit: (n) => { q.n = n; return api; },
       get: async () => {
         if (failOn && failOn(label)) throw new Error('unavailable');
-        const hits = [...store.entries()].filter(([p, d]) => match(p) && (q.field === null || d[q.field] === q.value)).slice(0, q.n);
-        return { empty: hits.length === 0, size: hits.length, docs: hits.map(([p, d]) => ({ ref: refOf(p), data: () => d })) };
+        const at = (d) => q.field.split('.').reduce((o, k) => (o == null ? undefined : o[k]), d);
+        const hits = [...store.entries()].filter(([p, d]) => match(p) && (q.field === null || (q.op === 'in' ? q.value.includes(at(d)) : at(d) === q.value))).slice(0, q.n);
+        return { empty: hits.length === 0, size: hits.length, docs: hits.map(([p, d]) => ({ id: p.split('/').pop(), ref: { ...refOf(p), delete: async () => { if (failOn && failOn(`delete:${p}`)) throw new Error('unavailable'); store.delete(p); } }, data: () => d })) };
       },
     };
     return api;
@@ -33,12 +34,12 @@ function fakeDb(docs, { failOn } = {}) {
     collectionGroup: (g) => query((p) => { const s = p.split('/'); return s.length % 2 === 0 && s[s.length - 2] === g; }, `group:${g}`),
     // a transaction that sees the store as it is when it runs, like a real one that retried
     runTransaction: async (fn) => fn({ get: async (ref) => ({ exists: store.has(ref.path), data: () => store.get(ref.path) }), update: (ref, patch) => { store.set(ref.path, { ...store.get(ref.path), ...patch }); } }),
-    doc: (p) => ({ path: p, get: async () => ({ exists: store.has(p) }), delete: async () => { store.delete(p); } }),
+    doc: (p) => ({ path: p, get: async () => ({ exists: store.has(p), ref: { path: p }, data: () => store.get(p) }), delete: async () => { store.delete(p); } }),
     batch: () => {
       const ops = [];
       return {
         delete: (ref) => ops.push(() => store.delete(ref.path)),
-        update: (ref, patch) => ops.push(() => store.set(ref.path, { ...store.get(ref.path), ...patch })),
+        update: (ref, patch) => ops.push(() => { const cur = { ...store.get(ref.path) }; for (const [k, v] of Object.entries(patch)) cur[k] = v && typeof v.operand === 'number' ? (cur[k] || 0) + v.operand : v; store.set(ref.path, cur); }),
         commit: async () => { batches.push(ops.length); ops.forEach((op) => op()); },
       };
     },
@@ -243,6 +244,12 @@ test('the fields match what the writers store', () => {
   assert.match(src('charter/memberStore.ts'), /const giftRef = leagueRef\.collection\('rankUps'\)\.doc\(`\$\{week\}_\$\{fromUid\}`\)/); // why a received Rank Up is kept
   assert.deepEqual(USER_ROWS.map((r) => r.join('.')), ['moonshots.userId', 'moonshotQuotes.uid', 'moonshotTokens.userId', 'pw_handoffs.uid']);
   assert.deepEqual(LEAGUE_ROWS.map((r) => r.join('.')), ['activity.userId', 'rankUps.fromUid']);
+  // F-212: chat messages, the copy a reply carries, announcement replies, and chat photo names
+  const chat = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'services', 'chat.service.ts'), 'utf8');
+  assert.match(chat, /senderId: message\.senderId,\s+senderName: message\.senderName,/);
+  assert.match(chat, /replyTo\?: \{ messageId: string; senderName: string; text: string \}/);
+  assert.match(chat, /const fileName = `\$\{userId\}_\$\{Date\.now\(\)\}\.\$\{extension\}`;\s+const path = `chat\/\$\{leagueId\}\/\$\{fileName\}`;/);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'services', 'announcement.service.ts'), 'utf8'), /db, 'leagues', leagueId, 'announcements', announcementId, 'replies', userId\n/);
   // F-210: the race table's entry shape, and the name the season archives already use (F-150)
   assert.match(src('scoring/leagueRaceResults.ts'), /entries\.push\(\{ userId: e\.userId, displayName: e\.displayName \?\? null, teamName: e\.teamName \?\? null,/);
   assert.match(src('scoring/leagueRaceResults.ts'), /entries\.filter\(\(e\) => e\.points === topPoints\)\.map\(\(e\) => e\.userId\)/);
@@ -253,6 +260,11 @@ test('the trigger reads the leagues before it deletes anything, then runs the cl
   const trigger = fs.readFileSync(path.join(__dirname, '..', 'src', 'users', 'deleteUserData.ts'), 'utf8');
   const lookup = trigger.indexOf('await leagueIdsOf(db, userId)');
   assert.ok(lookup > 0 && lookup < trigger.indexOf('const deletions'));
+  // F-212: owned leagues go first and are awaited, and the per-league steps skip them
+  const owned = trigger.indexOf('await deleteOwnedLeagues(db, userId)');
+  assert.ok(owned > lookup && owned < trigger.indexOf('const deletions'));
+  assert.match(trigger, /const leagueIds = knownLeagueIds\.filter\(\(id\) => !owned\.deleted\.includes\(id\)\);/);
+  assert.match(trigger, /deleteFilesUnder\(bucket, `\$\{chatFilesPrefix\(leagueId\)\}\$\{userId\}_`\)\.catch\(\(err\) => console\.error\(`account cleanup INCOMPLETE/);
   assert.match(trigger, /deleteUserTraces\(db, userId, leagueIds\)/);
   // not retried, so: the longest timeout, no step ends the run early, and a failure is said out loud
   assert.match(trigger, /functions\.runWith\(\{ timeoutSeconds: 540 \}\)\.auth\.user\(\)\.onDelete/);
@@ -261,4 +273,119 @@ test('the trigger reads the leagues before it deletes anything, then runs the cl
   // F-210: the race tables go last, after the memberships and teams are gone
   assert.ok(trigger.indexOf('await anonymiseRaceTables(db, userId, leagueIds)') > trigger.indexOf('await Promise.allSettled(deletions)'));
   assert.match(trigger, /if \(tables\.failed\.length\) console\.error\(`account cleanup INCOMPLETE/);
+});
+
+// ─── F-212: chat, announcement replies, owned leagues ───
+
+const chatWorld = () => ({
+  'leagues/L1': { ownerId: O, name: 'Stays League' },
+  'leagues/L1/messages/m1': { senderId: U, senderName: 'Gone Person', text: 'hello all' },
+  'leagues/L1/messages/m2': { senderId: O, senderName: 'Stays', text: 'hi', replyTo: { messageId: 'm1', senderName: 'Gone Person', text: 'hello all' } },
+  'leagues/L1/messages/m3': { senderId: O, senderName: 'Stays', text: 'to myself', replyTo: { messageId: 'm2', senderName: 'Stays', text: 'hi' } },
+  'leagues/L1/messages/m4': { senderId: U, senderName: 'Gone Person', text: 'photo', imageUrl: 'https://example.invalid/p.jpg' },
+  'leagues/L1/messages/m5': { senderId: O, senderName: 'Stays', text: 'plain' },
+  'leagues/L2/messages/m1': { senderId: U, senderName: 'Gone Person', text: 'another league' },
+  'tl_leagues/TL9/messages/m1': { senderId: U, senderName: 'Gone Person', text: 'other game' },
+  'notifications/n1': { userId: O, type: 'chat_message', title: 'Stays League', body: 'Gone Person: hello all', data: { type: 'chat_message', leagueId: 'L1', messageId: 'm1' } },
+  'notifications/n2': { userId: 'uid-third', type: 'chat_message', title: 'Stays League', body: 'Gone Person sent a photo', data: { type: 'chat_message', leagueId: 'L1', messageId: 'm4' } },
+  'notifications/n3': { userId: U, type: 'chat_message', title: 'Stays League', body: 'Stays: hi', data: { type: 'chat_message', leagueId: 'L1', messageId: 'm2' } },
+  'notifications/n4': { userId: O, type: 'chat_message', title: 'Elsewhere', body: 'Somebody: same id, other league', data: { type: 'chat_message', leagueId: 'L9', messageId: 'm1' } },
+  'notifications/n5': { userId: O, type: 'announcement', title: 'Stays League', body: 'Draft night', data: { type: 'announcement', leagueId: 'L1', messageId: 'm1' } },
+  'leagues/L1/announcements/a1': { title: 'Draft night', replyCount: 2 },
+  [`leagues/L1/announcements/a1/replies/${U}`]: { userId: U, displayName: 'Gone Person', message: 'in' },
+  [`leagues/L1/announcements/a1/replies/${O}`]: { userId: O, displayName: 'Stays', message: 'in too' },
+  'leagues/L1/announcements/a2': { title: 'No reply from it', replyCount: 1 },
+  [`leagues/L1/announcements/a2/replies/${O}`]: { userId: O, displayName: 'Stays', message: 'ok' },
+  'leagues/L1/announcements/a3': { title: 'Count never set' },
+  [`leagues/L1/announcements/a3/replies/${U}`]: { userId: U, displayName: 'Gone Person', message: 'late' },
+});
+
+test('F-212: its chat messages go; a reply to one keeps its own text and loses the quoted name and words', async () => {
+  const db = fakeDb(chatWorld());
+  assert.equal(await deleteChatOf(db, 'L1', U), 2);
+  assert.deepEqual([...db.store.keys()].filter((k) => k.startsWith('leagues/L1/messages/')).sort(), ['leagues/L1/messages/m2', 'leagues/L1/messages/m3', 'leagues/L1/messages/m5']);
+  const reply = db.store.get('leagues/L1/messages/m2');
+  assert.equal(reply.text, 'hi');
+  assert.equal(reply.senderName, 'Stays');
+  assert.deepEqual(reply.replyTo, { ...QUOTE_OF_DELETED });
+  assert.equal(QUOTE_OF_DELETED.senderName, 'Deleted player');
+  assert.equal(CHAT_NOTICE, 'chat_message');
+  // a quote of somebody else's message is not touched, and neither is another league
+  assert.deepEqual(db.store.get('leagues/L1/messages/m3').replyTo, { messageId: 'm2', senderName: 'Stays', text: 'hi' });
+  assert.ok(db.store.has('leagues/L2/messages/m1'));
+  assert.ok(!JSON.stringify([...db.store.entries()].filter(([k]) => k.startsWith('leagues/L1/messages/'))).includes('Gone Person'));
+  // the copies in other members' inboxes go with the messages; another league's notice with the
+  // same message id, another kind of notice and a notice about somebody else's message stay
+  assert.deepEqual([...db.store.keys()].filter((k) => k.startsWith('notifications/')).sort(), ['notifications/n3', 'notifications/n4', 'notifications/n5']);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'src', 'notifications', 'triggers.ts'), 'utf8'), /\{ type: 'chat_message', leagueId, messageId: event\.params\.messageId \},/);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'src', 'notifications', 'sendPush.ts'), 'utf8'), /type: data\?\.type \|\| 'league_update',\s+title,\s+body,\s+data: data \|\| \{\},/);
+  assert.equal(await deleteChatOf(db, 'L1', U), 0, 'a second run finds nothing');
+});
+
+test('F-212: more messages than one page, and more quotes than one in-filter holds, are all handled', async () => {
+  const docs = {};
+  const count = PAGE + 7;
+  for (let i = 0; i < count; i++) docs[`leagues/L1/messages/g${i}`] = { senderId: U, text: `t${i}` };
+  for (let i = 0; i < QUOTE_PAGE + 5; i++) docs[`leagues/L1/messages/q${i}`] = { senderId: O, text: 'r', replyTo: { messageId: `g${i}`, senderName: 'Gone Person', text: `t${i}` } };
+  const db = fakeDb(docs);
+  assert.equal(await deleteChatOf(db, 'L1', U), count);
+  const left = [...db.store.entries()];
+  assert.equal(left.length, QUOTE_PAGE + 5);
+  assert.ok(left.every(([, d]) => d.replyTo.messageId === '' && d.replyTo.text === ''));
+  assert.ok(db.batches.every((n) => n <= 500));
+});
+
+test('F-212: its reply to each announcement goes and the count follows; other replies stay', async () => {
+  const db = fakeDb(chatWorld());
+  assert.equal(await deleteAnnouncementReplies(db, 'L1', U), 2);
+  assert.ok(!db.store.has(`leagues/L1/announcements/a1/replies/${U}`));
+  assert.ok(db.store.has(`leagues/L1/announcements/a1/replies/${O}`));
+  assert.equal(db.store.get('leagues/L1/announcements/a1').replyCount, 1);
+  assert.equal(db.store.get('leagues/L1/announcements/a2').replyCount, 1);
+  assert.equal(db.store.get('leagues/L1/announcements/a3').replyCount, undefined, 'a count that was never set is not invented');
+  assert.equal(await deleteAnnouncementReplies(db, 'L1', U), 0);
+  assert.ok(REPLY_PAGE * 2 <= 500);
+});
+
+test('F-212: the account cleanup runs both for every league it is given, and reports them', async () => {
+  const db = fakeDb(chatWorld());
+  const r = await deleteUserTraces(db, U, ['L1', 'L2', 'tl/x']);
+  assert.equal(r.deleted['leagues/*/messages'], 3);
+  assert.equal(r.deleted['leagues/*/announcements/*/replies'], 2);
+  assert.deepEqual(r.failed, []);
+  assert.ok(db.store.has('tl_leagues/TL9/messages/m1'), 'the other game is not touched');
+});
+
+test('F-212: the document of a league the account owns is deleted (the league trigger takes the rest); a league it only plays in is not', async () => {
+  const db = fakeDb({
+    'leagues/Mine': { ownerId: U, name: 'Gone League' },
+    [`leagues/Mine/members/${U}`]: { userId: U },
+    [`leagues/Mine/members/${O}`]: { userId: O },
+    'leagues/Mine/messages/m1': { senderId: O, text: 'hi' },
+    'leagues/Mine/announcements/a1/replies/x': { userId: O },
+    'leagues/Mine2': { ownerId: U },
+    'leagues/Theirs': { ownerId: O },
+    [`leagues/Theirs/members/${U}`]: { userId: U },
+    'tl_leagues/TL9': { ownerId: U },
+    'fantasyTeams/t9': { userId: O, leagueId: 'Mine' },
+  });
+  const out = await deleteOwnedLeagues(db, U);
+  assert.deepEqual(out.deleted.sort(), ['Mine', 'Mine2']);
+  assert.deepEqual(out.failed, []);
+  assert.ok(!db.store.has('leagues/Mine') && !db.store.has('leagues/Mine2'));
+  assert.deepEqual([...db.store.keys()].filter((k) => !k.startsWith('leagues/Mine/')).sort(), ['fantasyTeams/t9', 'leagues/Theirs', `leagues/Theirs/members/${U}`, 'tl_leagues/TL9']);
+  // what is below the document is the league trigger's job, on purpose: this trigger has one run
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'users', 'deleteUserTraces.ts'), 'utf8');
+  assert.ok(!/recursiveDelete/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')));
+  assert.deepEqual(await deleteOwnedLeagues(db, U), { deleted: [], failed: [] });
+  assert.deepEqual(await deleteOwnedLeagues(db, 'a/b'), { deleted: [], failed: [] });
+});
+
+test('F-212: one owned league failing is reported and the next is still deleted; a failed lookup rejects', async () => {
+  const docs = { 'leagues/A': { ownerId: U }, 'leagues/B': { ownerId: U } };
+  const db = fakeDb(docs, { failOn: (label) => label === 'delete:leagues/A' });
+  const out = await quiet(() => deleteOwnedLeagues(db, U));
+  assert.deepEqual(out, { deleted: ['B'], failed: ['A'] });
+  assert.ok(db.store.has('leagues/A') && !db.store.has('leagues/B'));
+  await assert.rejects(() => deleteOwnedLeagues(fakeDb(docs, { failOn: (label) => label === 'leagues' }), U), /unavailable/);
 });
