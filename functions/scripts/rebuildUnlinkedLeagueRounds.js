@@ -119,7 +119,7 @@ async function main() {
       p.teams, p.members, new Map());
     const back = await p.league.ref.collection('raceResults').doc(p.raceId).get();
     if (!back.exists || resultKey(back.data()) !== p.expect) {
-      console.error(`== MISMATCH ${p.league.id}/${p.raceId} — stopping; nothing after this was written`);
+      console.error(`== MISMATCH ${p.league.id}/${p.raceId} — stopping; nothing after this was written. The writer leaves out a member, and skips a league, deleted since the plan was printed (F-211): run the dry run again.`);
       process.exit(1);
     }
     console.log(`== wrote ${p.league.id}/${p.raceId}`);

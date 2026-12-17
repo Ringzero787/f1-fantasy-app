@@ -2,7 +2,7 @@
 // Runs against the compiled output: `npm --prefix functions run build && node --test functions/test/*.test.js`.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { writeLeagueRaceResult, syncRaceWins, RACE_WINS_PAGE } = require('../lib/scoring/leagueRaceResultsWriter.js');
+const { writeLeagueRaceResult, syncRaceWins, isLiveMember, RACE_WINS_PAGE } = require('../lib/scoring/leagueRaceResultsWriter.js');
 
 /**
  * A small in-memory Firestore: documents by path, transactions that read and write them.
@@ -50,9 +50,9 @@ function fakeDb(docs, { beforeCommit } = {}) {
 const L = 'leagues/L1';
 const base = () => ({
   [L]: { name: 'Fixture league' },
-  [`${L}/members/ada`]: { displayName: 'Ada', status: 'approved' },
-  [`${L}/members/bo`]: { displayName: 'Bo', status: 'approved' },
-  [`${L}/members/cy`]: { displayName: 'Cy', status: 'approved' },
+  [`${L}/members/ada`]: { userId: 'ada', displayName: 'Ada', status: 'approved' },
+  [`${L}/members/bo`]: { userId: 'bo', displayName: 'Bo', status: 'approved' },
+  [`${L}/members/cy`]: { userId: 'cy', displayName: 'Cy', status: 'approved' },
   'fantasyTeams/ta': { userId: 'ada', name: 'Ada Racing' },
   'fantasyTeams/tb': { userId: 'bo', name: 'Bo Racing' },
   'fantasyTeams/tc': { userId: 'cy', name: 'Cy Racing' },
@@ -105,9 +105,42 @@ test('a member deleted while the table is being written: the write runs again wi
 test('the row carries the name the member has now, not the one scoring read', async () => {
   const db = fakeDb(base());
   const { teams, members } = asRead(db);
-  db.store.set(`${L}/members/ada`, { displayName: 'Ada L', status: 'approved' });
+  db.store.set(`${L}/members/ada`, { userId: 'ada', displayName: 'Ada L', status: 'approved' });
   await writeLeagueRaceResult(db, 'L1', RACE, teams, members, POINTS);
   assert.equal(table(db).entries.find((e) => e.userId === 'ada').displayName, 'Ada L');
+});
+
+test('membership status is the one the member has now: approved since the read gets a row, pending since does not', async () => {
+  const db = fakeDb({ ...base(), [`${L}/members/cy`]: { userId: 'cy', displayName: 'Cy', status: 'pending' } });
+  const { teams, members } = asRead(db);
+  db.store.set(`${L}/members/cy`, { userId: 'cy', displayName: 'Cy', status: 'approved' });
+  db.store.set(`${L}/members/ada`, { userId: 'ada', displayName: 'Ada', status: 'pending' });
+  await writeLeagueRaceResult(db, 'L1', RACE, teams, members, POINTS);
+  assert.deepEqual(table(db).entries.map((e) => e.userId), ['bo', 'cy']);
+});
+
+test('a transaction Firestore gave up on rejects, and leaves no table and no race wins', async () => {
+  const db = fakeDb(base());
+  const { teams, members } = asRead(db);
+  db.runTransaction = async () => { throw Object.assign(new Error('ABORTED: too much contention'), { code: 10 }); };
+  await assert.rejects(writeLeagueRaceResult(db, 'L1', RACE, teams, members, POINTS), /ABORTED/);
+  assert.equal(table(db), undefined);
+  assert.equal(db.store.get(`${L}/members/bo`).raceWins, undefined);
+});
+
+test('a member row that scoring itself brought back after the deletion is not a membership', async () => {
+  const db = fakeDb(base());
+  const { teams, members } = asRead(db);
+  // what a merge-set of season totals leaves when it lands just after the account was deleted
+  db.store.set(`${L}/members/bo`, { totalPoints: 50, lastRacePoints: 50, lastRaceId: 'r1', moonshotPoints: 0, rank: 1 });
+  await writeLeagueRaceResult(db, 'L1', RACE, teams, members, POINTS);
+  const t = table(db);
+  assert.deepEqual(t.entries.map((e) => e.userId), ['ada', 'cy']);
+  assert.ok(!JSON.stringify(t).includes('bo') && !JSON.stringify(t).includes('Bo Racing'));
+  assert.equal(db.store.get(`${L}/members/bo`).raceWins, undefined, 'race wins are not written on the leftover row');
+  assert.equal(isLiveMember({ id: 'bo', exists: true, data: () => ({ userId: 'someone-else' }) }), false);
+  assert.equal(isLiveMember({ id: 'bo', exists: false, data: () => undefined }), false);
+  assert.equal(isLiveMember({ id: 'bo', exists: true, data: () => ({ userId: 'bo' }) }), true);
 });
 
 test('a league deleted after scoring read it is not brought back', async () => {
@@ -137,12 +170,12 @@ test('race wins: a member gone since the read is skipped, the others are still w
 });
 
 test('race wins: nothing to change means no transaction; a large league is written in pages', async () => {
-  const quiet = fakeDb({ [L]: {}, [`${L}/members/ada`]: { raceWins: 0 } });
+  const quiet = fakeDb({ [L]: {}, [`${L}/members/ada`]: { userId: 'ada', raceWins: 0 } });
   assert.equal(await syncRaceWins(quiet, 'L1', '2027', [quiet.snap(`${L}/members/ada`)]), 0);
   assert.equal(quiet.stats.transactions, 0);
   const many = {};
   const count = RACE_WINS_PAGE + 5;
-  for (let i = 0; i < count; i++) many[`${L}/members/m${i}`] = { displayName: `M${i}` };
+  for (let i = 0; i < count; i++) many[`${L}/members/m${i}`] = { userId: `m${i}`, displayName: `M${i}` };
   const big = fakeDb({ [L]: {}, ...many });
   const members = Object.keys(many).map((p) => big.snap(p));
   assert.equal(await syncRaceWins(big, 'L1', '2027', members), count);

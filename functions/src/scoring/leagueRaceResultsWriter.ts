@@ -26,6 +26,17 @@ export const RACE_WINS_PAGE = 400;
 /** A member document as scoring read it: the writer needs its ref to read it again. */
 export interface MemberDoc { id: string; ref: FirebaseFirestore.DocumentReference; data(): any }
 
+/**
+ * F-211: whether a member document is a real membership. Existing is not enough: scoring's other
+ * writes (season totals, ranks) are merge-sets from an earlier read, and one landing just after an
+ * account was deleted brings the member document back as a bare row of points. A membership is
+ * only ever created by its own account with `userId` equal to the document id (firestore.rules,
+ * F-056), and the server never writes that field, so a row without it is such a leftover.
+ */
+export function isLiveMember(m: { id: string; exists?: boolean; data(): any }): boolean {
+  return m.exists === true && m.data()?.userId === m.id;
+}
+
 /** Minimal document shapes, so the rebuild script and tests can pass plain objects. */
 interface DocLike { id?: string; data(): any; exists?: boolean }
 
@@ -92,7 +103,7 @@ export function computeLeagueRaceResult(
  * F-211: `members` was read earlier in the scoring run, and an account deleted since then must not
  * be written into the table (its names would stay there: the deletion's own clean-up of race
  * tables, F-210, has already run or is about to). So the members are read again inside the
- * transaction that writes the table, and only those still there get a row. Nothing is written for
+ * transaction that writes the table, and only live memberships (isLiveMember) get a row. Nothing is written for
  * a league that is itself gone. A deletion landing
  * during the transaction either waits for it or makes it run again; either way the deletion's
  * clean-up, which runs after the membership is gone, sees the table this wrote.
@@ -115,7 +126,7 @@ export async function writeLeagueRaceResult(
     // as a bare document with one table, after its clean-up (F-208) already ran
     const [league, ...fresh] = await tx.getAll(leagueRef, ...members.map((m) => m.ref));
     if (!league.exists) return null;
-    const here = fresh.filter((m) => m.exists);
+    const here = fresh.filter(isLiveMember);
     const result = computeLeagueRaceResult(leagueTeams, snaps, here, racePhasePointsByUser);
     // One atomic commit: the result, and its id on the league doc the app already reads
     // (the selector lists only races that have a leaderboard).
@@ -140,7 +151,7 @@ export async function writeLeagueRaceResult(
 /**
  * SET every member's raceWins from the stored results of `season` (idempotent).
  *
- * F-211: only on a member document that still exists. A merge-set on a member whose account was
+ * F-211: only on a live membership (isLiveMember). A merge-set on a member whose account was
  * deleted a moment ago would bring the document back as an empty row under the deleted account's id.
  */
 export async function syncRaceWins(
@@ -162,7 +173,7 @@ export async function syncRaceWins(
     written += await db.runTransaction(async (tx) => {
       const now = await tx.getAll(...refs);
       let n = 0;
-      page.forEach((w, k) => { if (now[k].exists) { tx.update(refs[k], { raceWins: w.raceWins }); n++; } });
+      page.forEach((w, k) => { if (isLiveMember(now[k])) { tx.update(refs[k], { raceWins: w.raceWins }); n++; } });
       return n;
     });
   }
