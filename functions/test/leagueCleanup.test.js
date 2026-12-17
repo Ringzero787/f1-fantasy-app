@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { deleteLeagueTree, isLeagueId } = require('../lib/leagues/leagueCleanup.js');
+const { deleteLeagueTree, isLeagueId, staleEvent, MAX_EVENT_AGE_MS, onLeagueDeleted } = require('../lib/leagues/leagueCleanup.js');
 
 const recorder = () => {
   const calls = [];
@@ -17,8 +17,8 @@ test('the whole tree below the league is deleted, by one recursive delete of its
   assert.deepEqual(db.calls, ['leagues/AbC123_x-9']);
 });
 
-test('an id that is not one plain segment deletes nothing', async () => {
-  for (const bad of ['', 'a/b', '../users', 'a/members/b', 'x y', undefined, null, 7, 'a'.repeat(129)]) {
+test('an id that is not one path segment deletes nothing', async () => {
+  for (const bad of ['', 'a/b', '../users', 'a/members/b', '.', '..', undefined, null, 7, 'a'.repeat(1501)]) {
     const db = recorder();
     assert.equal(await deleteLeagueTree(db, bad), false);
     assert.deepEqual(db.calls, []);
@@ -26,14 +26,38 @@ test('an id that is not one plain segment deletes nothing', async () => {
   }
 });
 
-test('a failed delete is thrown, so the trigger retries', async () => {
+test('an odd but legal id is still cleaned up', async () => {
+  for (const id of ['my.league', 'x y', 'ligue-été', '_under']) {
+    const db = recorder();
+    assert.equal(await deleteLeagueTree(db, id), true);
+    assert.deepEqual(db.calls, [`leagues/${id}`]);
+  }
+});
+
+test('an event older than fifteen minutes is dropped, as is one with no readable time', () => {
+  const now = Date.parse('2026-12-17T12:00:00Z');
+  assert.equal(staleEvent(new Date(now - 1000).toISOString(), now), false);
+  assert.equal(staleEvent(new Date(now - MAX_EVENT_AGE_MS).toISOString(), now), false);
+  assert.equal(staleEvent(new Date(now - MAX_EVENT_AGE_MS - 1).toISOString(), now), true);
+  assert.equal(staleEvent(new Date(now + 5000).toISOString(), now), false); // a clock a little ahead
+  for (const bad of [undefined, null, '', 'soon', 7]) assert.equal(staleEvent(bad, now), true);
+  // and the handler checks it before deleting anything
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'leagues', 'leagueCleanup.ts'), 'utf8');
+  assert.ok(src.indexOf('staleEvent(event.time') > 0 && src.indexOf('staleEvent(event.time') < src.indexOf('await deleteLeagueTree(admin.firestore()'));
+});
+
+test('a failed delete is not swallowed, so the trigger fails and is retried', async () => {
   const db = { doc: (p) => ({ path: p }), recursiveDelete: async () => { throw new Error('unavailable'); } };
   await assert.rejects(() => deleteLeagueTree(db, 'L1'), /unavailable/);
 });
 
-test('the trigger is on the league document, retries, and is exported for deploy', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'leagues', 'leagueCleanup.ts'), 'utf8');
-  assert.match(src, /onDocumentDeleted\(\s*\{ document: 'leagues\/\{leagueId\}', retry: true \}/);
+test('the trigger is on the deletion of a league document, retries, has the long timeout, and is exported for deploy', () => {
+  // the deployed definition itself, as the Firebase CLI reads it
+  const ep = onLeagueDeleted.__endpoint;
+  assert.equal(ep.eventTrigger.eventType, 'google.cloud.firestore.document.v1.deleted');
+  assert.equal(ep.eventTrigger.eventFilterPathPatterns.document, 'leagues/{leagueId}');
+  assert.equal(ep.eventTrigger.retry, true);
+  assert.equal(ep.timeoutSeconds, 540);
   const index = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.ts'), 'utf8');
   assert.match(index, /export \{ onLeagueDeleted \} from '\.\/leagues\/leagueCleanup';/);
 });

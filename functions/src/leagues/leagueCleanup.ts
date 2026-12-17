@@ -11,30 +11,50 @@
 import { onDocumentDeleted } from 'firebase-functions/v2/firestore';
 import * as admin from 'firebase-admin';
 
-/** A league id as the app and the server create them: one plain path segment. */
-export const isLeagueId = (id: unknown): id is string => typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id);
+/**
+ * Any id Firestore allows for one document: a single path segment. Wider on purpose than
+ * utils/leagueId.ts isUsableLeagueId: the rules do not limit the id a client creates a league
+ * under, and an odd one must be cleaned up like any other.
+ */
+export const isLeagueId = (id: unknown): id is string => typeof id === 'string' && id.length > 0 && id.length <= 1500 && !id.includes('/') && id !== '.' && id !== '..';
+
+/**
+ * An event older than this is dropped. A run can arrive late (a retry comes back for up to a day),
+ * and by then the league may exist again: the rollback of an op restores league documents under
+ * their old ids, and this delete would take the restored league with it.
+ */
+export const MAX_EVENT_AGE_MS = 15 * 60 * 1000;
+
+/** Whether the event is too old to act on. An unreadable time counts as too old. */
+export function staleEvent(eventTime: unknown, nowMs: number): boolean {
+  const at = typeof eventTime === 'string' ? Date.parse(eventTime) : NaN;
+  return !(nowMs - at <= MAX_EVENT_AGE_MS);
+}
 
 /** The part of Firestore this needs, so the test can hand in a recorder. */
-export interface TreeDeleter {
-  doc(path: string): unknown;
-  recursiveDelete(ref: never): Promise<void>;
-}
+export type TreeDeleter = Pick<admin.firestore.Firestore, 'doc' | 'recursiveDelete'>;
 
 /**
  * Delete everything below `leagues/{leagueId}`. Safe to repeat: a second run finds nothing.
- * Returns false, and deletes nothing, for an id that is not a plain segment.
+ * Returns false, and deletes nothing, for an id that is not one path segment.
  */
 export async function deleteLeagueTree(db: TreeDeleter, leagueId: unknown): Promise<boolean> {
   if (!isLeagueId(leagueId)) return false;
-  await db.recursiveDelete(db.doc(`leagues/${leagueId}`) as never);
+  await db.recursiveDelete(db.doc(`leagues/${leagueId}`));
   return true;
 }
 
 export const onLeagueDeleted = onDocumentDeleted(
-  { document: 'leagues/{leagueId}', retry: true },
+  // the longest an event function may run: a league with years of chat is deleted in one pass,
+  // and a run that is cut off is retried and carries on from what is left
+  { document: 'leagues/{leagueId}', retry: true, timeoutSeconds: 540 },
   async (event) => {
-    const ok = await deleteLeagueTree(admin.firestore() as unknown as TreeDeleter, event.params.leagueId);
-    // a refused id is not retried: the same event would be refused again
+    // returning ends the retries for this event; only a failed delete throws and is retried
+    if (staleEvent(event.time, Date.now())) {
+      console.error('[leagueCleanup] event older than 15 minutes; nothing deleted, leftovers may remain');
+      return;
+    }
+    const ok = await deleteLeagueTree(admin.firestore(), event.params.leagueId);
     if (!ok) console.error('[leagueCleanup] unexpected league id; nothing deleted');
   },
 );
