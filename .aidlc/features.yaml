@@ -2660,3 +2660,15 @@ features:
       - preseason
       - remote-config
       - demo
+  - id: F-208
+    name: "UC: a deleted league takes its invites and chat with it"
+    summary: "A server trigger deletes everything stored below a league when the league document is deleted, so invite records with email addresses and chat no longer stay behind"
+    status: implemented
+    spec: .aidlc/specs/F-208.md
+    created_at: 2026-12-17
+    keywords:
+      - league
+      - delete
+      - invites
+      - subcollections
+      - cleanup
