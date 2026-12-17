@@ -54,9 +54,15 @@ export function deleteAccountMessage(leagues: unknown, userId: string | null | u
   return `${base}\n\nYou own ${owned.length} leagues: ${joined(named)}. Deleting your account deletes them for everyone in them, with their standings and chat.`;
 }
 
+/** Thrown by the app itself when the device holds no sign-in for the account it was asked to delete. */
+export const NOT_SIGNED_IN = 'undercut/not-signed-in';
+
 /** What to tell the player when the deletion did not happen. */
 export function deleteAccountError(e: unknown): string {
   const code = typeof e === 'object' && e !== null ? (e as { code?: unknown }).code : undefined;
+  if (code === NOT_SIGNED_IN || code === 'auth/user-token-expired') {
+    return 'This device is no longer signed in to the account. Sign out, sign in again, then delete your account. Nothing was deleted.';
+  }
   if (code === 'auth/requires-recent-login') {
     return 'For your security, deleting an account needs a recent sign-in. Sign out, sign in again, then delete your account. Nothing was deleted.';
   }

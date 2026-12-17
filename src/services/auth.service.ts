@@ -21,6 +21,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import { firebaseAuth, db } from '../config/firebase';
+import { NOT_SIGNED_IN } from '../utils/deleteAccountCopy';
 import type { User, UserSettings, LoginForm, RegisterForm } from '../types';
 
 const DEFAULT_SETTINGS: UserSettings = {
@@ -254,7 +255,7 @@ export const authService = {
     // account that could still sign in but had no profile.
     const currentUser = firebaseAuth.currentUser;
     if (!currentUser || currentUser.uid !== userId) {
-      throw Object.assign(new Error('Not signed in as this account'), { code: 'auth/requires-recent-login' });
+      throw Object.assign(new Error('Not signed in as this account'), { code: NOT_SIGNED_IN });
     }
     await currentUser.delete();
   },

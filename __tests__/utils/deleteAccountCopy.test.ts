@@ -1,7 +1,7 @@
 // F-213: the "Delete account?" confirmation names the leagues that go with the account.
 import * as fs from 'fs';
 import * as path from 'path';
-import { deleteAccountError, deleteAccountMessage, ownedLeagues, DELETE_ACCOUNT_NAMED_LEAGUES } from '../../src/utils/deleteAccountCopy';
+import { deleteAccountError, deleteAccountMessage, ownedLeagues, DELETE_ACCOUNT_NAMED_LEAGUES, NOT_SIGNED_IN } from '../../src/utils/deleteAccountCopy';
 
 const read = (rel: string) => fs.readFileSync(path.join(__dirname, '..', '..', rel), 'utf8');
 const league = (name: string, ownerId: string, memberCount?: unknown) => ({ id: name, name, ownerId, memberCount });
@@ -68,10 +68,14 @@ describe('deleteAccountError', () => {
     expect(deleteAccountError({ code: 'auth/requires-recent-login' })).toMatch(/Sign out, sign in again.*Nothing was deleted\./);
   });
 
+  it('tells a device that lost its sign-in to sign in again', () => {
+    for (const code of [NOT_SIGNED_IN, 'auth/user-token-expired']) expect(deleteAccountError({ code })).toMatch(/no longer signed in.*Sign out, sign in again.*Nothing was deleted\./);
+  });
+
   it('never shows a raw error, and every message says nothing was deleted', () => {
-    for (const e of [new Error('Firebase: Error (auth/internal-error).'), { code: 'auth/network-request-failed' }, null, undefined, 'x']) {
+    for (const e of [new Error('Firebase: Error (auth/internal-error).'), { code: 'auth/network-request-failed' }, { code: 'auth/user-token-expired' }, { code: NOT_SIGNED_IN }, { code: 'auth/too-many-requests' }, null, undefined, 'x']) {
       const text = deleteAccountError(e);
-      expect(text).not.toMatch(/Firebase|auth\//);
+      expect(text).not.toMatch(/Firebase|auth\/|undercut\//);
       expect(text).toMatch(/Nothing was deleted/);
     }
   });

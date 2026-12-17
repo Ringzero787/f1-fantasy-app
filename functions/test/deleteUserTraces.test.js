@@ -266,6 +266,9 @@ test('the trigger reads the leagues before it deletes anything, then runs the cl
   assert.match(trigger, /const leagueIds = knownLeagueIds\.filter\(\(id\) => !owned\.deleted\.includes\(id\)\);/);
   assert.match(trigger, /deleteFilesUnder\(bucket, `\$\{chatFilesPrefix\(leagueId\)\}\$\{userId\}_`\)\.catch\(\(err\) => console\.error\(`account cleanup INCOMPLETE/);
   assert.match(trigger, /deleteUserTraces\(db, userId, leagueIds\)/);
+  // F-213: the app no longer deletes the profile, so the trigger's delete takes what is below it and reports a failure
+  assert.match(trigger, /db\.recursiveDelete\(db\.collection\('users'\)\.doc\(userId\)\)\.catch\(\(err\) => console\.error\(`account cleanup INCOMPLETE/);
+  assert.doesNotMatch(trigger, /logAndIgnore\('users'\)/);
   // not retried, so: the longest timeout, no step ends the run early, and a failure is said out loud
   assert.match(trigger, /functions\.runWith\(\{ timeoutSeconds: 540 \}\)\.auth\.user\(\)\.onDelete/);
   assert.match(trigger, /await Promise\.allSettled\(deletions\)/);
