@@ -2720,3 +2720,15 @@ features:
       - chat
       - leagues
       - storage
+  - id: F-213
+    name: "UC: the delete-account confirmation names the leagues that go with it"
+    summary: "The Delete account confirmation names the leagues the account owns and says they are deleted for everyone in them; the app deletes only the sign-in, so a refusal for an old sign-in leaves the account whole and shows a plain message"
+    status: implemented
+    spec: .aidlc/specs/F-213.md
+    created_at: 2026-12-17
+    keywords:
+      - account
+      - delete
+      - leagues
+      - owner
+      - confirmation
