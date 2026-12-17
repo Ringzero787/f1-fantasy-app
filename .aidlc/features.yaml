@@ -2636,6 +2636,18 @@ features:
       - demo
       - tester
       - login
+  - id: F-206
+    name: "UC: delete the store robots' accounts"
+    summary: "An operator script deletes the automated store tester accounts with the leagues and invite records they leave behind, and keeps anyone who might be a player"
+    status: implemented
+    spec: .aidlc/specs/F-206.md
+    created_at: 2026-12-17
+    keywords:
+      - test-account
+      - store-tester
+      - cleanup
+      - account-deletion
+      - invites
   - id: F-207
     name: "UC: a coming-soon screen until the season opens"
     summary: "While a server switch is on, a signed-in player sees one coming-soon screen over the whole app; admins and the demo accounts get past it, and the owner flips the switch with an op"
