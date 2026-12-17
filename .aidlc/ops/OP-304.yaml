@@ -1,0 +1,38 @@
+id: OP-304
+title: "Deploy onLeagueDeleted: a deleted league takes its invites and chat with it (F-208)"
+kind: functions-deploy-retry
+status: applied
+params:
+  only: functions:onLeagueDeleted
+created_at: 2026-12-17T12:44:05.035Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-17T12:44:05.403Z
+    head_sha: 056fc04e4e3af54362efa63824610e3099541f90
+    command: git --no-pager diff --stat '4b825dc642cb6eb9a060e54bf8d69288fbee4904' HEAD -- functions/src functions/package.json firebase.json && npm --prefix functions run build
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-304/dry-run-2026-12-17T12-44-05-403Z.log
+    log_sha256: 35ff4f76222dd234901e6fa2264f3cbbb4b8b513ee02b8f5c85b04de22229543
+    lines: 116
+  - step: gates
+    at: 2026-12-17T12:53:10.580Z
+    head_sha: 056fc04e4e3af54362efa63824610e3099541f90
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-17T12:53:10.585Z
+    head_sha: 056fc04e4e3af54362efa63824610e3099541f90
+    command: bash scripts/ops/firebase-deploy.sh --only 'functions:onLeagueDeleted' --project 'f1-app-18077' --force
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-304/apply-2026-12-17T12-53-10-585Z.log
+    log_sha256: ec8a2a7e8e34ebc02af927a20d04730e6d5b5798a5a2e20c91e4722fa5e33c1b
+    lines: 32
+  - step: gates
+    at: 2026-12-17T12:54:38.090Z
+    head_sha: 056fc04e4e3af54362efa63824610e3099541f90
+    exit: 0
+    gates:
+      G15: skip
