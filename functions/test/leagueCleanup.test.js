@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { deleteLeagueTree, isLeagueId, staleEvent, MAX_EVENT_AGE_MS, onLeagueDeleted } = require('../lib/leagues/leagueCleanup.js');
+const { deleteLeagueTree, deleteFilesUnder, chatFilesPrefix, isLeagueId, staleEvent, MAX_EVENT_AGE_MS, onLeagueDeleted } = require('../lib/leagues/leagueCleanup.js');
 
 const recorder = () => {
   const calls = [];
@@ -60,4 +60,27 @@ test('the trigger is on the deletion of a league document, retries, has the long
   assert.equal(ep.timeoutSeconds, 540);
   const index = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.ts'), 'utf8');
   assert.match(index, /export \{ onLeagueDeleted \} from '\.\/leagues\/leagueCleanup';/);
+});
+
+// ─── F-212: the league's chat photos ───
+
+const fakeBucket = (names, { failOn } = {}) => {
+  const files = new Set(names);
+  return { files, getFiles: async ({ prefix }) => [[...files].filter((n) => n.startsWith(prefix)).map((n) => ({ delete: async () => { if (failOn && failOn(n)) throw new Error('unavailable'); files.delete(n); } }))] };
+};
+
+test('F-212: a deleted league takes its chat photos with it, and no other league\'s', async () => {
+  const bucket = fakeBucket(['chat/L1/u1_1.jpg', 'chat/L1/u2_2.png', 'chat/L10/u1_3.jpg', 'avatars/u1/a.jpg']);
+  assert.equal(chatFilesPrefix('L1'), 'chat/L1/');
+  assert.equal(await deleteFilesUnder(bucket, chatFilesPrefix('L1')), 2);
+  assert.deepEqual([...bucket.files].sort(), ['avatars/u1/a.jpg', 'chat/L10/u1_3.jpg']);
+  assert.equal(await deleteFilesUnder(bucket, chatFilesPrefix('L1')), 0);
+});
+
+test('F-212: a photo that could not be deleted fails the run, so the trigger is retried; the others still go', async () => {
+  const bucket = fakeBucket(['chat/L1/a.jpg', 'chat/L1/b.jpg'], { failOn: (n) => n.endsWith('a.jpg') });
+  await assert.rejects(() => deleteFilesUnder(bucket, 'chat/L1/'), /1 of 2 files/);
+  assert.deepEqual([...bucket.files], ['chat/L1/a.jpg']);
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'leagues', 'leagueCleanup.ts'), 'utf8');
+  assert.ok(src.indexOf('await deleteFilesUnder(admin.storage().bucket(), chatFilesPrefix(event.params.leagueId))') > src.indexOf('await deleteLeagueTree(admin.firestore()'));
 });

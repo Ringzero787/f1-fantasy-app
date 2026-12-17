@@ -12,7 +12,13 @@
  *   - pw_handoff_limits/uid_{uid}       - raceResults (F-210): its row in each past race's table
  *                                         keeps its place and points and loses its id and names
  *
- * Not `errorLogs`: the privacy policy says those are kept, and changing that is the owner's call.
+ *   - messages (F-212, senderId): the chat messages it sent; a message of somebody else that
+ *     quotes one keeps its own text and loses the quoted name and words (deleteChatOf)
+ *   - announcements/{id}/replies/{uid} (F-212): its reply to each announcement
+ *
+ * F-212: a league the account OWNS is deleted whole, before any of the above (deleteOwnedLeagues).
+ *
+ * Not `errorLogs`: the privacy policy says those are kept (owner, 2026-12-17: "error logs keep").
  *
  * The league rows are found league by league, not by a collection-group query, so no new index is
  * needed. The leagues are the ones the account is a member of, plus any league named by its teams
@@ -27,10 +33,13 @@ import { isLeagueId } from '../leagues/leagueCleanup';
 import { DELETED_PLAYER } from '../season/rollover';
 
 type Db = Pick<admin.firestore.Firestore, 'collection' | 'collectionGroup' | 'batch' | 'doc' | 'runTransaction'>;
+type TreeDb = Pick<admin.firestore.Firestore, 'collection' | 'recursiveDelete'>;
 type Query = admin.firestore.Query;
 
 /** Under Firestore's 500-write batch limit. */
 export const PAGE = 450;
+/** Announcements per batch when replies are deleted: two writes each. */
+export const REPLY_PAGE = 200;
 
 /** [collection, field holding the account id] */
 export const USER_ROWS: ReadonlyArray<readonly [string, string]> = [
@@ -163,6 +172,88 @@ export async function anonymiseRaceTables(db: Pick<Db, 'collection' | 'runTransa
   return out;
 }
 
+/**
+ * F-212: delete every league the account owns, with everything below it. The owner's decision of
+ * 2026-12-17 ("delete leagues with no owners"): a league cannot be run without its owner, and
+ * nothing in the game hands one over. The other members lose the league; their teams stay theirs.
+ *
+ * Only `leagues`, by `ownerId`. Returns the ids deleted and the ids whose delete threw; a lookup
+ * that fails rejects, so the trigger can say the cleanup is incomplete.
+ */
+export async function deleteOwnedLeagues(db: TreeDb, uid: unknown): Promise<{ deleted: string[]; failed: string[] }> {
+  const out = { deleted: [] as string[], failed: [] as string[] };
+  if (!isUid(uid)) return out;
+  const owned = await db.collection('leagues').where('ownerId', '==', uid).get();
+  for (const league of owned.docs) {
+    if (!isLeagueId(league.id)) continue;
+    try {
+      await db.recursiveDelete(league.ref);
+      out.deleted.push(league.id);
+    } catch (e) {
+      out.failed.push(league.id);
+      console.error('account cleanup: an owned league was not deleted:', (e as Error)?.message);
+    }
+  }
+  return out;
+}
+
+/** What a quote of a deleted player's message becomes. The empty id also takes it out of the query that found it. */
+export const QUOTE_OF_DELETED = { messageId: '', senderName: DELETED_PLAYER, text: '' } as const;
+
+/** Firestore's limit on the values of one `in` filter. */
+export const QUOTE_PAGE = 30;
+
+/**
+ * F-212 (owner, 2026-12-17: "delete chat for users gone"): the chat messages the account sent in
+ * one league. A reply to one of them carries a copy of it (`replyTo`: the message id, the sender's
+ * name and the text), in somebody else's message. That message stays; the copy is emptied first,
+ * so a run that stops half way never leaves a quote of a message that is already gone.
+ * Returns the messages deleted.
+ */
+export async function deleteChatOf(db: Pick<Db, 'collection' | 'batch'>, leagueId: string, uid: string): Promise<number> {
+  const messages = db.collection(`leagues/${leagueId}/messages`);
+  let done = 0;
+  for (;;) {
+    const page = await messages.where('senderId', '==', uid).limit(PAGE).get();
+    if (page.empty) return done;
+    const ids = page.docs.map((d) => d.id);
+    for (let i = 0; i < ids.length; i += QUOTE_PAGE) {
+      await sweep(db, messages.where('replyTo.messageId', 'in', ids.slice(i, i + QUOTE_PAGE)), (batch, ref) => batch.update(ref, { replyTo: QUOTE_OF_DELETED }));
+    }
+    const batch = db.batch();
+    page.docs.forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+    done += page.size;
+    if (page.size < PAGE) return done;
+  }
+}
+
+/**
+ * F-212: the account's reply to each announcement of one league. A reply's document id is the
+ * account id (one reply per member per announcement), so it is found by path, announcement by
+ * announcement. The announcement's reply count goes down with it.
+ */
+export async function deleteAnnouncementReplies(db: Pick<Db, 'collection' | 'doc' | 'batch'>, leagueId: string, uid: string): Promise<number> {
+  const announcements = await db.collection(`leagues/${leagueId}/announcements`).get();
+  let done = 0;
+  for (let i = 0; i < announcements.docs.length; i += REPLY_PAGE) {
+    const page = announcements.docs.slice(i, i + REPLY_PAGE);
+    const replies = await Promise.all(page.map((a) => db.doc(`${a.ref.path}/replies/${uid}`).get()));
+    const batch = db.batch();
+    let n = 0;
+    page.forEach((a, k) => {
+      if (!replies[k].exists) return;
+      batch.delete(replies[k].ref);
+      const count = a.data().replyCount;
+      if (typeof count === 'number' && count > 0) batch.update(a.ref, { replyCount: count - 1 });
+      n++;
+    });
+    if (n > 0) await batch.commit();
+    done += n;
+  }
+  return done;
+}
+
 export interface TraceResult { deleted: Record<string, number>; failed: string[] }
 
 /**
@@ -195,6 +286,8 @@ export async function deleteUserTraces(db: Db, uid: unknown, leagueIds: readonly
     for (const [sub, field] of LEAGUE_ROWS) {
       steps.push(step(`leagues/*/${sub}`, () => deleteWhere(db, db.collection(`leagues/${leagueId}/${sub}`).where(field, '==', uid))));
     }
+    steps.push(step('leagues/*/messages', () => deleteChatOf(db, leagueId, uid)));
+    steps.push(step('leagues/*/announcements/*/replies', () => deleteAnnouncementReplies(db, leagueId, uid)));
     const got = RANK_UPS_RECEIVED;
     steps.push(step('leagues/*/rankUps received (cleared)', () => sweep(db, db.collection(`leagues/${leagueId}/${got.sub}`).where(got.field, '==', uid), (batch, ref) => batch.update(ref, got.cleared))));
   }

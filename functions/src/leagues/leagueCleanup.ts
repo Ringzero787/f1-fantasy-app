@@ -7,6 +7,9 @@
  *
  * This removes the whole tree whenever a league document is deleted, whoever deleted it: the owner
  * in the app, the season wipe, or the store-robot cleanup (F-206).
+ *
+ * F-212: the league's chat photos go too. They are files, not documents: `chat/{leagueId}/...` in
+ * Storage, readable by any signed-in account that has the link.
  */
 import { onDocumentDeleted } from 'firebase-functions/v2/firestore';
 import * as admin from 'firebase-admin';
@@ -44,6 +47,24 @@ export async function deleteLeagueTree(db: TreeDeleter, leagueId: unknown): Prom
   return true;
 }
 
+/** The part of a Storage bucket this needs. */
+export interface FileLister { getFiles(q: { prefix: string }): Promise<[Array<{ delete(): Promise<unknown> }>, ...unknown[]]> }
+
+/**
+ * F-212: delete the chat photos stored under one prefix. Returns how many went; throws when
+ * listing fails or any file could not be deleted, so the caller can log or retry.
+ */
+export async function deleteFilesUnder(bucket: FileLister, prefix: string): Promise<number> {
+  const [files] = await bucket.getFiles({ prefix });
+  const results = await Promise.allSettled(files.map((f) => f.delete()));
+  const failed = results.filter((r) => r.status === 'rejected').length;
+  if (failed) throw new Error(`${failed} of ${files.length} files under ${prefix} were not deleted`);
+  return files.length;
+}
+
+/** Where a league's chat photos are stored. The trailing slash keeps `L1` from matching `L10`. */
+export const chatFilesPrefix = (leagueId: string): string => `chat/${leagueId}/`;
+
 export const onLeagueDeleted = onDocumentDeleted(
   // the longest an event function may run: a league with years of chat is deleted in one pass,
   // and a run that is cut off is retried and carries on from what is left
@@ -55,6 +76,8 @@ export const onLeagueDeleted = onDocumentDeleted(
       return;
     }
     const ok = await deleteLeagueTree(admin.firestore(), event.params.leagueId);
-    if (!ok) console.error('[leagueCleanup] unexpected league id; nothing deleted');
+    if (!ok) { console.error('[leagueCleanup] unexpected league id; nothing deleted'); return; }
+    // F-212: a failure here throws, and the retry finds the documents gone and tries the files again
+    await deleteFilesUnder(admin.storage().bucket(), chatFilesPrefix(event.params.leagueId));
   },
 );
