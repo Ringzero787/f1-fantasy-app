@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { deleteUserTraces, leagueIdsOf, deleteWhere, USER_ROWS, LEAGUE_ROWS, RANK_UPS_RECEIVED, PAGE } = require('../lib/users/deleteUserTraces.js');
+const { deleteUserTraces, leagueIdsOf, deleteWhere, anonymiseRaceResult, anonymiseLeagueRaceResults, anonymiseRaceTables, newDeletedId, DELETED_ID_PREFIX, USER_ROWS, LEAGUE_ROWS, RANK_UPS_RECEIVED, PAGE } = require('../lib/users/deleteUserTraces.js');
 
 /** A small in-memory Firestore: documents by full path, equality queries, limits, batches. */
 function fakeDb(docs, { failOn } = {}) {
@@ -20,7 +20,7 @@ function fakeDb(docs, { failOn } = {}) {
       limit: (n) => { q.n = n; return api; },
       get: async () => {
         if (failOn && failOn(label)) throw new Error('unavailable');
-        const hits = [...store.entries()].filter(([p, d]) => match(p) && d[q.field] === q.value).slice(0, q.n);
+        const hits = [...store.entries()].filter(([p, d]) => match(p) && (q.field === null || d[q.field] === q.value)).slice(0, q.n);
         return { empty: hits.length === 0, size: hits.length, docs: hits.map(([p, d]) => ({ ref: refOf(p), data: () => d })) };
       },
     };
@@ -31,6 +31,8 @@ function fakeDb(docs, { failOn } = {}) {
     store, batches,
     collection: (c) => query((p) => p.startsWith(`${c}/`) && p.split('/').length === c.split('/').length + 1, c),
     collectionGroup: (g) => query((p) => { const s = p.split('/'); return s.length % 2 === 0 && s[s.length - 2] === g; }, `group:${g}`),
+    // a transaction that sees the store as it is when it runs, like a real one that retried
+    runTransaction: async (fn) => fn({ get: async (ref) => ({ exists: store.has(ref.path), data: () => store.get(ref.path) }), update: (ref, patch) => { store.set(ref.path, { ...store.get(ref.path), ...patch }); } }),
     doc: (p) => ({ path: p, get: async () => ({ exists: store.has(p) }), delete: async () => { store.delete(p); } }),
     batch: () => {
       const ops = [];
@@ -69,6 +71,10 @@ const world = () => ({
   [`leagues/L1/rankUps/w1_${O}`]: { fromUid: O, toUid: U },
   [`leagues/L1/rankUps/w1_x`]: { fromUid: 'x', toUid: O },
   [`leagues/L-left/activity/a3`]: { userId: U },
+  [`leagues/L1/raceResults/r1`]: { raceId: 'r1', topPoints: 40, winners: [U], entries: [{ userId: U, displayName: 'Gone Person', teamName: 'Gone Racing', points: 40, rank: 1 }, { userId: O, displayName: 'Stays', teamName: 'Staying Power', points: 12, rank: 2 }] },
+  [`leagues/L1/raceResults/r2`]: { raceId: 'r2', topPoints: 30, winners: [O], entries: [{ userId: O, displayName: 'Stays', teamName: 'Staying Power', points: 30, rank: 1 }, { userId: U, displayName: 'Gone Person', teamName: 'Gone Racing', points: 5, rank: 2 }] },
+  [`leagues/L1/raceResults/r3`]: { raceId: 'r3', topPoints: 9, winners: [O], entries: [{ userId: O, displayName: 'Stays', teamName: 'Staying Power', points: 9, rank: 1 }] },
+  [`leagues/L-other/raceResults/r1`]: { raceId: 'r1', winners: [U], entries: [{ userId: U, displayName: 'Gone Person', teamName: 'Gone Racing', points: 1, rank: 1 }] },
   [`leagues/L-team/activity/a4`]: { userId: U },
   [`leagues/L-other/activity/a5`]: { userId: O },
   [`tl_leagues/TL9/activity/a6`]: { userId: U },
@@ -86,6 +92,8 @@ test('every listed row of the account goes, and nobody else\'s', async () => {
   const r = await deleteUserTraces(db, U, await leagueIdsOf(db, U));
   assert.deepEqual(r.failed, []);
   assert.deepEqual(r.deleted, { moonshots: 1, moonshotQuotes: 1, moonshotTokens: 1, pw_handoffs: 1, pw_handoff_limits: 1, 'leagues/*/activity': 3, 'leagues/*/rankUps': 1, 'leagues/*/rankUps received (cleared)': 1 });
+  // the race tables are a later step of their own (F-210), not this one's
+  assert.equal(db.store.get('leagues/L1/raceResults/r1').winners[0], U);
   const gone = before.filter((p) => !db.store.has(p)).sort();
   assert.deepEqual(gone, ['leagues/L-left/activity/a3', 'leagues/L-team/activity/a4', 'leagues/L1/activity/a1', `leagues/L1/rankUps/w1_${U}`, 'moonshotQuotes/q1', 'moonshotTokens/t1_2027', 'moonshots/m1', 'pw_handoffs/h1', `pw_handoff_limits/uid_${U}`].sort());
   // error reports stay: the privacy policy says they are kept
@@ -100,6 +108,82 @@ test('a Rank Up it received keeps its row, so the giver cannot give twice that w
   assert.deepEqual(db.store.get(`leagues/L1/rankUps/w1_${O}`), { fromUid: O, toUid: null });
   assert.deepEqual(db.store.get('leagues/L1/rankUps/w1_x'), { fromUid: 'x', toUid: O });
   assert.deepEqual(RANK_UPS_RECEIVED.cleared, { toUid: null });
+});
+
+test('F-210: its row in a race table keeps place and points and loses its id and names; a win stays a win', () => {
+  const table = world()['leagues/L1/raceResults/r1'];
+  const patch = anonymiseRaceResult(table, U, 'deleted-abc');
+  assert.deepEqual(patch, { winners: ['deleted-abc'], entries: [{ userId: 'deleted-abc', displayName: 'Deleted player', teamName: null, points: 40, rank: 1 }, table.entries[1]] });
+  assert.doesNotMatch(JSON.stringify(patch), new RegExp(`${U}|Gone`));
+  // a table that does not name the account is left alone, as is a malformed one
+  assert.equal(anonymiseRaceResult(world()['leagues/L1/raceResults/r3'], U, 'deleted-abc'), null);
+  for (const odd of [undefined, {}, { entries: 'x', winners: null }, { entries: [null, 7, { userId: O }] }]) assert.equal(anonymiseRaceResult(odd, U, 'deleted-abc'), null);
+  // named only as a winner still counts
+  assert.deepEqual(anonymiseRaceResult({ winners: [O, U] }, U, 's'), { winners: [O, 's'] });
+  // and a malformed field beside a good one is left as it was, not replaced with an empty list
+  assert.deepEqual(anonymiseRaceResult({ entries: 'x', winners: [U] }, U, 's'), { winners: ['s'] });
+  assert.deepEqual(anonymiseRaceResult({ entries: [{ userId: U }], winners: null }, U, 's'), { entries: [{ userId: 's', displayName: 'Deleted player', teamName: null }] });
+});
+
+test('F-210: every race table of its leagues is rewritten with one stand-in id, and nobody else is touched', async () => {
+  const db = fakeDb(world());
+  const before = JSON.stringify(db.store.get('leagues/L1/raceResults/r3'));
+  assert.deepEqual(await anonymiseRaceTables(db, U, ['L1', 'L-left', 'a/b', null]), { changed: 2, failed: [] });
+  const r1 = db.store.get('leagues/L1/raceResults/r1'); const r2 = db.store.get('leagues/L1/raceResults/r2');
+  const standIn = r1.entries[0].userId;
+  assert.match(standIn, /^deleted-[0-9a-f]{16}$/);
+  // the same stand-in in both tables, so the round report still follows the row between races
+  assert.equal(r2.entries[1].userId, standIn);
+  assert.deepEqual(r1.winners, [standIn]);
+  assert.equal(r1.topPoints, 40);
+  assert.deepEqual(r2.entries[0], { userId: O, displayName: 'Stays', teamName: 'Staying Power', points: 30, rank: 1 });
+  assert.equal(JSON.stringify(db.store.get('leagues/L1/raceResults/r3')), before);
+  for (const p of ['leagues/L1/raceResults/r1', 'leagues/L1/raceResults/r2']) assert.doesNotMatch(JSON.stringify(db.store.get(p)), new RegExp(`${U}|Gone`));
+  // a league that was not in the list is not read
+  assert.equal(db.store.get('leagues/L-other/raceResults/r1').winners[0], U);
+  // a second run changes nothing
+  assert.equal(await anonymiseLeagueRaceResults(db, 'L1', U), 0);
+});
+
+test('F-210: stand-in ids are random, never the account id, and two deleted players stay two rows', async () => {
+  const a = newDeletedId(); const b = newDeletedId();
+  assert.notEqual(a, b);
+  assert.ok(a.startsWith(DELETED_ID_PREFIX));
+  const db = fakeDb({ 'leagues/L1/raceResults/r1': { winners: [], entries: [{ userId: U, points: 0, rank: 1 }, { userId: O, points: 0, rank: 1 }] } });
+  await anonymiseLeagueRaceResults(db, 'L1', U);
+  await anonymiseLeagueRaceResults(db, 'L1', O);
+  const ids = db.store.get('leagues/L1/raceResults/r1').entries.map((e) => e.userId);
+  assert.equal(new Set(ids).size, 2);
+  assert.ok(ids.every((i) => /^deleted-/.test(i)));
+});
+
+test('F-210: a table scoring rewrote between the read and the write is anonymised from the fresh copy', async () => {
+  const db = fakeDb(world());
+  const real = db.runTransaction;
+  db.runTransaction = async (fn) => {
+    // scoring lands first: a corrected table, the account now on 41 points
+    db.store.set('leagues/L1/raceResults/r1', { raceId: 'r1', topPoints: 41, winners: [U], entries: [{ userId: U, displayName: 'Gone Person', teamName: 'Gone Racing', points: 41, rank: 1 }] });
+    db.runTransaction = real;
+    return real(fn);
+  };
+  await anonymiseLeagueRaceResults(db, 'L1', U, 'deleted-x');
+  assert.deepEqual(db.store.get('leagues/L1/raceResults/r1').entries, [{ userId: 'deleted-x', displayName: 'Deleted player', teamName: null, points: 41, rank: 1 }]);
+});
+
+test('F-210: one league failing is reported and the other leagues are still done; a bad account id does nothing', async () => {
+  const db = fakeDb(world(), { failOn: (label) => label === 'leagues/L1/raceResults' });
+  const r = await quiet(() => anonymiseRaceTables(db, U, ['L1', 'L-other']));
+  assert.deepEqual(r, { changed: 1, failed: ['L1'] });
+  assert.match(db.store.get('leagues/L-other/raceResults/r1').winners[0], /^deleted-/);
+  assert.equal(db.store.get('leagues/L1/raceResults/r1').winners[0], U);
+  for (const bad of ['', 'a/b', null, undefined]) assert.deepEqual(await anonymiseRaceTables(fakeDb(world()), bad, ['L1']), { changed: 0, failed: [] });
+});
+
+test('F-210: a transaction that is retried is counted once', async () => {
+  const db = fakeDb({ 'leagues/L1/raceResults/r1': { winners: [U], entries: [{ userId: U, points: 3, rank: 1 }] } });
+  const real = db.runTransaction;
+  db.runTransaction = async (fn) => { await real(fn); db.store.set('leagues/L1/raceResults/r1', { winners: [U], entries: [{ userId: U, points: 3, rank: 1 }] }); return real(fn); };
+  assert.equal(await anonymiseLeagueRaceResults(db, 'L1', U), 1);
 });
 
 test('a failed league lookup rejects, so the trigger can say the cleanup is incomplete', async () => {
@@ -159,6 +243,10 @@ test('the fields match what the writers store', () => {
   assert.match(src('charter/memberStore.ts'), /const giftRef = leagueRef\.collection\('rankUps'\)\.doc\(`\$\{week\}_\$\{fromUid\}`\)/); // why a received Rank Up is kept
   assert.deepEqual(USER_ROWS.map((r) => r.join('.')), ['moonshots.userId', 'moonshotQuotes.uid', 'moonshotTokens.userId', 'pw_handoffs.uid']);
   assert.deepEqual(LEAGUE_ROWS.map((r) => r.join('.')), ['activity.userId', 'rankUps.fromUid']);
+  // F-210: the race table's entry shape, and the name the season archives already use (F-150)
+  assert.match(src('scoring/leagueRaceResults.ts'), /entries\.push\(\{ userId: e\.userId, displayName: e\.displayName \?\? null, teamName: e\.teamName \?\? null,/);
+  assert.match(src('scoring/leagueRaceResults.ts'), /entries\.filter\(\(e\) => e\.points === topPoints\)\.map\(\(e\) => e\.userId\)/);
+  assert.match(src('season/rollover.ts'), /export const DELETED_PLAYER = 'Deleted player';/);
 });
 
 test('the trigger reads the leagues before it deletes anything, then runs the cleanup', () => {
@@ -170,4 +258,7 @@ test('the trigger reads the leagues before it deletes anything, then runs the cl
   assert.match(trigger, /functions\.runWith\(\{ timeoutSeconds: 540 \}\)\.auth\.user\(\)\.onDelete/);
   assert.match(trigger, /await Promise\.allSettled\(deletions\)/);
   assert.match(trigger, /if \(r\.failed\.length\) console\.error\(`account cleanup INCOMPLETE/);
+  // F-210: the race tables go last, after the memberships and teams are gone
+  assert.ok(trigger.indexOf('await anonymiseRaceTables(db, userId, leagueIds)') > trigger.indexOf('await Promise.allSettled(deletions)'));
+  assert.match(trigger, /if \(tables\.failed\.length\) console\.error\(`account cleanup INCOMPLETE/);
 });
