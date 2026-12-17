@@ -1,0 +1,38 @@
+id: OP-307
+title: "Deploy onRaceCompleted: scoring does not write a deleted account or league back into a race table (F-211)"
+kind: functions-deploy
+status: applied
+params:
+  only: functions:onRaceCompleted
+created_at: 2026-12-17T16:29:33.701Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-17T16:29:38.686Z
+    head_sha: 4565c04377dda7dd7f8c5226c54a90c09538e68a
+    command: git --no-pager diff --stat 'adb6cae696c9b4d25813f9016e2ca2a216aa3dee' HEAD -- functions/src functions/package.json firebase.json && npm --prefix functions run build
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-307/dry-run-2026-12-17T16-29-38-686Z.log
+    log_sha256: 1eddebc73f36758f0cc58347ed1db6b0609e9cc21e876e8be4de093b42c7b146
+    lines: 81
+  - step: gates
+    at: 2026-12-17T16:35:50.195Z
+    head_sha: 4565c04377dda7dd7f8c5226c54a90c09538e68a
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-17T16:35:50.200Z
+    head_sha: 4565c04377dda7dd7f8c5226c54a90c09538e68a
+    command: bash scripts/ops/firebase-deploy.sh --only 'functions:onRaceCompleted' --project 'f1-app-18077'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-307/apply-2026-12-17T16-35-50-200Z.log
+    log_sha256: 5eca20aa5fad7a41654908fe2aedbadc4ebcec6ebc0676e4e8f344ff0544acd1
+    lines: 31
+  - step: gates
+    at: 2026-12-17T16:37:17.181Z
+    head_sha: 4565c04377dda7dd7f8c5226c54a90c09538e68a
+    exit: 0
+    gates:
+      G15: skip
