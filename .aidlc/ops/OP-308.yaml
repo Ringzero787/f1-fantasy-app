@@ -1,0 +1,38 @@
+id: OP-308
+title: "Deploy onUserDeleted: account deletion removes chat, replies, chat photos and owned leagues (F-212)"
+kind: functions-deploy
+status: applied
+params:
+  only: functions:onUserDeleted
+created_at: 2026-12-17T17:11:41.433Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-17T17:11:46.088Z
+    head_sha: 98c3f22c58e80612eec3bb206b54d21446c1effd
+    command: git --no-pager diff --stat '4dc6b86adc42833bcc04c2e55d0a01553e2aac5e' HEAD -- functions/src functions/package.json firebase.json && npm --prefix functions run build
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-308/dry-run-2026-12-17T17-11-46-088Z.log
+    log_sha256: b61885f531d4c7dc3925999cbd8db9e0eaea1faf4665f737dbf48774676807df
+    lines: 7
+  - step: gates
+    at: 2026-12-17T17:43:09.202Z
+    head_sha: 98c3f22c58e80612eec3bb206b54d21446c1effd
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-17T17:43:09.206Z
+    head_sha: 98c3f22c58e80612eec3bb206b54d21446c1effd
+    command: bash scripts/ops/firebase-deploy.sh --only 'functions:onUserDeleted' --project 'f1-app-18077'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-308/apply-2026-12-17T17-43-09-206Z.log
+    log_sha256: 7aed1739ec25b696818e7cda9dc46856e02ff4bc8afd2be12dd1d8d022ffb101
+    lines: 31
+  - step: gates
+    at: 2026-12-17T17:44:24.258Z
+    head_sha: 98c3f22c58e80612eec3bb206b54d21446c1effd
+    exit: 0
+    gates:
+      G15: skip
