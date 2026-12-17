@@ -47,9 +47,10 @@ export const onUserDeleted = functions.runWith({ timeoutSeconds: 540 }).auth.use
 
   const deletions: Promise<any>[] = [];
 
-  // 1. Delete user profile
+  // 1. Delete user profile, with what is stored below it (users/{uid}/pitwall). F-213: the app no
+  // longer deletes the profile itself, so this is the only delete of it and a failure is reported
   deletions.push(
-    db.collection('users').doc(userId).delete().catch(logAndIgnore('users'))
+    db.recursiveDelete(db.collection('users').doc(userId)).catch((err) => console.error(`account cleanup INCOMPLETE for ${userId}: profile not deleted:`, err?.message))
   );
 
   // 2. Delete avatar rate limit doc

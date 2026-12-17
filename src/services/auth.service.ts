@@ -18,10 +18,10 @@ import {
   getDoc,
   setDoc,
   updateDoc,
-  deleteDoc,
   serverTimestamp,
 } from 'firebase/firestore';
 import { firebaseAuth, db } from '../config/firebase';
+import { NOT_SIGNED_IN } from '../utils/deleteAccountCopy';
 import type { User, UserSettings, LoginForm, RegisterForm } from '../types';
 
 const DEFAULT_SETTINGS: UserSettings = {
@@ -249,14 +249,15 @@ export const authService = {
    * Delete user account
    */
   async deleteAccount(userId: string): Promise<void> {
-    // Delete user profile from Firestore
-    await deleteDoc(doc(db, 'users', userId));
-
-    // Delete Firebase auth user
+    // F-213: the sign-in goes first and nothing else is deleted here. The server removes the
+    // profile and everything else when the sign-in is deleted (onUserDeleted). The profile used to
+    // be deleted first, so a refusal of the second step (Firebase wants a recent sign-in) left an
+    // account that could still sign in but had no profile.
     const currentUser = firebaseAuth.currentUser;
-    if (currentUser && currentUser.uid === userId) {
-      await currentUser.delete();
+    if (!currentUser || currentUser.uid !== userId) {
+      throw Object.assign(new Error('Not signed in as this account'), { code: NOT_SIGNED_IN });
     }
+    await currentUser.delete();
   },
 
   /**

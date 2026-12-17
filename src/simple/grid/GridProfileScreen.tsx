@@ -22,6 +22,7 @@ import { useRemoteConfigStore } from '../../store/remoteConfig.store';
 import { useCurrentSeasonId } from '../../hooks/useCurrentSeason';
 import { seasonShape } from '../../utils/season';
 import { authService } from '../../services/auth.service';
+import { deleteAccountMessage, deleteAccountError } from '../../utils/deleteAccountCopy';
 import * as notificationService from '../../services/notification.service';
 import { generateAvatar } from '../../services/avatarGeneration.service';
 import { RulesGuide } from '../../components/RulesGuide';
@@ -156,11 +157,11 @@ export function GridProfileScreen() {
   const deleteAccount = () => {
     if (isDemoMode) { Alert.alert('Demo mode', 'Account deletion is not available in demo mode.'); return; }
     if (!user) return;
-    Alert.alert('Delete account?', 'This permanently deletes your account and data. It cannot be undone.', [
+    Alert.alert('Delete account?', deleteAccountMessage(leagues, user.id), [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: async () => {
         try { await authService.deleteAccount(user.id); setUser(null); router.replace('/(auth)/login'); }
-        catch (e) { Alert.alert('Error', e instanceof Error ? e.message : 'Failed to delete the account.'); }
+        catch (e) { Alert.alert('Account not deleted', deleteAccountError(e)); }
       } },
     ]);
   };
