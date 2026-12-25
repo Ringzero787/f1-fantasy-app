@@ -14,6 +14,7 @@ import { runProjections, loadRound } from '../jobs/projections';
 import { resolveSeason } from '../jobs/season';
 import { runOnce } from '../jobs/runner';
 import { FirestoreJobStore } from '../jobs/firestoreStore';
+import { FIRESTORE_SETTINGS } from '../jobs/firestoreSettings';
 import { dueJobs } from '../jobs/schedule';
 import { runOutlooks } from '../jobs/outlooks';
 import { outlookSettings } from '../jobs/outlookSettings';
@@ -37,6 +38,7 @@ if (cred.project_id !== EXPECTED_PROJECT) { console.error(`Refusing to run: key 
 const admin = require(require.resolve('firebase-admin', { paths: [process.env.PW_ADMIN_MODULES ?? '/data/f1-app/functions/node_modules'] }));
 admin.initializeApp({ credential: admin.credential.cert(cred), projectId: EXPECTED_PROJECT });
 const db = admin.firestore();
+db.settings(FIRESTORE_SETTINGS);
 const store = new FirestoreJobStore(db);
 const commit = process.env.PW_COMMIT ?? null;
 
