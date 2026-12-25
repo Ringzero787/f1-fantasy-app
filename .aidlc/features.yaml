@@ -2745,4 +2745,4 @@ features:
       - keepalive
       - stall
     shipped_at: 2026-12-25
-    status_note: Worker deploy OP-312 on forged. The standby on forge still runs the release before it.
+    status_note: "Worker at 8c47700 on both boxes, 2026-12-25. OP-312 deployed it to forged; forge's 10-minute sync put forged back on a415cd2 about five minutes later. OP-313 then deployed it on forge, and forged has run it since the 19:00 UTC sync."
