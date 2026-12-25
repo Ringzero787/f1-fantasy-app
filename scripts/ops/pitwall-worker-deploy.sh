@@ -38,7 +38,10 @@ echo "$COMMIT" > "$DEST/releases/$COMMIT/COMMIT"
 # never resolves modules out of a development checkout.
 ( cd "$DEST/releases/$COMMIT" && { [ -f package.json ] || echo '{"name":"pitwall-worker-release","private":true}' > package.json; } && npm install --no-audit --no-fund --omit=dev --silent "firebase-admin@^12.0.0" )
 # The key is copied next to the release with tight permissions, so the unit needs nothing from a home directory.
-install -m 600 "$SA_KEY" "$DEST/sa.json"
+# Where SA_KEY is that copy already, there is nothing to copy: install refuses a file onto itself. A
+# symlink there is not a copy (the unit cannot follow one into /home), so it still goes to install, which
+# stops on it or replaces it with a real file.
+if [ ! -L "$DEST/sa.json" ] && [ "$SA_KEY" -ef "$DEST/sa.json" ]; then chmod 600 "$DEST/sa.json"; else install -m 600 "$SA_KEY" "$DEST/sa.json"; fi
 # the env file: the key path and the runner name; alert settings (RESEND_API_KEY, ALERT_TO) are added by hand if wanted
 if [ ! -f "$DEST/env" ]; then
   { echo "SA_KEY=$DEST/sa.json"; echo "PW_RUNNER=forge"; } > "$DEST/env"
