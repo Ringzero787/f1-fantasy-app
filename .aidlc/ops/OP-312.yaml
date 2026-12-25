@@ -1,0 +1,38 @@
+id: OP-312
+title: "Pit Wall worker on forged: notice a dead Firestore connection (F-214)"
+kind: pitwall-worker-deploy
+status: applied
+params: {}
+created_at: 2026-12-25T16:34:36.340Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-25T16:34:38.228Z
+    head_sha: 8c47700f7e5665c78cfd23104800dbaf156143d1
+    command: bash scripts/ops/pitwall-worker-deploy.sh dryrun
+    exit: 0
+    log: /mnt/share/undercut/aidlc-ops/OP-312/dry-run-2026-12-25T16-34-38-228Z.log
+    log_sha256: 9e9053f0cb6589523dfdeda91352c03c03365fe588debb70c9a8d7a2d10d5704
+    lines: 51
+  - step: gates
+    at: 2026-12-25T16:34:56.985Z
+    head_sha: 8c47700f7e5665c78cfd23104800dbaf156143d1
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2026-12-25T16:34:56.997Z
+    head_sha: 8c47700f7e5665c78cfd23104800dbaf156143d1
+    command: bash scripts/ops/pitwall-worker-deploy.sh apply
+    exit: 0
+    log: /mnt/share/undercut/aidlc-ops/OP-312/apply-2026-12-25T16-34-56-997Z.log
+    log_sha256: 838b7d956d8345e0e25ed49ee0a3a16082c0eebaa41eb0d7f9efe8bf2854a2be
+    lines: 66
+  - step: gates
+    at: 2026-12-25T16:35:22.963Z
+    head_sha: 8c47700f7e5665c78cfd23104800dbaf156143d1
+    exit: 0
+    gates:
+      G15: skip
+feature: F-214
