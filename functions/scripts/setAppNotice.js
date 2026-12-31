@@ -14,11 +14,13 @@ const EXPECTED_PROJECT = 'f1-app-18077';
  * The owner's "coming soon" for the 2027 season (2026-12-15). Applied right after the season wipe
  * (F-196). It ends when round 1's first practice starts. Builds from 2.9.0 show it; all three
  * stores are on 2.11.0.
+ * 2026-12-31: the "build your team any time" line went, because builds with the coming-soon gate
+ * (F-207) do not let a player do that. The id stays, so nobody who closed the banner sees it again.
  */
 const DESIRED = {
   id: 'season-2027-coming-soon',
   title: '2027 season coming soon',
-  body: 'Undercut has been reset for 2027: new prices, a fresh $1,000 and every team starting level. Round 1 is Bahrain on 14 March. Build your team any time before then.',
+  body: 'Undercut has been reset for 2027: new prices, a fresh $1,000 and every team starting level. Round 1 is Bahrain on 14 March.',
   tone: 'info',
   until: '2027-03-12T11:30:00Z',
 };
