@@ -2,13 +2,13 @@
  * F-218: the calls a player waits on go through one server function that is kept awake.
  *
  * `playerCallable(name)` is used like `httpsCallable(functions, name)`. The function of that name is
- * called directly instead when the shared one is not deployed, does not know the action yet, or is
- * switched off in `config/app` (`playerServer: { enabled: false }`). Neither of the first two has
- * run anything, so calling again cannot apply a change twice.
+ * called directly instead when the shared one is not deployed or not open to callers, does not know the action yet, or is
+ * switched off in `config/app` (`playerServer: { enabled: false }`). In the first cases nothing
+ * has run, so calling again cannot apply a change twice.
  */
 import type { HttpsCallableOptions, HttpsCallableResult } from 'firebase/functions';
 import { functions, httpsCallable } from '../config/firebase';
-import { isMissingCallable } from '../utils/callableErrors';
+import { neverReached } from '../utils/callableErrors';
 
 let enabled = true;
 let missing = false; // for this app session
@@ -28,7 +28,7 @@ export function playerCallable<Req = unknown, Res = unknown>(name: string, optio
     try {
       return await shared({ action: name, data });
     } catch (e) {
-      if (isMissingCallable(e)) missing = true;
+      if (neverReached(e)) missing = true;
       else if (!unknownAction(e)) throw e;
       return direct(data);
     }

@@ -16,8 +16,7 @@
 import * as WebBrowser from 'expo-web-browser';
 import * as Crypto from 'expo-crypto';
 import Constants from 'expo-constants';
-import { httpsCallable } from 'firebase/functions';
-import { functions } from '../config/firebase';
+import { functions, httpsCallable } from '../config/firebase';
 import { randomHex, sha256Hex } from './nonce';
 import { readAuthRedirect } from './authRedirect';
 import { base64UrlFromBase64 } from './base64url';
