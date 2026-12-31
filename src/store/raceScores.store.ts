@@ -75,15 +75,19 @@ export const useRaceScoresStore = create<RaceScoresState>((set, get) => ({
         if (saved?.seasonId === seasonId && saved.lastRaceScores) set({ lastRaceScores: saved.lastRaceScores, prevRaceScores: saved.prevRaceScores ?? {}, lastRaceId: saved.lastRaceId, prevRaceId: saved.prevRaceId });
       }
       const latest = await raceScoresService.getLatestRound(seasonId, raceSeasons);
-      if (!latest) {
+      if (!latest && seasonScope().seasonId === seasonId) {
         set({ lastRaceScores: {}, prevRaceScores: {}, lastRaceId: null, prevRaceId: null, lastFetched: Date.now(), isLoading: false });
         return;
       }
-      const [last, prev] = await Promise.all([
+      const [last, prev] = !latest ? [[], []] : await Promise.all([
         raceScoresService.getScoresForRace(latest.raceId),
         raceScoresService.getPreviousRaceScores(latest.round, seasonId, raceSeasons),
       ]);
-      const two: LastTwo = { lastRaceScores: byEntity(last), prevRaceScores: byEntity(prev), lastRaceId: latest.raceId, prevRaceId: prev[0]?.raceId ?? null };
+      if (seasonScope().seasonId !== seasonId) { // the season turned while this was read
+        set({ isLoading: false });
+        return get().fetchLastRaceScores(true);
+      }
+      const two: LastTwo = { lastRaceScores: byEntity(last), prevRaceScores: byEntity(prev), lastRaceId: latest?.raceId ?? null, prevRaceId: prev[0]?.raceId ?? null };
       void writeSaved(SAVED_KEY, { ...two, seasonId });
       set({
         ...two,

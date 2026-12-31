@@ -172,21 +172,7 @@ export const useAuthStore = create<AuthState>()(
           }
           set({ user: null, isAuthenticated: false, isDemoMode: false, isAdmin: false, isLoading: false, linkedProviders: [] });
 
-          // Clear other stores on sign out
-          import('./league.store').then(({ useLeagueStore }) => {
-            useLeagueStore.getState().setLeagues([]);
-            useLeagueStore.getState().setCurrentLeague(null);
-            useLeagueStore.getState().forgetSavedMembers();
-          });
-          void clearSaved('league:');
-          import('./team.store').then(({ useTeamStore }) => {
-            useTeamStore.getState().resetTeamState();
-          });
-          import('./chat.store').then(({ useChatStore }) => {
-            useChatStore.getState().clearChatState();
-          });
-          // F-120: league leaderboards read this session must not be served to the next account
-          import('../simple/hooks/useRoundReport').then(({ clearRoundReportCache }) => clearRoundReportCache());
+          // the account's data is forgotten by the subscription at the end of this file
         } catch (error) {
           const message = error instanceof Error ? error.message : 'Sign out failed';
           set({ error: message, isLoading: false });
@@ -279,3 +265,26 @@ export const useAuthStore = create<AuthState>()(
     }
   )
 );
+
+/**
+ * F-216: what one account read must not be left for the next. Runs whenever the signed-in account
+ * changes or goes, so every way out is covered: sign-out, a deleted account, a session Firebase
+ * rejects, the coming-soon screen.
+ */
+function forgetAccountData(): void {
+  void clearSaved('league:');
+  import('./league.store').then(({ useLeagueStore }) => {
+    useLeagueStore.getState().setLeagues([]);
+    useLeagueStore.getState().setCurrentLeague(null);
+    useLeagueStore.getState().forgetSavedMembers();
+  });
+  import('./team.store').then(({ useTeamStore }) => {
+    useTeamStore.getState().resetTeamState();
+  });
+  import('./chat.store').then(({ useChatStore }) => {
+    useChatStore.getState().clearChatState();
+  });
+  // F-120: league leaderboards read this session must not be served to the next account
+  import('../simple/hooks/useRoundReport').then(({ clearRoundReportCache }) => clearRoundReportCache());
+}
+useAuthStore.subscribe((s, prev) => { if (prev.user && s.user?.id !== prev.user.id) forgetAccountData(); });

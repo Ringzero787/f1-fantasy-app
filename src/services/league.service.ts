@@ -25,6 +25,7 @@ import { db, functions, httpsCallable } from '../config/firebase';
 import { approvalCap } from '../simple/grid/charter';
 import { isUnreachable } from '../store/connection.store';
 import { saveLeagueTeams } from './leagueTeamsSaved';
+import { savedEpoch } from '../utils/savedCopy';
 import {
   INVITE_CODE_LENGTH,
   INVITE_EXPIRY_DAYS,
@@ -323,6 +324,7 @@ export const leagueService = {
   async getLeagueMembers(leagueId: string): Promise<LeagueMember[]> {
     const membersCollection = collection(db, 'leagues', leagueId, 'members');
     const q = query(membersCollection, orderBy('totalPoints', 'desc'), limit(100));
+    const since = savedEpoch();
     const snapshot = await getDocsFromServer(q); // F-216: never an offline "empty"
 
     // Filter out pending members (undefined status = approved for backward compat)
@@ -345,7 +347,7 @@ export const leagueService = {
         where('leagueId', '==', leagueId)
       );
       const teamsSnapshot = await getDocsFromServer(teamsQuery);
-      saveLeagueTeams(leagueId, teamsSnapshot.docs.map((d) => ({ id: d.id, data: d.data() })));
+      saveLeagueTeams(leagueId, teamsSnapshot.docs.map((d) => ({ id: d.id, data: d.data() })), since);
       const teamsByUserId = new Map<string, { name: string; avatarUrl?: string }>();
       teamsSnapshot.docs.forEach((doc) => {
         const data = doc.data();
@@ -384,6 +386,7 @@ export const leagueService = {
     const membersCollection = collection(db, 'leagues', leagueId, 'members');
     const q = query(membersCollection, orderBy('totalPoints', 'desc'), limit(100));
 
+    const since = savedEpoch();
     // Cache team data so we don't re-fetch on every snapshot
     let teamCache: Map<string, { name: string; avatarUrl?: string }> | null = null;
 
@@ -406,7 +409,7 @@ export const leagueService = {
             where('leagueId', '==', leagueId)
           );
           const teamsSnapshot = await getDocsFromServer(teamsQuery);
-          saveLeagueTeams(leagueId, teamsSnapshot.docs.map((d) => ({ id: d.id, data: d.data() })));
+          saveLeagueTeams(leagueId, teamsSnapshot.docs.map((d) => ({ id: d.id, data: d.data() })), since);
           teamCache = new Map();
           teamsSnapshot.docs.forEach((d) => {
             const data = d.data();

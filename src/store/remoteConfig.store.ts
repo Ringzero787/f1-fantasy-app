@@ -170,7 +170,7 @@ function scheduleRetry(get: () => RemoteConfigState): void {
   const delay = RETRY_DELAYS_MS[Math.min(retryIndex++, RETRY_DELAYS_MS.length - 1)];
   retryTimer = setTimeout(() => {
     retryTimer = null;
-    if (!get().liveComplete) void get().initialize();
+    if (!get().liveComplete || useConnectionStore.getState().offline) void get().initialize();
   }, delay);
 }
 
@@ -217,7 +217,7 @@ async function hydrateSaved(set: (p: Partial<RemoteConfigState>) => void, get: (
   // liveComplete and lastFetched stay as they are: a saved copy is never a reason not to fetch
   set({
     config: c.config, appConfig: c.appConfig, drivers: c.drivers, constructors: c.constructors,
-    races: c.races.map((r) => ({ ...r, schedule: parseScheduleDates(r.schedule) })),
+    races: c.races.map((r) => ({ ...r, schedule: parseScheduleDates(Object.keys(r.schedule ?? {}).length ? r.schedule : null) })),
     teamColors: c.teamColors ?? TEAM_COLORS, racesLive: true, driversLive: true, constructorsLive: true,
   });
   if (useConnectionStore.getState().lastServerAt == null) useConnectionStore.setState({ lastServerAt: c.at });
@@ -280,3 +280,10 @@ async function runInitialize(set: (p: Partial<RemoteConfigState>) => void, get: 
     // a signed-in fetch that failed still counts: the recap must not wait forever offline
     set({ fetchedSignedIn: signedIn || get().fetchedSignedIn });
 }
+
+// F-216: any read that finds the server unreachable starts the retry, which is what notices the signal is back
+useConnectionStore.subscribe((s, prev) => {
+  if (!s.offline || prev.offline) return;
+  if (!retryTimer) retryIndex = 0;
+  scheduleRetry(useRemoteConfigStore.getState);
+});

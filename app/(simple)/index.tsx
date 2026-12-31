@@ -51,6 +51,10 @@ export default function SimpleMainScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- on the change only
   }, [offline]);
 
+  // F-216: the saved season can be last year's until the server answers
+  const seasonId = useRemoteConfigStore((s) => s.getCurrentSeasonId());
+  useEffect(() => { fetchLastRaceScores(true); }, [seasonId, fetchLastRaceScores]);
+
   // A join deep link lands on the LEAGUE tab and opens the join form with the code.
   useEffect(() => {
     if (!params.join) return;

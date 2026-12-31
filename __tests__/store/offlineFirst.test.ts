@@ -22,11 +22,13 @@ jest.mock('expo-crypto', () => ({}));
 const fetchAll = jest.fn();
 jest.mock('../../src/services/remoteConfig.service', () => ({ remoteConfigService: { getDefaults: () => ({ totalRounds: 0 }), fetchAll: () => fetchAll() } }));
 
+import { onAuthStateChanged as fbAuthChanged } from 'firebase/auth';
+import { authService } from '../../src/services/auth.service';
 import { leagueService } from '../../src/services/league.service';
 import { savedMemberTeam } from '../../src/services/leagueTeamsSaved';
 import { freshnessLabel, isUnreachable, useConnectionStore } from '../../src/store/connection.store';
-import { resetRemoteConfigRetry, useRemoteConfigStore } from '../../src/store/remoteConfig.store';
-import { clearSaved, readSaved, writeSaved } from '../../src/utils/savedCopy';
+import { RETRY_DELAYS_MS, resetRemoteConfigRetry, useRemoteConfigStore } from '../../src/store/remoteConfig.store';
+import { clearSaved, keepOnlyLeagues, readSaved, writeSaved } from '../../src/utils/savedCopy';
 import { hasSavedSession } from '../../src/utils/savedSession';
 
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); await new Promise((r) => setImmediate(r)); };
@@ -112,6 +114,61 @@ describe('leagues', () => {
     await clearSaved('league:');
     expect(await savedMemberTeam('L1', 'u2')).toBeNull();
     expect(disk.has('saved:config')).toBe(true);
+  });
+});
+
+describe('copies are not written back after they were forgotten', () => {
+  it('a standings read that ends after sign-out saves nothing', async () => {
+    let answer!: (v: unknown) => void;
+    getDocsFromServer
+      .mockResolvedValueOnce({ empty: false, docs: [{ id: 'u2', data: () => ({ userId: 'u2' }) }] })
+      .mockReturnValueOnce(new Promise((r) => { answer = r; }));
+    const read = leagueService.getLeagueMembers('L9');
+    await flush();
+    await clearSaved('league:');
+    answer({ empty: false, docs: [{ id: 't2', data: () => ({ userId: 'u2', name: 'Apex' }) }] });
+    await read; await flush();
+    expect([...disk.keys()].filter((k) => k.includes('L9'))).toEqual([]);
+  });
+  it('leagues no longer in the list lose their copies, the others keep theirs', async () => {
+    await writeSaved('league:A:teams', []); await writeSaved('league:B:teams', []); await writeSaved('league:B:result:r1', {});
+    await keepOnlyLeagues(['A']);
+    expect([...disk.keys()].filter((k) => k.startsWith('saved:league:'))).toEqual(['saved:league:A:teams']);
+    expect(disk.has('saved:config')).toBe(true);
+  });
+});
+
+describe('getting back online', () => {
+  it('any unreachable read starts the retry, though the config had loaded, and it ends when the server answers', async () => {
+    jest.useFakeTimers();
+    try {
+      fetchAll.mockReset(); fetchAll.mockResolvedValue(good);
+      useRemoteConfigStore.setState({ liveComplete: true });
+      useConnectionStore.setState({ offline: false });
+      useConnectionStore.getState().unreachable();
+      await jest.advanceTimersByTimeAsync(RETRY_DELAYS_MS[0]);
+      expect(fetchAll).toHaveBeenCalledTimes(1);
+      expect(useConnectionStore.getState().offline).toBe(false);
+      await jest.advanceTimersByTimeAsync(10 * 60_000);
+      expect(fetchAll).toHaveBeenCalledTimes(1);
+    } finally { jest.useRealTimers(); }
+  });
+});
+
+describe('who Firebase says is signed in', () => {
+  const run = async (fbUser: unknown, saved: (uid: string) => unknown) => {
+    const cb = jest.fn();
+    authService.onAuthStateChanged(cb, saved as never);
+    await (fbAuthChanged as jest.Mock).mock.calls.at(-1)[1](fbUser);
+    return cb;
+  };
+  it('an unreadable profile keeps the saved one; signed out is signed out', async () => {
+    const spy = jest.spyOn(authService, 'getUserProfile').mockRejectedValue(unavailable);
+    const me = { id: 'u1' };
+    expect(await run({ uid: 'u1' }, () => me)).toHaveBeenCalledWith(me);
+    expect(await run(null, () => me)).toHaveBeenCalledWith(null);
+    expect(await run({ uid: 'someone-gone' }, () => me)).not.toHaveBeenCalled();
+    spy.mockRestore();
   });
 });
 

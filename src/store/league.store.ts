@@ -6,6 +6,7 @@ import type { League, LeagueMember, CreateLeagueForm, LeagueSettings } from '../
 import { leagueService } from '../services/league.service';
 import { isUnreachable, useConnectionStore } from './connection.store';
 import { useAuthStore } from './auth.store';
+import { clearSaved, keepOnlyLeagues } from '../utils/savedCopy';
 import { useTeamStore } from './team.store';
 import { useRemoteConfigStore } from './remoteConfig.store';
 import { errorLogService } from '../services/errorLog.service';
@@ -44,6 +45,14 @@ function generateInviteCode(): string {
 // Demo leagues for demo mode - use timestamp to avoid ID collisions across sessions
 let demoLeagueIdCounter = Date.now();
 
+/** F-216: true once the account that began a read has gone; its answer must then be dropped. */
+function accountGuard(): () => boolean {
+  const uid = useAuthStore.getState().user?.id;
+  return () => useAuthStore.getState().user?.id !== uid;
+}
+const only = <T,>(byLeague: Record<string, T>, keep: (id: string) => boolean): Record<string, T> =>
+  Object.fromEntries(Object.entries(byLeague).filter(([id]) => keep(id)));
+
 interface LeagueState {
   leagues: League[];
   currentLeague: League | null;
@@ -74,7 +83,8 @@ interface LeagueState {
   setError: (error: string | null) => void;
 
   // League actions
-  loadUserLeagues: (userId: string) => Promise<void>;
+  /** true when the server answered; false keeps the old list */
+  loadUserLeagues: (userId: string) => Promise<boolean>;
   loadLeague: (leagueId: string) => Promise<void>;
   loadLeagueMembers: (leagueId: string, force?: boolean) => Promise<void>;
   subscribeToLeagueMembers: (leagueId: string) => () => void;
@@ -139,7 +149,7 @@ export const useLeagueStore = create<LeagueState>()(
 
   setLeagues: (leagues) => set({ leagues }),
   setCurrentLeague: (league) => set({ currentLeague: league }),
-  forgetSavedMembers: () => set({ members: [], membersByLeague: {}, membersLastFetched: {}, pendingLeagueIds: [] }),
+  forgetSavedMembers: () => set({ members: [], membersByLeague: {}, membersLastFetched: {}, pendingLeagueIds: [], isLoading: false, isRefreshingMembers: false, error: null }),
   setRecentlyCreatedLeague: (league) => set({ recentlyCreatedLeague: league }),
   setMembers: (members) => {
     const leagueId = get().currentLeague?.id;
@@ -171,12 +181,13 @@ export const useLeagueStore = create<LeagueState>()(
     // away and refreshes underneath. isLoading (which gates the standings
     // spinner) only flips when there is nothing to show yet.
     const hasCached = get().leagues.length > 0;
+    const accountGone = accountGuard();
     set({ isLoading: !hasCached, error: null });
     try {
       if (isDemoMode) {
         // In demo mode, just return the current leagues from store
         set({ isLoading: false });
-        return;
+        return true;
       }
 
       const leagues = await leagueService.getUserLeagues(userId);
@@ -193,18 +204,28 @@ export const useLeagueStore = create<LeagueState>()(
       }));
       const pendingIds = pendingChecks.filter((id): id is string => !!id);
 
-      set({ leagues, pendingLeagueIds: pendingIds, isLoading: false });
+      if (accountGone()) return false;
+      const ids = leagues.map((l) => l.id);
+      const mine = (id: string) => ids.includes(id);
+      set({
+        leagues, pendingLeagueIds: pendingIds, isLoading: false,
+        membersByLeague: only(get().membersByLeague, mine), membersLastFetched: only(get().membersLastFetched, mine),
+      });
+      void keepOnlyLeagues(ids);
       useConnectionStore.getState().reached();
 
       // Load pending counts for leagues this user owns
       get().loadPendingCountsForOwnedLeagues(userId);
+      return true;
     } catch (error) {
+      if (accountGone()) return false;
       const message = error instanceof Error ? error.message : 'Failed to load leagues';
       // F-216: unreachable is not an error to show: the saved list stays and the screen says OFFLINE
       const offline = isUnreachable(error);
       if (offline) useConnectionStore.getState().unreachable();
       else errorLogService.logError('loadUserLeagues', error);
       set({ error: offline && get().leagues.length > 0 ? null : message, isLoading: false });
+      return false;
     }
   },
 
@@ -270,6 +291,7 @@ export const useLeagueStore = create<LeagueState>()(
   },
 
   loadLeagueMembers: async (leagueId, force) => {
+    const accountGone = accountGuard();
     const isDemoMode = useAuthStore.getState().isDemoMode;
 
     // Short cache: skip re-fetch if loaded recently
@@ -404,6 +426,8 @@ export const useLeagueStore = create<LeagueState>()(
       }
 
       const members = await leagueService.getLeagueMembers(leagueId);
+      if (accountGone()) return;
+      useConnectionStore.getState().reached();
       set({
         members,
         isLoading: false,
@@ -413,7 +437,9 @@ export const useLeagueStore = create<LeagueState>()(
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to load members';
-      errorLogService.logError('loadLeagueMembers', error);
+      if (accountGone()) return;
+      if (isUnreachable(error)) useConnectionStore.getState().unreachable();
+      else errorLogService.logError('loadLeagueMembers', error);
       // Keep whatever is on screen. Surfacing an error over stale-but-valid
       // standings is worse than quietly leaving them up; the next refresh or a
       // pull-to-refresh will correct it.
@@ -445,9 +471,11 @@ export const useLeagueStore = create<LeagueState>()(
     // league's table under this league's name.
     set({ members: get().membersByLeague[leagueId] ?? [], isRefreshingMembers: true });
 
+    const accountGone = accountGuard();
     const unsubscribe = leagueService.subscribeToLeagueMembers(
       leagueId,
       (members) => {
+        if (accountGone()) return;
         set({
           members,
           isLoading: false,
@@ -687,8 +715,12 @@ export const useLeagueStore = create<LeagueState>()(
         });
       } else {
         await leagueService.leaveLeague(leagueId, userId);
+        void clearSaved(`league:${leagueId}:`);
         const { leagues, pendingLeagueIds } = get();
+        const others = (id: string) => id !== leagueId;
         set({
+          membersByLeague: only(get().membersByLeague, others),
+          membersLastFetched: only(get().membersLastFetched, others),
           leagues: leagues.filter((l) => l.id !== leagueId),
           pendingLeagueIds: pendingLeagueIds.filter(id => id !== leagueId),
           currentLeague: null,
