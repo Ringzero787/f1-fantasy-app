@@ -4,7 +4,8 @@
  * refuse it — and nothing the client sends about chance, multiplier or reward is read.
  */
 import { collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, updateDoc, where } from 'firebase/firestore';
-import { db, functions, httpsCallable } from '../config/firebase';
+import { db } from '../config/firebase';
+import { playerCallable } from './playerCall';
 import { toCall, toLiveDoc, toMenu, type LivePositionsDoc, type ActivityEntry, type Availability, type BoardCall, type MenuPrediction, type MoonshotCall, type MoonshotQuote, type PredictionType, type StakeCurrency } from '../simple/grid/moonshot';
 
 export { callableMessage, toCall } from '../simple/grid/moonshot';
@@ -45,11 +46,11 @@ export interface QuoteRequest {
 
 type MenuWire = Omit<MoonshotMenu, 'current'> & { current: (Record<string, unknown> & { id: string }) | null };
 
-const callMenu = httpsCallable<{ teamId: string; raceId: string; driverId: string }, MenuWire>(functions, 'moonshotMenu');
-const callQuote = httpsCallable<QuoteRequest, MoonshotQuote>(functions, 'moonshotQuote');
-const callConfirm = httpsCallable<{ quoteId: string }, { moonshotId: string; tokensLeft: number }>(functions, 'moonshotConfirm');
-const callCancel = httpsCallable<{ moonshotId: string }, { cancelled: boolean }>(functions, 'moonshotCancel');
-const callBoard = httpsCallable<{ leagueId: string; raceId: string }, { raceId: string; calls: Array<Record<string, unknown> & { id: string }>; lockedCount: number }>(functions, 'moonshotLeagueBoard');
+const callMenu = playerCallable<{ teamId: string; raceId: string; driverId: string }, MenuWire>('moonshotMenu');
+const callQuote = playerCallable<QuoteRequest, MoonshotQuote>('moonshotQuote');
+const callConfirm = playerCallable<{ quoteId: string }, { moonshotId: string; tokensLeft: number }>('moonshotConfirm');
+const callCancel = playerCallable<{ moonshotId: string }, { cancelled: boolean }>('moonshotCancel');
+const callBoard = playerCallable<{ leagueId: string; raceId: string }, { raceId: string; calls: Array<Record<string, unknown> & { id: string }>; lockedCount: number }>('moonshotLeagueBoard');
 
 const toActivity = (id: string, d: Record<string, unknown>): ActivityEntry => ({
   id,

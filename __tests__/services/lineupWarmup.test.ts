@@ -7,7 +7,9 @@ const callables: Record<string, jest.Mock> = {};
 jest.mock('../../src/config/firebase', () => ({
   db: {},
   functions: {},
-  httpsCallable: (_f: unknown, name: string) => (...args: unknown[]) => callables[name](...args),
+  // F-218: the shared function runs the action of that name
+  httpsCallable: (_f: unknown, name: string) => (...args: unknown[]) => (name === 'playerCall'
+    ? callables[(args[0] as { action: string }).action]((args[0] as { data?: unknown }).data) : callables[name](...args)),
 }));
 jest.mock('firebase/firestore', () => ({
   collection: jest.fn(), doc: jest.fn(), query: jest.fn(), where: jest.fn(), limit: jest.fn(), orderBy: jest.fn(),

@@ -107,7 +107,7 @@ test('the app saves in one call from the copy on the phone, with the single move
   assert.equal(sender.split('teamService.applyLineup(').length, 2);
   assert.match(sender, /saveId: d\.saveId, expect: d\.expect/);
   const svc = fs.readFileSync(path.join(root, 'src', 'services', 'team.service.ts'), 'utf8');
-  assert.match(svc, /httpsCallable\(functions, 'applyLineupSecure', \{ timeout: 20_000 \}\)/);
+  assert.match(svc, /playerCallable\('applyLineupSecure', \{ timeout: 20_000 \}\)/);
   const ops = fs.readFileSync(path.join(__dirname, '..', 'src', 'teams', 'teamOperations.ts'), 'utf8');
   assert.match(ops, /tx\.set\(teamRef, updateData, \{ mergeFields: Object\.keys\(updateData\) \}\)/);
   // F-184: and one warm instance, because the Save button is the call a player makes minutes before the lock.
