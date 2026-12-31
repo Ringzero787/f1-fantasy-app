@@ -9,7 +9,7 @@ jest.mock('../../src/services/remoteConfig.service', () => ({
 }));
 
 import { remoteConfigService } from '../../src/services/remoteConfig.service';
-import {
+import { heldConstructors, heldDrivers,
   useRemoteConfigStore, mergeLive, resetRemoteConfigRetry, shouldRefresh, REFRESH_AFTER_MS, RETRY_DELAYS_MS, RETRY_FLOOR_MS,
 } from '../../src/store/remoteConfig.store';
 import { demoRaces, demoDrivers } from '../../src/data/demoData';
@@ -55,6 +55,19 @@ describe('store fetch', () => {
     expect(s.racesLive).toBe(true);
     expect(s.drivers).toEqual([{ id: 'd' }]);
     expect(s.liveComplete).toBe(false);
+  });
+
+  it('F-215: the picker keeps the server lists after a failed refresh, and has none before the first good one', async () => {
+    useRemoteConfigStore.setState({ driversLive: false, constructorsLive: false });
+    expect(heldDrivers(useRemoteConfigStore.getState())).toBeNull();
+    expect(heldConstructors(useRemoteConfigStore.getState())).toBeNull();
+    fetchAll.mockResolvedValueOnce(live(liveRaces));
+    await useRemoteConfigStore.getState().initialize();
+    fetchAll.mockResolvedValueOnce(live([], [], []));
+    await useRemoteConfigStore.getState().initialize();
+    expect(useRemoteConfigStore.getState().liveComplete).toBe(false);
+    expect(heldDrivers(useRemoteConfigStore.getState())).toEqual([{ id: 'd' }]);
+    expect(heldConstructors(useRemoteConfigStore.getState())).toHaveLength(1);
   });
 
   it('a first fetch with no races stays on bundled data, not live, and retries', async () => {

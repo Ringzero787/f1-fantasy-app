@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useRemoteConfigStore } from '../store/remoteConfig.store';
+import { heldDrivers, useRemoteConfigStore } from '../store/remoteConfig.store';
 import { driverService } from '../services/driver.service';
 import { useAuthStore } from '../store/auth.store';
 import { useAdminStore } from '../store/admin.store';
@@ -106,7 +106,9 @@ export function useDrivers(filter?: DriverFilter) {
 
   // F-215: the config store already holds the server's drivers. While this query runs (or when it
   // fails) show those rather than a spinner; the bundled list is only for a phone that has neither.
-  const held = useRemoteConfigStore((state) => (state.liveComplete ? state.drivers : null));
+  const held = useRemoteConfigStore(heldDrivers);
+  // read when a fetch fails, not when it began: the config may have loaded in between
+  const heldNow = () => (filter ? null : heldDrivers(useRemoteConfigStore.getState()));
 
   // Add current-season points and apply price updates to drivers
   const addSeasonPointsAndPrices = (drivers: Driver[], sortFilter?: DriverFilter) => {
@@ -171,14 +173,16 @@ export function useDrivers(filter?: DriverFilter) {
           ? await driverService.getDriversFiltered(filter)
           : await driverService.getAllDrivers();
         if (firestoreData.length === 0) {
-          if (!filter && held) return addSeasonPointsAndPrices(held.filter((d) => d.isActive));
+          const kept = heldNow();
+          if (kept) return addSeasonPointsAndPrices(kept.filter((d) => d.isActive));
           console.log('Firestore empty, using demo drivers');
           const drivers = filter ? getDemoDriversFiltered(filter) : getDemoDrivers();
           return addSeasonPointsAndPrices(drivers, filter);
         }
         return addSeasonPointsAndPrices(firestoreData, filter);
       } catch (error) {
-        if (!filter && held) return addSeasonPointsAndPrices(held.filter((d) => d.isActive));
+        const kept = heldNow();
+        if (kept) return addSeasonPointsAndPrices(kept.filter((d) => d.isActive));
         console.log('Firestore error, using demo drivers:', error);
         const drivers = filter ? getDemoDriversFiltered(filter) : getDemoDrivers();
         return addSeasonPointsAndPrices(drivers, filter);

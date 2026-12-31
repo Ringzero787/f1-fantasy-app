@@ -141,7 +141,7 @@ export const teamService = {
     const res = await callCreateTeam({ name: teamName, leagueId });
     const raw = res.data as Record<string, unknown>;
     const id = typeof raw.id === 'string' ? raw.id : typeof raw.teamId === 'string' ? raw.teamId : '';
-    const team = teamFromCallable({ ...raw, id, userId, leagueId, name: teamName, drivers: raw.drivers ?? [] }, id);
+    const team = teamFromCallable({ ...raw, id, userId, leagueId, name: typeof raw.name === 'string' && raw.name ? raw.name : teamName, drivers: raw.drivers ?? [] }, id);
     if (!team) throw new Error('Failed to create team');
     return team;
   },

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useRemoteConfigStore } from '../store/remoteConfig.store';
+import { heldConstructors, useRemoteConfigStore } from '../store/remoteConfig.store';
 import { constructorService } from '../services/constructor.service';
 import { useAuthStore } from '../store/auth.store';
 import { useAdminStore } from '../store/admin.store';
@@ -43,8 +43,8 @@ export function useConstructors() {
   // F-215: the count alone missed a price change, so the picker could keep the old prices for minutes
   const priceSum = Object.values(constructorPrices).reduce((sum, p) => sum + (p?.currentPrice ?? 0), 0);
   // F-215: as in useDrivers — the server's list the phone already holds, before any spinner
-  const held = useRemoteConfigStore((state) => (state.liveComplete ? state.constructors : null));
-  const fromHeld = () => (held ? addSeasonPointsAndPrices(held.filter((c) => c.isActive).sort((a, b) => b.price - a.price)) : undefined);
+  const held = useRemoteConfigStore(heldConstructors);
+  const fromHeld = (list = held) => (list ? addSeasonPointsAndPrices(list.filter((c) => c.isActive).sort((a, b) => b.price - a.price)) : undefined);
 
   const addSeasonPointsAndPrices = (constructors: Constructor[]) => {
     return constructors.map(c => {
@@ -72,7 +72,7 @@ export function useConstructors() {
         // Try Firestore first, fall back to demo data if empty
         const firestoreData = await constructorService.getAllConstructors();
         if (firestoreData.length === 0) {
-          const kept = fromHeld();
+          const kept = fromHeld(heldConstructors(useRemoteConfigStore.getState())); // as it is now, not when the fetch began
           if (kept) return kept;
           console.log('Firestore empty, using demo constructors');
           const constructors = [...demoConstructors].sort((a, b) => b.price - a.price);
@@ -80,7 +80,7 @@ export function useConstructors() {
         }
         return addSeasonPointsAndPrices(firestoreData);
       } catch (error) {
-        const kept = fromHeld();
+        const kept = fromHeld(heldConstructors(useRemoteConfigStore.getState())); // as it is now, not when the fetch began
         if (kept) return kept;
         console.log('Firestore error, using demo constructors:', error);
         const constructors = [...demoConstructors].sort((a, b) => b.price - a.price);

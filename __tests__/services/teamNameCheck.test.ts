@@ -62,6 +62,11 @@ describe('team name availability', () => {
     expect(getDocs).not.toHaveBeenCalled();
   });
 
+  it('F-215: the team carries the name the server saved, not the one typed', async () => {
+    callables.createTeamSecure.mockResolvedValue({ data: { teamId: 't9', name: 'Apex X', drivers: [] } });
+    expect((await teamService.createTeam('u1', null, 'Apex   X')).name).toBe('Apex X');
+  });
+
   it('the naming screen warms the server at most once in five minutes and never throws', async () => {
     callables.createTeamSecure.mockRejectedValue(new Error('offline'));
     expect(teamService.warmCreateTeam(10_000_000)).toBe(true);
