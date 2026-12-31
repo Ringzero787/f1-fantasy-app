@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSimpleTheme } from '../hooks/useSimpleTheme';
 import { useLineupDraftStore } from '../../store/lineupDraft.store';
 import { MonoLabel } from './GridBits';
@@ -12,7 +12,8 @@ export function GridDraftBanner({ draft, nowMs, onEdit, style }: { draft: Lineup
   const { colors, family, scaled } = useSimpleTheme();
   const n = draftNotice(draft, nowMs);
   const store = useLineupDraftStore.getState();
-  const act = { send: () => store.sendAtNewPrices(draft.teamId), retry: () => store.retry(draft.teamId), edit: onEdit, discard: () => store.discard(draft.teamId) };
+  const discard = async () => { if (await store.discard(draft.teamId)) Alert.alert('Already saved', 'This lineup had reached the server before you discarded it. Edit your team to change it.'); };
+  const act = { send: () => store.sendAtNewPrices(draft.teamId), retry: () => store.retry(draft.teamId), edit: onEdit, discard: () => { void discard(); } };
   if (n.busy) {
     return (
       <View testID="grid-draft" accessible accessibilityLiveRegion="polite" accessibilityLabel={n.title} style={[{ flexDirection: 'row', alignItems: 'center', gap: 8 }, style]}>

@@ -14,7 +14,7 @@ import { useTeamStore, isDriverLockedOut } from '../../store/team.store';
 import { useAuthStore } from '../../store/auth.store';
 import { teamService } from '../../services/team.service';
 import { useLineupDraftStore } from '../../store/lineupDraft.store';
-import { samePending, type DraftEntry } from './lineupDraft';
+import { isOnItsWay, samePending, type DraftEntry } from './lineupDraft';
 import { useAdminStore } from '../../store/admin.store';
 import { useRemoteConfigStore } from '../../store/remoteConfig.store';
 import { useRaceScoresStore } from '../../store/raceScores.store';
@@ -133,7 +133,9 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
 
   // (Re)seed the pending lineup when the team loads or changes identity.
   // F-217: from the lineup they saved last when the server has not confirmed it, so an edit builds on it
-  const draft = useLineupDraftStore((s) => (team ? s.drafts[team.id] : undefined));
+  const kept = useLineupDraftStore((s) => (team ? s.drafts[team.id] : undefined));
+  // one made for a lock that has passed is not where the next round starts
+  const draft = kept && (kept.expect.before === null || now.getTime() < kept.expect.before) ? kept : undefined;
   const [seededFor, setSeededFor] = useState<string | null>(null);
   useEffect(() => {
     if (current && team && seededFor !== team.id) {
@@ -390,7 +392,7 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
   }, [plan, pending, current, team, allDrivers, allConstructors, lockoutInfo.lockTime]);
 
   // F-217: with a lineup on its way, what counts as a change is a change from that one
-  const onItsWay = draft && (draft.state === 'sending' || draft.state === 'waiting') ? draft : null;
+  const onItsWay = isOnItsWay(draft, now.getTime()) ? draft : null;
   const changed = onItsWay && pending ? !samePending(pending, onItsWay.pending) : !!plan?.changed;
   const save = onItsWay && !locked && !changed ? { label: 'LINEUP SAVED', ready: false }
     : onItsWay && !locked && changed && !plan?.changed ? { label: 'SAVE LINEUP', ready: true } : saveLabel(plan ?? { sells: [], buys: [], budgetBefore: 0, budgetAfter: 0, changed: false, complete: false, missingDrivers: TEAM_SIZE, missingConstructor: true }, locked);

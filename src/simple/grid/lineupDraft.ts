@@ -107,6 +107,12 @@ export function rebaseDraft(d: LineupDraft, team: FantasyTeam, options: DraftOpt
   return { ...d, ...moves, expect: { ...moves.expect, before: d.expect.before }, after: [] };
 }
 
+/** The draft with the prices the server quoted. `expect` keeps the old ones, which the notice shows beside them. */
+export function repriceDraft(d: LineupDraft, prices: Record<string, number>): Partial<LineupDraft> {
+  const over = (m: Record<string, DraftEntry>) => Object.fromEntries(Object.entries(m).map(([id, e]) => [id, id in prices ? { ...e, price: prices[id] } : e]));
+  return { state: 'prices', newPrices: prices, market: { drivers: over(d.market.drivers), constructors: over(d.market.constructors) } };
+}
+
 export const hasMoves = (p: LineupPlanInput): boolean => p.sellDrivers.length + p.buyDrivers.length > 0 || p.sellConstructor || !!p.buyConstructor;
 
 /** Is this earlier save of the player's own the last thing the server applied? */
@@ -146,7 +152,7 @@ export function draftNotice(d: LineupDraft, nowMs: number): DraftNotice {
   if (d.state === 'sending' || d.state === 'waiting') {
     if (passed) return { title: 'Not confirmed before the lock', body: 'This lineup had not reached the server when the lineup locked. We will check when you are back online.', busy: false, actions: ['discard'] };
     if (d.state === 'sending') return { title: 'Saving lineup', body: '', busy: true, actions: [] };
-    return { title: 'Saved on this phone', body: 'It counts once it is sent. That happens by itself when you are back online, if it is before the lock.', busy: false, actions: ['retry', 'discard'] };
+    return { title: 'Saved on this phone', body: 'It counts once it is sent. That happens by itself when you are back online, if lineups are still open. They can close up to an hour before the session.', busy: false, actions: ['retry', 'discard'] };
   }
   if (d.state === 'prices') {
     const name = (id: string) => (d.market.drivers[id] ?? d.market.constructors[id])?.name ?? id;

@@ -110,6 +110,8 @@ interface AdminState {
 
   // Load prices from server-side market cache (single doc read)
   loadMarketCache: () => Promise<boolean>;
+  /** F-217: prices the server just quoted; the market snapshot can be up to 30 minutes behind them */
+  applyServerPrices: (prices: Record<string, number>) => void;
 
   // Sync completed race IDs from Firestore so client lockout stays accurate
   syncCompletedRaces: () => Promise<void>;
@@ -523,6 +525,11 @@ export const useAdminStore = create<AdminState>()(
 
       // Load prices from server-side market cache (single doc read instead of 20+ individual reads).
       // Falls back to false if cache doesn't exist yet — caller should use existing individual-read methods.
+      applyServerPrices: (prices) => {
+        const over = (known: Record<string, PriceUpdate>) => Object.fromEntries(Object.entries(known).map(([id, p]) => [id, id in prices ? { ...p, currentPrice: prices[id] } : p]));
+        set({ driverPrices: over(get().driverPrices), constructorPrices: over(get().constructorPrices) });
+      },
+
       loadMarketCache: async () => {
         try {
           const snapshot = await getMarketSnapshot();

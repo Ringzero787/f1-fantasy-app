@@ -18,6 +18,8 @@ import { AppUpdateGate } from '../src/components/AppUpdateGate';
 import { ComingSoonGate } from '../src/components/ComingSoonGate';
 import { LaunchReveal } from '../src/simple/grid/LaunchReveal';
 import { useLayout } from '../src/hooks/useLayout';
+import { useAdminStore } from '../src/store/admin.store';
+import { useLineupDraftStore } from '../src/store/lineupDraft.store';
 import { useRemoteConfigStore } from '../src/store/remoteConfig.store';
 import { useAuthStore } from '../src/store/auth.store';
 import { useLastOpenAt } from '../src/hooks/useLastOpenAt';
@@ -82,7 +84,11 @@ export default function RootLayout() {
   // fetch again when the data is stale or incomplete (the calendar decides contract lengths and locks)
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void useRemoteConfigStore.getState().refresh();
+      if (state !== 'active') return;
+      void useRemoteConfigStore.getState().refresh();
+      // F-217: prices can have moved since the app was last in front, and a lineup may be waiting to go
+      const { isAuthenticated: signedIn, isDemoMode } = useAuthStore.getState();
+      if (signedIn && !isDemoMode) { void useAdminStore.getState().loadMarketCache(); useLineupDraftStore.getState().flush(); }
     });
     return () => sub.remove();
   }, []);

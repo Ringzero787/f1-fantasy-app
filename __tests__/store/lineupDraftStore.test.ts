@@ -13,10 +13,14 @@ const applyLineup = jest.fn(); const getUserTeamsFromServer = jest.fn();
 jest.mock('../../src/services/team.service', () => ({ teamService: { applyLineup: (...a: unknown[]) => applyLineup(...a), getUserTeamsFromServer: (...a: unknown[]) => getUserTeamsFromServer(...a) } }));
 jest.mock('../../src/services/errorLog.service', () => ({ errorLogService: { logError: jest.fn() } }));
 jest.mock('../../src/utils/appClient', () => ({ saveClientTag: () => ({ version: '1', platform: 'ios' }) }));
+const later: Array<() => void> = [];
 let user: { id: string } | null = { id: 'u' };
 jest.mock('../../src/store/auth.store', () => ({ useAuthStore: { getState: () => ({ user }) } }));
 const mockTeams = { userTeams: [] as unknown[], currentTeam: null as unknown, adoptTeam: (t: { id: string }) => { mockTeams.userTeams = [t]; mockTeams.currentTeam = t; }, loadUserTeams: jest.fn(async () => {}) };
 jest.mock('../../src/store/team.store', () => ({ useTeamStore: { getState: () => mockTeams } }));
+
+const loadMarketCache = jest.fn(async () => true); const applyServerPrices = jest.fn();
+jest.mock('../../src/store/admin.store', () => ({ useAdminStore: { getState: () => ({ loadMarketCache, applyServerPrices }) } }));
 
 import { useLineupDraftStore } from '../../src/store/lineupDraft.store';
 import { useConnectionStore } from '../../src/store/connection.store';
@@ -33,7 +37,8 @@ const lost = Object.assign(new Error('internal'), { code: 'functions/internal' }
 const refusal = (details?: object, message = 'no') => Object.assign(new Error(message), { code: 'functions/failed-precondition', details });
 
 beforeEach(() => {
-  disk.clear(); applyLineup.mockReset(); getUserTeamsFromServer.mockReset(); user = { id: 'u' }; auth.currentUser = { uid: 'u' };
+  jest.spyOn(global, 'setTimeout').mockImplementation(((f: () => void) => { later.push(f); return 0; }) as never);
+  later.length = 0; disk.clear(); applyLineup.mockReset(); getUserTeamsFromServer.mockReset(); user = { id: 'u' }; auth.currentUser = { uid: 'u' };
   mockTeams.adoptTeam(team(['a']));
   useLineupDraftStore.getState().forget();
   useConnectionStore.setState({ offline: false, lastServerAt: null });
@@ -55,6 +60,7 @@ it('is on the phone before the answer, and gone after it', async () => {
 });
 
 it('without signal it waits, survives a restart, and goes out with the same id when the signal returns', async () => {
+  getUserTeamsFromServer.mockRejectedValue(lost);
   applyLineup.mockRejectedValueOnce(lost);
   save(['b']); await flush();
   const id = draft().saveId;
@@ -74,6 +80,9 @@ it('a changed price asks; the player\'s yes sends the new price', async () => {
   applyLineup.mockRejectedValueOnce(refusal({ reason: 'prices', prices: { b: 215 } }));
   save(['b']); await flush();
   expect(draft()).toMatchObject({ state: 'prices', newPrices: { b: 215 } });
+  expect(draft().market.drivers.b.price).toBe(215); // so EDIT starts from the new price
+  expect(loadMarketCache).toHaveBeenCalled();
+  expect(applyServerPrices).toHaveBeenCalledWith({ b: 215 });
   useLineupDraftStore.getState().flush(); await flush();
   expect(applyLineup).toHaveBeenCalledTimes(1); // never by itself
   applyLineup.mockResolvedValueOnce(team(['b']));
@@ -108,6 +117,7 @@ it('a second save while the first is on its way follows it, from the roster the 
 });
 
 it('the reply was lost, the player changed their mind: the save that landed is found and undone', async () => {
+  getUserTeamsFromServer.mockRejectedValueOnce(lost);
   applyLineup.mockRejectedValueOnce(lost);
   save(['b']); await flush();
   const first = draft().saveId;
@@ -120,9 +130,30 @@ it('the reply was lost, the player changed their mind: the save that landed is f
 
 it('a server that is up but keeps failing is said to the player, not retried for ever', async () => {
   applyLineup.mockRejectedValue(lost);
+  getUserTeamsFromServer.mockResolvedValue([team(['a'])]);
   save(['b']); await flush();
-  for (let i = 0; i < 8; i++) { useConnectionStore.getState().reached(); await flush(); useLineupDraftStore.getState().flush(); await flush(); useConnectionStore.setState({ offline: false, lastServerAt: Date.now() }); }
+  expect(useConnectionStore.getState().offline).toBe(false); // the app is not offline
+  for (let i = 0; i < 8; i++) { later.splice(0).forEach((f) => f()); await flush(); }
   expect(draft()).toMatchObject({ state: 'failed', faults: 4 });
+  expect(applyLineup).toHaveBeenCalledTimes(4);
+});
+
+it('a lost reply is settled by reading the team: it landed, so nothing is sent again', async () => {
+  applyLineup.mockRejectedValueOnce(lost);
+  getUserTeamsFromServer.mockImplementation(async () => [team(['b'], draft()?.saveId ?? applyLineup.mock.calls[0][1].saveId)]);
+  save(['b']); await flush();
+  expect(draft()).toBeUndefined();
+  expect(applyLineup).toHaveBeenCalledTimes(1);
+  expect((mockTeams.currentTeam as FantasyTeam).drivers[0].driverId).toBe('b');
+});
+
+it('discarding one that had landed says so', async () => {
+  applyLineup.mockRejectedValueOnce(lost);
+  getUserTeamsFromServer.mockRejectedValueOnce(lost);
+  save(['b']); await flush();
+  getUserTeamsFromServer.mockResolvedValueOnce([team(['b'], draft().saveId)]);
+  expect(await useLineupDraftStore.getState().discard('t')).toBe(true);
+  expect(draft()).toBeUndefined();
 });
 
 it('is never sent as another account, and an answer after sign-out changes nothing', async () => {
