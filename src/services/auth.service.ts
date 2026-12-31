@@ -305,10 +305,20 @@ export const authService = {
   /**
    * Subscribe to auth state changes
    */
-  onAuthStateChanged(callback: (user: User | null) => void) {
+  // F-216: a profile that cannot be read keeps the saved one. The failure used to go unhandled, so
+  // the callback never ran and the app stayed on "Loading...".
+  onAuthStateChanged(callback: (user: User | null) => void, saved: (uid: string) => User | null = () => null) {
     return onAuthStateChanged(firebaseAuth, async (firebaseUser: FirebaseUser | null) => {
       if (firebaseUser) {
-        const profile = await this.getUserProfile(firebaseUser.uid);
+        let profile: User | null;
+        try {
+          profile = await this.getUserProfile(firebaseUser.uid);
+        } catch (e) {
+          console.warn('[auth] profile not read, using the saved one:', e);
+          profile = saved(firebaseUser.uid);
+        }
+        // a slow read must not sign back in an account that has since signed out
+        if (firebaseAuth.currentUser?.uid !== firebaseUser.uid) return;
         callback(profile);
       } else {
         callback(null);

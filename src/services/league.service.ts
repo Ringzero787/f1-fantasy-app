@@ -3,6 +3,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  getDocsFromServer,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -22,6 +23,8 @@ import {
 } from 'firebase/firestore';
 import { db, functions, httpsCallable } from '../config/firebase';
 import { approvalCap } from '../simple/grid/charter';
+import { isUnreachable } from '../store/connection.store';
+import { saveLeagueTeams } from './leagueTeamsSaved';
 import {
   INVITE_CODE_LENGTH,
   INVITE_EXPIRY_DAYS,
@@ -189,7 +192,9 @@ export const leagueService = {
         collectionGroup(db, 'members'),
         where('userId', '==', userId)
       );
-      const membershipSnapshot = await getDocs(membershipQuery);
+      // F-216: from the server or not at all. Offline, getDocs answers "empty" rather than failing,
+      // which read as "in no leagues" and replaced the saved list.
+      const membershipSnapshot = await getDocsFromServer(membershipQuery);
 
       if (membershipSnapshot.empty) {
         return [];
@@ -204,12 +209,13 @@ export const leagueService = {
       const leagues = await Promise.all(leagueIds.map((leagueId) => this.getLeagueById(leagueId)));
       return leagues.filter((league): league is League => !!league);
     } catch (error) {
+      if (isUnreachable(error)) throw error; // F-216: the caller keeps what it has
       // If collection group query fails (permissions/index), try alternate approach
       // Query leagues where user is owner as fallback
       console.log('Collection group query failed, trying fallback:', error);
       try {
         const ownerQuery = query(leaguesCollection, where('ownerId', '==', userId));
-        const ownerSnapshot = await getDocs(ownerQuery);
+        const ownerSnapshot = await getDocsFromServer(ownerQuery);
         return ownerSnapshot.docs.map((doc) => ({
           id: doc.id,
           ...doc.data(),
@@ -218,7 +224,7 @@ export const leagueService = {
         })) as League[];
       } catch (fallbackError) {
         console.log('Fallback query also failed:', fallbackError);
-        return [];
+        throw fallbackError; // F-216: "could not read" is not "in no leagues"
       }
     }
   },
@@ -317,7 +323,7 @@ export const leagueService = {
   async getLeagueMembers(leagueId: string): Promise<LeagueMember[]> {
     const membersCollection = collection(db, 'leagues', leagueId, 'members');
     const q = query(membersCollection, orderBy('totalPoints', 'desc'), limit(100));
-    const snapshot = await getDocs(q);
+    const snapshot = await getDocsFromServer(q); // F-216: never an offline "empty"
 
     // Filter out pending members (undefined status = approved for backward compat)
     const approved = snapshot.docs
@@ -338,7 +344,8 @@ export const leagueService = {
         collection(db, 'fantasyTeams'),
         where('leagueId', '==', leagueId)
       );
-      const teamsSnapshot = await getDocs(teamsQuery);
+      const teamsSnapshot = await getDocsFromServer(teamsQuery);
+      saveLeagueTeams(leagueId, teamsSnapshot.docs.map((d) => ({ id: d.id, data: d.data() })));
       const teamsByUserId = new Map<string, { name: string; avatarUrl?: string }>();
       teamsSnapshot.docs.forEach((doc) => {
         const data = doc.data();
@@ -381,6 +388,8 @@ export const leagueService = {
     let teamCache: Map<string, { name: string; avatarUrl?: string }> | null = null;
 
     const unsubscribe = onSnapshot(q, async (snapshot) => {
+      // F-216: offline, the first answer is an empty cache, not an empty league
+      if (snapshot.empty && snapshot.metadata?.fromCache) return;
       const approved = snapshot.docs
         .filter((d) => d.data().status !== 'pending')
         .map((d, index) => ({
@@ -396,7 +405,8 @@ export const leagueService = {
             collection(db, 'fantasyTeams'),
             where('leagueId', '==', leagueId)
           );
-          const teamsSnapshot = await getDocs(teamsQuery);
+          const teamsSnapshot = await getDocsFromServer(teamsQuery);
+          saveLeagueTeams(leagueId, teamsSnapshot.docs.map((d) => ({ id: d.id, data: d.data() })));
           teamCache = new Map();
           teamsSnapshot.docs.forEach((d) => {
             const data = d.data();

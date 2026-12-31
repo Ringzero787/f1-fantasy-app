@@ -2758,3 +2758,14 @@ features:
       - save
       - picker
       - latency
+  - id: F-216
+    name: "UC: the app opens from the phone and shows saved data offline"
+    summary: "Opens from the session saved on the phone while Firebase confirms it; drivers, prices, calendar, standings, members' lineups, race results and last scores are kept and drawn first; an unreachable server never replaces a saved copy; the screens say OFFLINE or how old the data is"
+    status: implemented
+    spec: .aidlc/specs/F-216.md
+    created_at: 2026-12-31
+    keywords:
+      - offline
+      - performance
+      - startup
+      - cache

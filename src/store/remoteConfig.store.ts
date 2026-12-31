@@ -6,6 +6,9 @@ import { TEAM_COLORS } from '../config/constants';
 import { firebaseAuth } from '../config/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 import { resolveSeasonId } from '../utils/season';
+import { readSaved, writeSaved } from '../utils/savedCopy';
+import { parseScheduleDates } from '../utils/raceSchedule';
+import { useConnectionStore } from './connection.store';
 
 interface RemoteConfigState {
   // Config
@@ -41,6 +44,8 @@ interface RemoteConfigState {
 
   // Actions
   initialize: () => Promise<void>;
+  /** F-216: fill the store from the copy saved on the phone, once, unless the server answered first */
+  hydrate: () => Promise<void>;
   refresh: () => Promise<void>;
 
   // Getters (convenience)
@@ -77,6 +82,8 @@ export const useRemoteConfigStore = create<RemoteConfigState>((set, get) => ({
     inflight = runInitialize(set, get).finally(() => { inflight = null; });
     return inflight;
   },
+
+  hydrate: () => (hydrating ??= hydrateSaved(set, get)),
 
   // F-130: `config/app` and `config/gameRules` are readable only when signed in. The startup fetch
   // can run before the session has been restored, in which case both fall back to defaults —
@@ -115,6 +122,7 @@ export const heldDrivers = (s: Pick<RemoteConfigState, 'drivers' | 'driversLive'
 export const heldConstructors = (s: Pick<RemoteConfigState, 'constructors' | 'constructorsLive'>): Constructor[] | null => (s.constructorsLive ? s.constructors : null);
 
 let inflight: Promise<void> | null = null;
+let hydrating: Promise<void> | null = null;
 
 /** F-179: how old the server data may get before a foreground or picker refresh fetches it again */
 export const REFRESH_AFTER_MS = 5 * 60 * 1000;
@@ -149,6 +157,7 @@ export function mergeLive<T>(fetched: T[], current: T[], currentLive: boolean, b
 
 /** F-179: tests only — forget a pending retry and the backoff position. */
 export function resetRemoteConfigRetry(): void {
+  hydrating = null;
   if (retryTimer) clearTimeout(retryTimer);
   retryTimer = null;
   retryIndex = 0;
@@ -156,8 +165,9 @@ export function resetRemoteConfigRetry(): void {
 }
 
 function scheduleRetry(get: () => RemoteConfigState): void {
-  if (retryTimer || retryIndex >= RETRY_DELAYS_MS.length) return;
-  const delay = RETRY_DELAYS_MS[retryIndex++];
+  // F-216: offline, keep asking at the longest delay; each try is what notices the signal is back
+  if (retryTimer || (retryIndex >= RETRY_DELAYS_MS.length && !useConnectionStore.getState().offline)) return;
+  const delay = RETRY_DELAYS_MS[Math.min(retryIndex++, RETRY_DELAYS_MS.length - 1)];
   retryTimer = setTimeout(() => {
     retryTimer = null;
     if (!get().liveComplete) void get().initialize();
@@ -179,8 +189,43 @@ function firebaseUser(): Promise<void> {
   });
 }
 
+/** F-216: what is kept on the phone. Bump the version when the shape changes: an old copy is then ignored. */
+const SAVED_KEY = 'config';
+const SAVED_VERSION = 1;
+interface SavedConfig {
+  v: number; at: number; config: GameConfig; appConfig: AppVersionConfig;
+  drivers: Driver[]; constructors: Constructor[]; races: Race[]; teamColors: RemoteConfigState['teamColors'];
+}
+
+/** This season's races only: the older ones are most of the size and no offline screen needs them. */
+function saveCopy(s: RemoteConfigState): void {
+  // config/app and config/gameRules are readable only signed in; defaults must not replace a real copy
+  if (!live.config || !live.appConfig) return;
+  const season = selectCurrentSeasonId(s);
+  const copy: SavedConfig = {
+    v: SAVED_VERSION, at: Date.now(), config: s.config, appConfig: s.appConfig, drivers: s.drivers,
+    constructors: s.constructors, races: s.races.filter((r) => String(r.seasonId) === season), teamColors: s.teamColors,
+  };
+  if (copy.races.length) void writeSaved(SAVED_KEY, copy);
+}
+
+async function hydrateSaved(set: (p: Partial<RemoteConfigState>) => void, get: () => RemoteConfigState): Promise<void> {
+  const c = await readSaved<SavedConfig>(SAVED_KEY);
+  if (!c || c.v !== SAVED_VERSION || !c.races?.length || !c.drivers?.length || !c.constructors?.length || !c.config || !c.appConfig) return;
+  if (get().racesLive) return; // the server answered first
+  live.drivers = live.constructors = live.config = live.appConfig = true;
+  // liveComplete and lastFetched stay as they are: a saved copy is never a reason not to fetch
+  set({
+    config: c.config, appConfig: c.appConfig, drivers: c.drivers, constructors: c.constructors,
+    races: c.races.map((r) => ({ ...r, schedule: parseScheduleDates(r.schedule) })),
+    teamColors: c.teamColors ?? TEAM_COLORS, racesLive: true, driversLive: true, constructorsLive: true,
+  });
+  if (useConnectionStore.getState().lastServerAt == null) useConnectionStore.setState({ lastServerAt: c.at });
+}
+
 async function runInitialize(set: (p: Partial<RemoteConfigState>) => void, get: () => RemoteConfigState): Promise<void> {
     set({ isLoading: true });
+    await get().hydrate();
     const signedIn = !!firebaseAuth.currentUser;
 
     try {
@@ -216,8 +261,13 @@ async function runInitialize(set: (p: Partial<RemoteConfigState>) => void, get: 
         isLoading: false,
         lastFetched: Date.now(),
       });
-      if (complete) retryIndex = 0;
-      else {
+      if (complete) {
+        retryIndex = 0;
+        useConnectionStore.getState().reached();
+        saveCopy(get());
+      } else {
+        // the lists are readable signed out, so none at all means the server was not reached
+        if (!data.races.length && !data.drivers.length && !data.constructors.length) useConnectionStore.getState().unreachable();
         console.warn('[RemoteConfig] Incomplete load (races/drivers/constructors missing); retrying');
         scheduleRetry(get);
       }

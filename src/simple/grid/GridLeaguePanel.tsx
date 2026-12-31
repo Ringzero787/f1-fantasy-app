@@ -6,6 +6,7 @@ import { useSimpleTeam } from '../hooks/useSimpleTeam';
 import { useAuthStore } from '../../store/auth.store';
 import { useLeagueStore } from '../../store/league.store';
 import { GridAvatar, MonoLabel, ScreenHeader } from './GridBits';
+import { GridFreshness } from './GridFreshness';
 import { rankStandings, playersCaption, type StandingsRow, type StandingsSort } from './standings';
 import { raceOptions, raceResultRows, teamLineWithWins, type LeagueRaceResultDoc } from './raceLeaderboard';
 import { useMoonshotStore } from '../../store/moonshot.store';
@@ -268,6 +269,7 @@ export const GridLeaguePanel = React.memo(function GridLeaguePanel() {
   return (
     <View style={{ flex: 1 }}>
       {header}
+      <GridFreshness style={{ paddingHorizontal: spacing.xl, marginTop: 8 }} />
       <View style={{ marginHorizontal: spacing.xl, marginTop: 22, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: colors.border, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <MonoLabel>POS · PLAYER</MonoLabel>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, flexShrink: 1, flexWrap: 'wrap', justifyContent: 'flex-end' }}>

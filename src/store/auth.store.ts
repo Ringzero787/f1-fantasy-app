@@ -4,16 +4,20 @@ import { secureStorage } from '../utils/secureStorage';
 import type { User } from '../types';
 import { authService } from '../services/auth.service';
 import { firebaseAuth } from '../config/firebase';
+import { isUnreachable } from './connection.store';
+import { clearSaved } from '../utils/savedCopy';
 
 // Check admin status from Firebase custom claims
-const checkIsAdmin = async (): Promise<boolean> => {
+// F-216: null when the server could not be asked; the flag then keeps its value (it only picks screens,
+// the server checks the claim itself). Reading that as "not admin" hid an admin's own team offline.
+const checkIsAdmin = async (): Promise<boolean | null> => {
   const currentUser = firebaseAuth.currentUser;
   if (!currentUser) return false;
   try {
     const tokenResult = await currentUser.getIdTokenResult(true);
     return tokenResult.claims.admin === true;
-  } catch {
-    return false;
+  } catch (e) {
+    return isUnreachable(e) ? null : false;
   }
 };
 
@@ -68,7 +72,7 @@ export const useAuthStore = create<AuthState>()(
           isLoading: false,
         });
         if (user) {
-          checkIsAdmin().then((isAdmin) => set({ isAdmin }));
+          checkIsAdmin().then((isAdmin) => { if (isAdmin !== null && get().user?.id === user.id) set({ isAdmin }); });
           set({ linkedProviders: authService.getLinkedProviders() });
         } else {
           set({ linkedProviders: [] });
@@ -83,7 +87,7 @@ export const useAuthStore = create<AuthState>()(
         set({ isLoading: true, error: null });
         try {
           const user = await authService.signIn({ email, password });
-          const isAdmin = await checkIsAdmin();
+          const isAdmin = (await checkIsAdmin()) === true;
           set({ user, isAuthenticated: true, isAdmin, isLoading: false, linkedProviders: authService.getLinkedProviders() });
         } catch (error) {
           const message = error instanceof Error ? error.message : 'Sign in failed';
@@ -96,7 +100,7 @@ export const useAuthStore = create<AuthState>()(
         set({ isLoading: true, error: null });
         try {
           const user = await authService.signInWithGoogle(idToken);
-          const isAdmin = await checkIsAdmin();
+          const isAdmin = (await checkIsAdmin()) === true;
           set({ user, isAuthenticated: true, isAdmin, isLoading: false, linkedProviders: authService.getLinkedProviders() });
         } catch (error) {
           const message = error instanceof Error ? error.message : 'Google sign in failed';
@@ -109,7 +113,7 @@ export const useAuthStore = create<AuthState>()(
         set({ isLoading: true, error: null });
         try {
           const user = await authService.signInWithApple(identityToken, nonce, displayName);
-          const isAdmin = await checkIsAdmin();
+          const isAdmin = (await checkIsAdmin()) === true;
           set({ user, isAuthenticated: true, isAdmin, isLoading: false, linkedProviders: authService.getLinkedProviders() });
         } catch (error) {
           const message = error instanceof Error ? error.message : 'Apple sign in failed';
@@ -122,7 +126,7 @@ export const useAuthStore = create<AuthState>()(
         set({ isLoading: true, error: null });
         try {
           const user = await authService.signInWithAmazon(customToken, profile);
-          const isAdmin = await checkIsAdmin();
+          const isAdmin = (await checkIsAdmin()) === true;
           set({ user, isAuthenticated: true, isAdmin, isLoading: false, linkedProviders: authService.getLinkedProviders() });
         } catch (error) {
           const message = error instanceof Error ? error.message : 'Amazon sign in failed';
@@ -140,7 +144,7 @@ export const useAuthStore = create<AuthState>()(
             confirmPassword: password,
             displayName,
           });
-          const isAdmin = await checkIsAdmin();
+          const isAdmin = (await checkIsAdmin()) === true;
           set({ user, isAuthenticated: true, isAdmin, isLoading: false, linkedProviders: authService.getLinkedProviders() });
         } catch (error) {
           const message = error instanceof Error ? error.message : 'Sign up failed';
@@ -172,7 +176,9 @@ export const useAuthStore = create<AuthState>()(
           import('./league.store').then(({ useLeagueStore }) => {
             useLeagueStore.getState().setLeagues([]);
             useLeagueStore.getState().setCurrentLeague(null);
+            useLeagueStore.getState().forgetSavedMembers();
           });
+          void clearSaved('league:');
           import('./team.store').then(({ useTeamStore }) => {
             useTeamStore.getState().resetTeamState();
           });

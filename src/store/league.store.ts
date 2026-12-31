@@ -4,6 +4,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { League, LeagueMember, CreateLeagueForm, LeagueSettings } from '../types';
 import { leagueService } from '../services/league.service';
+import { isUnreachable, useConnectionStore } from './connection.store';
 import { useAuthStore } from './auth.store';
 import { useTeamStore } from './team.store';
 import { useRemoteConfigStore } from './remoteConfig.store';
@@ -65,6 +66,8 @@ interface LeagueState {
   // Actions
   setLeagues: (leagues: League[]) => void;
   setCurrentLeague: (league: League | null) => void;
+  /** F-216: sign-out. The saved standings belong to the account that read them. */
+  forgetSavedMembers: () => void;
   setRecentlyCreatedLeague: (league: League | null) => void;
   setMembers: (members: LeagueMember[]) => void;
   setLoading: (loading: boolean) => void;
@@ -136,6 +139,7 @@ export const useLeagueStore = create<LeagueState>()(
 
   setLeagues: (leagues) => set({ leagues }),
   setCurrentLeague: (league) => set({ currentLeague: league }),
+  forgetSavedMembers: () => set({ members: [], membersByLeague: {}, membersLastFetched: {}, pendingLeagueIds: [] }),
   setRecentlyCreatedLeague: (league) => set({ recentlyCreatedLeague: league }),
   setMembers: (members) => {
     const leagueId = get().currentLeague?.id;
@@ -190,13 +194,17 @@ export const useLeagueStore = create<LeagueState>()(
       const pendingIds = pendingChecks.filter((id): id is string => !!id);
 
       set({ leagues, pendingLeagueIds: pendingIds, isLoading: false });
+      useConnectionStore.getState().reached();
 
       // Load pending counts for leagues this user owns
       get().loadPendingCountsForOwnedLeagues(userId);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to load leagues';
-      errorLogService.logError('loadUserLeagues', error);
-      set({ error: message, isLoading: false });
+      // F-216: unreachable is not an error to show: the saved list stays and the screen says OFFLINE
+      const offline = isUnreachable(error);
+      if (offline) useConnectionStore.getState().unreachable();
+      else errorLogService.logError('loadUserLeagues', error);
+      set({ error: offline && get().leagues.length > 0 ? null : message, isLoading: false });
     }
   },
 
@@ -1112,6 +1120,8 @@ export const useLeagueStore = create<LeagueState>()(
         leagues: state.leagues,
         currentLeague: state.currentLeague,
         membersByLeague: state.membersByLeague,
+        // F-216: offline, a player still waiting for approval must not be shown the league as a member
+        pendingLeagueIds: state.pendingLeagueIds,
       }),
       onRehydrateStorage: () => (state) => {
         if (!state) return;

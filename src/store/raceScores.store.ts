@@ -1,10 +1,14 @@
 import { create } from 'zustand';
 import { raceScoresService, type RaceScore } from '../services/raceScores.service';
 import { useRemoteConfigStore } from './remoteConfig.store';
+import { readSaved, writeSaved } from '../utils/savedCopy';
 
 // Re-fetching on every Team-screen mount is wasted reads; scores only change
 // when a race is scored, and pull-to-refresh forces it.
 const FRESH_MS = 60 * 1000;
+
+type LastTwo = Pick<RaceScoresState, 'lastRaceScores' | 'prevRaceScores' | 'lastRaceId' | 'prevRaceId'>;
+const SAVED_KEY = 'raceScores';
 
 interface RaceScoresState {
   /** Last race scores keyed by entityId (driver/constructor) */
@@ -65,6 +69,11 @@ export const useRaceScoresStore = create<RaceScoresState>((set, get) => ({
     set({ isLoading: true });
     try {
       const { seasonId, raceSeasons } = seasonScope();
+      if (!get().lastRaceId) {
+        // F-216: last race's points from the phone first, and only for the season on screen
+        const saved = await readSaved<LastTwo & { seasonId: string }>(SAVED_KEY);
+        if (saved?.seasonId === seasonId && saved.lastRaceScores) set({ lastRaceScores: saved.lastRaceScores, prevRaceScores: saved.prevRaceScores ?? {}, lastRaceId: saved.lastRaceId, prevRaceId: saved.prevRaceId });
+      }
       const latest = await raceScoresService.getLatestRound(seasonId, raceSeasons);
       if (!latest) {
         set({ lastRaceScores: {}, prevRaceScores: {}, lastRaceId: null, prevRaceId: null, lastFetched: Date.now(), isLoading: false });
@@ -74,11 +83,10 @@ export const useRaceScoresStore = create<RaceScoresState>((set, get) => ({
         raceScoresService.getScoresForRace(latest.raceId),
         raceScoresService.getPreviousRaceScores(latest.round, seasonId, raceSeasons),
       ]);
+      const two: LastTwo = { lastRaceScores: byEntity(last), prevRaceScores: byEntity(prev), lastRaceId: latest.raceId, prevRaceId: prev[0]?.raceId ?? null };
+      void writeSaved(SAVED_KEY, { ...two, seasonId });
       set({
-        lastRaceScores: byEntity(last),
-        prevRaceScores: byEntity(prev),
-        lastRaceId: latest.raceId,
-        prevRaceId: prev[0]?.raceId ?? null,
+        ...two,
         lastFetched: Date.now(),
         isLoading: false,
       });

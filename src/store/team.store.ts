@@ -7,6 +7,7 @@ import { confirmGoneLeagues, suspectLeagueIds } from '../utils/orphanLeagues';
 import type { FantasyTeam, FantasyDriver, FantasyConstructor, Driver, Constructor, TeamSelectionState, LockStatus } from '../types';
 import { teamService, isMissingCallable, type LineupPlanInput } from '../services/team.service';
 import { isRefusal } from '../utils/callableErrors';
+import { isUnreachable, useConnectionStore } from './connection.store';
 import { useAuthStore } from './auth.store';
 import { BUDGET, TEAM_SIZE, SALE_COMMISSION_RATE } from '../config/constants';
 import { PRICING_CONFIG } from '../config/pricing.config';
@@ -702,6 +703,7 @@ export const useTeamStore = create<TeamState>()(
           const held = () => { const { userTeams: l, currentTeam: c } = get(); return c && !l.some(t => t.id === c.id) ? [...l, c] : l; };
           const heldBefore = new Set(held().map(t => t.id));
           const firebaseTeams = await teamService.getUserTeamsFromServer(userId);
+          useConnectionStore.getState().reached();
           const gone = new Set(teamsServerLacks(held(), firebaseTeams, userId, heldBefore).map(t => t.id));
           if (gone.size > 0) {
             // Every team is created by the server, so one it does not hold no longer exists (the
@@ -763,7 +765,8 @@ export const useTeamStore = create<TeamState>()(
             });
           }
         } catch (fetchError) {
-          errorLogService.logError('loadUserTeams', fetchError);
+          if (isUnreachable(fetchError)) useConnectionStore.getState().unreachable(); // F-216: the saved team stays
+          else errorLogService.logError('loadUserTeams', fetchError);
         }
       }
     } catch (error) {

@@ -3,7 +3,9 @@ import { useAuthStore } from '../../store/auth.store';
 import { useRemoteConfigStore } from '../../store/remoteConfig.store';
 import { useMoonshotStore } from '../../store/moonshot.store';
 import { getLeagueRaceResult } from '../../services/leagueRaceResults.service';
+import { isUnreachable } from '../../store/connection.store';
 import { moonshotService } from '../../services/moonshot.service';
+import { readSaved, writeSaved } from '../../utils/savedCopy';
 import type { LeagueRaceResultDoc } from '../grid/raceLeaderboard';
 import type { ActivityEntry } from '../grid/moonshot';
 import { buildRoundReport, reportRaces, type RoundReport } from '../grid/roundReport';
@@ -28,9 +30,22 @@ export function cached<T>(store: Map<string, Promise<T>>, key: string, load: () 
   }
   return hit;
 }
+/** F-216: the server's leaderboard, saved as it is read; the saved one when the server cannot be reached. */
+async function raceResultOrSaved(leagueId: string, raceId: string): Promise<LeagueRaceResultDoc | null> {
+  const key = `league:${leagueId}:result:${raceId}`;
+  try {
+    const doc = await getLeagueRaceResult(leagueId, raceId);
+    if (doc) void writeSaved(key, doc);
+    return doc;
+  } catch (e) {
+    const saved = isUnreachable(e) ? await readSaved<LeagueRaceResultDoc>(key) : null;
+    if (saved) return saved;
+    throw e;
+  }
+}
 /** One league's leaderboard for one race, read once per session. */
 export const readLeagueRaceResult = (leagueId: string, raceId: string) =>
-  cached(results, `${leagueId}:${raceId}`, () => getLeagueRaceResult(leagueId, raceId), null, (doc) => doc !== null);
+  cached(results, `${leagueId}:${raceId}`, () => raceResultOrSaved(leagueId, raceId), null, (doc) => doc !== null);
 const readRaceMoonshots = (leagueId: string, raceId: string) =>
   cached(shots, `${leagueId}:${raceId}`, () => moonshotService.leagueActivityForRace(leagueId, raceId), [] as ActivityEntry[]);
 export const clearRoundReportCache = () => { results.clear(); shots.clear(); };

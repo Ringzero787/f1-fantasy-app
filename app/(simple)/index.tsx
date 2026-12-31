@@ -11,6 +11,10 @@ import { useSimpleTheme } from '../../src/simple/hooks/useSimpleTheme';
 import { useAdminStore } from '../../src/store/admin.store';
 import { useRaceScoresStore } from '../../src/store/raceScores.store';
 import { usePitWallStore } from '../../src/store/pitwall.store';
+import { useAuthStore } from '../../src/store/auth.store';
+import { useLeagueStore } from '../../src/store/league.store';
+import { useConnectionStore } from '../../src/store/connection.store';
+import { useRemoteConfigStore } from '../../src/store/remoteConfig.store';
 
 type Tab = 'team' | 'league';
 const FADE_MS = 150;
@@ -26,6 +30,8 @@ export default function SimpleMainScreen() {
   const loadMarketCache = useAdminStore((s) => s.loadMarketCache);
   const fetchLastRaceScores = useRaceScoresStore((s) => s.fetchLastRaceScores);
   const refreshPitWall = usePitWallStore((s) => s.refresh);
+  const userId = useAuthStore((s) => s.user?.id ?? null);
+  const loadUserLeagues = useLeagueStore((s) => s.loadUserLeagues);
 
   useEffect(() => {
     loadUserTeams();
@@ -35,6 +41,15 @@ export default function SimpleMainScreen() {
     refreshPitWall();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- initial load only
   }, []);
+
+  // F-216: the signal is back. The config store's retry is what notices; bring the rest up to date.
+  const offline = useConnectionStore((s) => s.offline);
+  const wasOffline = useRef(false);
+  useEffect(() => {
+    if (wasOffline.current && !offline) { loadUserTeams(); syncCompletedRaces(); loadMarketCache(); fetchLastRaceScores(true); refreshPitWall(); if (userId) loadUserLeagues(userId); }
+    wasOffline.current = offline;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- on the change only
+  }, [offline]);
 
   // A join deep link lands on the LEAGUE tab and opens the join form with the code.
   useEffect(() => {
@@ -46,7 +61,7 @@ export default function SimpleMainScreen() {
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     // A pull to refresh forces the auth token, which is what picks up a pass bought on the web.
-    await Promise.all([loadUserTeams(), syncCompletedRaces(), loadMarketCache(), fetchLastRaceScores(true), refreshPitWall(true)]);
+    await Promise.all([useRemoteConfigStore.getState().refresh(), loadUserTeams(), syncCompletedRaces(), loadMarketCache(), fetchLastRaceScores(true), refreshPitWall(true)]);
     setRefreshing(false);
   }, [loadUserTeams, syncCompletedRaces, loadMarketCache, fetchLastRaceScores, refreshPitWall]);
 
