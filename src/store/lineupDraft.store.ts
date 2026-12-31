@@ -66,7 +66,7 @@ export const useLineupDraftStore = create<LineupDraftState>()((set, get) => {
   };
 
   const run = async (teamId: string): Promise<void> => {
-    if (running.has(teamId)) return; // the loop below picks up a draft that replaced the one in flight
+    if (running.has(teamId)) return; // see `finally`: what the player asks for meanwhile is run after
     running.add(teamId);
     const gone = accountGuard();
     try {
@@ -145,7 +145,12 @@ export const useLineupDraftStore = create<LineupDraftState>()((set, get) => {
       }
       const left = get().drafts[teamId];
       if (left?.state === 'sending') patch(left, { state: 'waiting' });
-    } finally { running.delete(teamId); }
+    } finally {
+      running.delete(teamId);
+      // every way out above leaves a draft 'waiting', settled or gone. One still 'sending' was saved, or
+      // sent again by the player, while this run was finishing: without this nothing would pick it up
+      if (!gone() && get().drafts[teamId]?.state === 'sending') void run(teamId);
+    }
   };
 
   const again = (teamId: string, p: Partial<LineupDraft>) => {

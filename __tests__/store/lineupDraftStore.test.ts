@@ -147,6 +147,37 @@ it('a lost reply is settled by reading the team: it landed, so nothing is sent a
   expect((mockTeams.currentTeam as FantasyTeam).drivers[0].driverId).toBe('b');
 });
 
+describe('what the player asks for while a run is finishing is not lost', () => {
+  const store = () => useLineupDraftStore.getState();
+  const hold = () => { let settle!: { ok: (v: unknown) => void; fail: (e: unknown) => void }; const p = new Promise((ok, fail) => { settle = { ok, fail }; }); return { p, settle }; };
+  it.each([
+    ['TRY NOW', 'offline', () => store().retry('t'), 'b'], ['TRY NOW', 'up', () => store().retry('t'), 'b'],
+    ['a new save', 'offline', () => save(['c']), 'c'], ['a new save', 'up', () => save(['c']), 'c'],
+  ])('%s during the read after a lost reply (%s)', async (_what, server, ask, want) => {
+    const probe = hold();
+    applyLineup.mockRejectedValueOnce(lost).mockResolvedValueOnce(team([want]));
+    getUserTeamsFromServer.mockReturnValueOnce(probe.p).mockResolvedValue([team(['a'])]);
+    save(['b']); await flush();
+    ask(); await flush();
+    expect(applyLineup).toHaveBeenCalledTimes(1);
+    if (server === 'up') probe.settle.ok([team(['a'])]); else probe.settle.fail(lost);
+    await flush();
+    expect(applyLineup).toHaveBeenCalledTimes(2);
+    expect(applyLineup.mock.calls[1][1].buyDrivers[0].id).toBe(want);
+    expect(draft()).toBeUndefined();
+  });
+  it('SAVE AT NEW PRICES while the market is still loading', async () => {
+    const market = hold();
+    loadMarketCache.mockReturnValueOnce(market.p as never);
+    applyLineup.mockRejectedValueOnce(refusal({ reason: 'prices', prices: { b: 215 } })).mockResolvedValueOnce(team(['b']));
+    save(['b']); await flush();
+    store().sendAtNewPrices('t'); await flush();
+    market.settle.ok(true); await flush();
+    expect(applyLineup.mock.calls[1][1].expect.prices.b).toBe(215);
+    expect(draft()).toBeUndefined();
+  });
+});
+
 it('discarding one that had landed says so', async () => {
   applyLineup.mockRejectedValueOnce(lost);
   getUserTeamsFromServer.mockRejectedValueOnce(lost);
