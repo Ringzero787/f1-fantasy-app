@@ -1,4 +1,11 @@
+const os = require('os');
+
+// Jest starts one worker per core by default. On the 32-core build box three parallel shards
+// used 54 GB and took the machine's sessions down, so cap it. Smaller machines keep the default.
+const maxWorkers = Math.min(8, Math.max(1, os.cpus().length - 1));
+
 module.exports = {
+  maxWorkers,
   preset: 'ts-jest',
   testEnvironment: 'node',
   roots: ['<rootDir>/__tests__'],
