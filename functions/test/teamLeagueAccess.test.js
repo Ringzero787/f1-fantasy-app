@@ -14,7 +14,8 @@ test('createTeamSecure runs the check for any leagueId, reading the league and t
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src/teams/teamOperations.ts'), 'utf8');
   const i = src.indexOf('export const createTeamSecure');
   const body = src.slice(i, src.indexOf('fantasyTeams\').doc()', i));
-  assert.match(body, /if \(leagueId\) \{\s*const \[leagueSnap, memberSnap\]/);
+  assert.match(body, /leagueId \? db\.collection\('leagues'\)\.doc\(leagueId\)\.get\(\) : null/);
+  assert.match(body, /if \(leagueSnap && memberSnap\) \{\s*if \(!mayCreateTeamInLeague/);
   assert.match(body, /collection\('members'\)\.doc\(userId\)\.get\(\)/);
   assert.match(body, /mayCreateTeamInLeague\(userId, \{ exists: leagueSnap\.exists, ownerId: leagueSnap\.data\(\)\?\.ownerId \}, \{ exists: memberSnap\.exists \}\)/);
   assert.match(body, /HttpsError\('permission-denied'/);

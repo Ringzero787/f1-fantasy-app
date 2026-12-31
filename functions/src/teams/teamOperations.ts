@@ -7,7 +7,8 @@ import { LockState, creationLock, liveLockState, lockedTeamStatus, stampedForWee
 import { pickDueRace } from '../utils/lockTime';
 import { unlockExpired } from '../locks/unlockRules';
 import { START_BUDGET, UNLOCKED_LOCK_STATUS } from '../season/rollover';
-import { completedRaceCount, currentSeason } from '../season/current';
+import { completedRaceCount, seasonFromRaces, seasonId } from '../season/current';
+import { TEAM_NAME_MAX, TEAM_NAME_MIN, isTakenBy, normalizeTeamName } from './teamName';
 import { clientTag, isWarmup } from './lineupClient';
 import { LineupError, applyPlan, buyConstructor, buyDriver, parsePlan, quoteSale, requestedLength, sellConstructor, sellDriver, startState, teamCtor as getTeamCtor, TEAM_SIZE, type LineupPlan } from './lineupSteps';
 import {
@@ -89,22 +90,32 @@ async function getCompletedRaceCount(): Promise<number> {
  * still to run, which no contract may outlast. No readable season: the old all-time count, no cap.
  */
 async function getSeasonClock(): Promise<{ completedRaceCount: number; racesLeft: number }> {
-  const season = await currentSeason(db);
+  // F-215: one wait, not two. The season pin and the races are read together, and only the three
+  // fields the clock needs: a scored race document carries its whole result.
+  const [cfg, snap] = await Promise.all([
+    db.doc('config/app').get(),
+    db.collection('races').select('seasonId', 'status', 'schedule').get(),
+  ]);
+  const all = snap.docs.map((d) => d.data());
+  const season = seasonId(cfg.data()?.currentSeason) ?? seasonFromRaces(all);
   if (season === null) return { completedRaceCount: await getCompletedRaceCount(), racesLeft: MAX_CONTRACT_LENGTH };
-  const races = (await db.collection('races').where('seasonId', '==', season).get()).docs.map((d) => d.data());
+  const races = all.filter((r) => r.seasonId === season);
   return { completedRaceCount: races.filter((r) => r.status === 'completed').length, racesLeft: racesLeftInSeason(races) };
 }
 
 /**
  * Server-side team creation with validation.
- * Enforces max 2 teams per user.
+ * Enforces max 2 teams per user, and (F-215) that no other team holds the name: the app used to ask
+ * checkTeamNameAvailable first, which cost a second call and a second possible cold start.
  */
-export const createTeamSecure = functions.https.onCall(async (data, context) => {
+export const createTeamSecure = functions.runWith({ memory: '512MB' }).https.onCall(async (data, context) => {
   if (!context.auth) {
     throw new functions.https.HttpsError('unauthenticated', 'Must be authenticated');
   }
+  // F-215: the "Name your team" screen sends this when it opens, as the picker does for Save (F-183).
+  if (isWarmup(data)) { await warmFirestore(); return { ok: true, warmup: true }; }
 
-  const { name, leagueId } = data;
+  const { leagueId } = data;
 
   // F-104: the rules cannot help here — this writes with the Admin SDK, so `usableLeagueId` in
   // firestore.rules never runs. Without this the callable is a way straight back to the hole the
@@ -113,16 +124,24 @@ export const createTeamSecure = functions.https.onCall(async (data, context) => 
   if (!isUsableLeagueId(leagueId)) {
     throw new functions.https.HttpsError('invalid-argument', 'leagueId is not a valid league id');
   }
-  if (!name || typeof name !== 'string' || name.trim().length < 2) {
-    throw new functions.https.HttpsError('invalid-argument', 'Team name must be at least 2 characters');
+  const name = normalizeTeamName(data.name);
+  if (!name) {
+    throw new functions.https.HttpsError('invalid-argument', `Team name must be ${TEAM_NAME_MIN}–${TEAM_NAME_MAX} characters`);
   }
 
   const userId = context.auth.uid;
+  const nowMs = Date.now();
 
-  // Check team count
-  const existingTeams = await db.collection('fantasyTeams')
-    .where('userId', '==', userId)
-    .get();
+  // F-215: nothing here depends on another read's answer, so they all go out together. The checks
+  // below keep their old order, so a request that fails two of them gets the same refusal as before.
+  const [existingTeams, sameName, leagueSnap, memberSnap, live, upcoming] = await Promise.all([
+    db.collection('fantasyTeams').where('userId', '==', userId).get(),
+    db.collection('fantasyTeams').where('name', '==', name).limit(1).get(),
+    leagueId ? db.collection('leagues').doc(leagueId).get() : null,
+    leagueId ? db.collection('leagues').doc(leagueId).collection('members').doc(userId).get() : null,
+    liveLockState(db, nowMs),
+    db.collection('races').where('status', '==', 'upcoming').get(),
+  ]);
 
   if (existingTeams.size >= MAX_TEAMS_PER_USER) {
     throw new functions.https.HttpsError('failed-precondition', `Maximum ${MAX_TEAMS_PER_USER} teams allowed`);
@@ -134,27 +153,22 @@ export const createTeamSecure = functions.https.onCall(async (data, context) => 
   }
 
   // F-187: only a league the caller owns or has a member doc in (pending included)
-  if (leagueId) {
-    const [leagueSnap, memberSnap] = await Promise.all([
-      db.collection('leagues').doc(leagueId).get(),
-      db.collection('leagues').doc(leagueId).collection('members').doc(userId).get(),
-    ]);
+  if (leagueSnap && memberSnap) {
     if (!mayCreateTeamInLeague(userId, { exists: leagueSnap.exists, ownerId: leagueSnap.data()?.ownerId }, { exists: memberSnap.exists })) {
       throw new functions.https.HttpsError('permission-denied', 'Join that league before creating a team in it');
     }
+  }
+
+  // The same exact-match rule and words the app's own check used (F-059)
+  if (isTakenBy(sameName.docs.map((d) => d.id))) {
+    throw new functions.https.HttpsError('already-exists', 'A team with this name already exists');
   }
 
   // F-118: a weekend already under way (`config/lockState`) means this team is created LOCKED.
   // F-020: the same if an upcoming race is already inside the one-hour lock window — the sweep
   // has not published the marker yet, and a team stored unlocked here would be editable until
   // the next run. Locking at creation makes the roster callables and aceIsFrozen work unchanged.
-  const nowMs = Date.now();
-  const live = await liveLockState(db, nowMs);
-  let due: { id: string; data: FirebaseFirestore.DocumentData } | null = null;
-  if (!live) {
-    const upcoming = await db.collection('races').where('status', '==', 'upcoming').get();
-    due = pickDueRace(upcoming.docs.map((d) => ({ id: d.id, data: d.data() })), nowMs);
-  }
+  const due = live ? null : pickDueRace(upcoming.docs.map((d) => ({ id: d.id, data: d.data() })), nowMs);
   const created = creationLock(live, due);
   const lockStatus = created
     ? lockedTeamStatus(created.state, created.raceName)
@@ -165,7 +179,7 @@ export const createTeamSecure = functions.https.onCall(async (data, context) => 
   const stamped = admin.firestore.Timestamp.now();
   const team = {
     userId,
-    name: name.trim(),
+    name,
     leagueId: leagueId || null,
     drivers: [],
     constructor: null,
@@ -527,20 +541,28 @@ export async function applyLineupTx(
 ) {
   const teamRef = db.collection('fantasyTeams').doc(teamId);
   return db.runTransaction(async (tx) => {
-      const teamSnap = await tx.get(teamRef);
+      // F-215: the team and every price the plan names, in one read. Only the constructor being sold
+      // or swapped out is unknown until the team is here, so only that costs a second one.
+      const driverIds = [...new Set([...plan.sellDrivers, ...plan.buyDrivers.map((b) => b.id)])];
+      const newCtorId = typeof plan.buyConstructor?.id === 'string' && plan.buyConstructor.id ? plan.buyConstructor.id : null;
+      const refs = [
+        teamRef,
+        ...driverIds.map((id) => db.collection('drivers').doc(id)),
+        ...(newCtorId ? [db.collection('constructors').doc(newCtorId)] : []),
+      ];
+      const [teamSnap, ...priceSnaps] = await tx.getAll(...refs);
       const team = assertOwnedUnlockedTeam(teamSnap, userId, liveLock);
       const held = getTeamCtor(team);
-      // Every price this plan can need, read in parallel: sold and bought drivers, the held and the new constructor.
-      const driverIds = [...new Set([...plan.sellDrivers, ...plan.buyDrivers.map((b) => b.id)])];
+      const drivers = new Map(driverIds.map((id, i) => [id, priceSnaps[i].exists ? priceSnaps[i].data()! : null]));
+      const constructors = new Map<string, FirebaseFirestore.DocumentData | null>();
+      if (newCtorId) constructors.set(newCtorId, priceSnaps[driverIds.length].exists ? priceSnaps[driverIds.length].data()! : null);
       // The held constructor's price only when this plan sells or swaps it.
       const touchesCtor = plan.sellConstructor || !!plan.buyConstructor;
-      const ctorIds = [...new Set([touchesCtor ? held?.constructorId : null, plan.buyConstructor?.id].filter((x): x is string => typeof x === 'string' && !!x))];
-      const [dSnaps, cSnaps] = await Promise.all([
-        Promise.all(driverIds.map((id) => tx.get(db.collection('drivers').doc(id)))),
-        Promise.all(ctorIds.map((id) => tx.get(db.collection('constructors').doc(id)))),
-      ]);
-      const drivers = new Map(driverIds.map((id, i) => [id, dSnaps[i].exists ? dSnaps[i].data()! : null]));
-      const constructors = new Map(ctorIds.map((id, i) => [id, cSnaps[i].exists ? cSnaps[i].data()! : null]));
+      const heldId = touchesCtor ? held?.constructorId : null;
+      if (typeof heldId === 'string' && heldId && !constructors.has(heldId)) {
+        const snap = await tx.get(db.collection('constructors').doc(heldId));
+        constructors.set(heldId, snap.exists ? snap.data()! : null);
+      }
 
       const state = startState(team, BUDGET);
       const bought = applyPlan(state, plan, { drivers, constructors }, clock);

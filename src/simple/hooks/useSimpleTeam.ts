@@ -120,7 +120,8 @@ export function useSimpleTeam() {
         findByCode: (code) => leagueService.getLeagueByCode(code),
       });
       const newTeam = await createTeamStore(user.id, leagueId, name);
-      await syncToFirebase();
+      // F-215: the server wrote the team it returned, so there is nothing the player should wait for
+      void syncToFirebase().catch(() => undefined);
       return newTeam;
     },
 

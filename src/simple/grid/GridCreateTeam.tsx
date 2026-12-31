@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, Pressable } from 'react-native';
 import { useSimpleTheme } from '../hooks/useSimpleTheme';
 import { useCurrentSeasonId } from '../../hooks/useCurrentSeason';
 import { GridField, AuthError } from './GridAuthBits';
 import { MonoLabel, PillButton } from './GridBits';
+import { teamService } from '../../services/team.service';
+import { useAuthStore } from '../../store/auth.store';
 
 interface Props {
   onCreate: (name: string, joinCode?: string) => Promise<void>;
@@ -21,6 +23,9 @@ export const GridCreateTeam = React.memo(function GridCreateTeam({ onCreate, isS
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const valid = name.trim().length >= 2;
+  // F-215: start the server while the player types (signed in, not demo; throttled in the service)
+  const warmUid = useAuthStore((s) => (s.isDemoMode ? null : s.user?.id ?? null));
+  useEffect(() => { if (warmUid) teamService.warmCreateTeam(); }, [warmUid]);
 
   const create = async () => {
     if (!valid || busy) return;
