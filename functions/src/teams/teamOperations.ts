@@ -10,6 +10,7 @@ import { START_BUDGET, UNLOCKED_LOCK_STATUS } from '../season/rollover';
 import { completedRaceCount, seasonFromRaces, seasonId } from '../season/current';
 import { TEAM_NAME_MAX, TEAM_NAME_MIN, isTakenBy, normalizeTeamName } from './teamName';
 import { clientTag, isWarmup } from './lineupClient';
+import { NO_GUARD, alreadyApplied, checkGuard, parseGuard, type SaveGuard } from './saveGuard';
 import { LineupError, applyPlan, buyConstructor, buyDriver, parsePlan, quoteSale, requestedLength, sellConstructor, sellDriver, startState, teamCtor as getTeamCtor, TEAM_SIZE, type LineupPlan } from './lineupSteps';
 import {
   MAX_CONTRACT_LENGTH, MAX_CONSECUTIVE_RACES,
@@ -513,7 +514,8 @@ export const applyLineupSecure = functions.runWith({ memory: '512MB', minInstanc
     throw new functions.https.HttpsError('invalid-argument', 'teamId required');
   }
   let plan: LineupPlan;
-  try { plan = parsePlan(data); } catch (e) { throw asHttps(e); }
+  let guard: SaveGuard;
+  try { plan = parsePlan(data); guard = parseGuard(data); } catch (e) { throw asHttps(e); }
 
   const started = Date.now();
   // F-183: which app build saved, for the logs only (the caller's word, validated as a short string).
@@ -521,7 +523,7 @@ export const applyLineupSecure = functions.runWith({ memory: '512MB', minInstanc
   // The two advisory reads run together, not one after the other (see the F-118 note above).
   const [clock, liveLock] = await Promise.all([getSeasonClock(), liveLockState(db)]);
   try {
-    const result = { success: true, ...(await applyLineupTx(teamId, context.auth.uid, plan, clock, liveLock)) };
+    const result = { success: true, ...(await applyLineupTx(teamId, context.auth.uid, plan, clock, liveLock, guard)) };
     functions.logger.info('applyLineupSecure saved', {
       teamId,
       moves: plan.sellDrivers.length + plan.buyDrivers.length + (plan.sellConstructor ? 1 : 0) + (plan.buyConstructor ? 1 : 0),
@@ -538,6 +540,7 @@ export const applyLineupSecure = functions.runWith({ memory: '512MB', minInstanc
 /** The transaction behind applyLineupSecure; exported so the emulator test runs the real write. */
 export async function applyLineupTx(
   teamId: string, userId: string, plan: LineupPlan, clock: { completedRaceCount: number; racesLeft: number }, liveLock: LockState | null,
+  guard: SaveGuard = NO_GUARD,
 ) {
   const teamRef = db.collection('fantasyTeams').doc(teamId);
   return db.runTransaction(async (tx) => {
@@ -551,6 +554,12 @@ export async function applyLineupTx(
         ...(newCtorId ? [db.collection('constructors').doc(newCtorId)] : []),
       ];
       const [teamSnap, ...priceSnaps] = await tx.getAll(...refs);
+      // F-217: a retry of a save that landed, its reply lost. Answered before the lock is looked at:
+      // it was in time. Only to the owner; anyone else falls through to the refusal below.
+      const before = teamSnap.data();
+      if (before && before.userId === userId && alreadyApplied(before, guard)) {
+        return { newBudget: before.budget, sales: [], boughtDrivers: [], boughtConstructor: null, team: projectTeam(teamId, before, {}) };
+      }
       const team = assertOwnedUnlockedTeam(teamSnap, userId, liveLock);
       const held = getTeamCtor(team);
       const drivers = new Map(driverIds.map((id, i) => [id, priceSnaps[i].exists ? priceSnaps[i].data()! : null]));
@@ -563,6 +572,12 @@ export async function applyLineupTx(
         const snap = await tx.get(db.collection('constructors').doc(heldId));
         constructors.set(heldId, snap.exists ? snap.data()! : null);
       }
+
+      checkGuard(guard, {
+        ms: Date.now(),
+        roster: [...(Array.isArray(team.drivers) ? team.drivers : []).map((d: any) => d.driverId), ...(held ? [held.constructorId] : [])],
+        priceOf: (id) => { const p = (drivers.get(id) ?? constructors.get(id))?.price; return typeof p === 'number' ? p : null; },
+      });
 
       const state = startState(team, BUDGET);
       const bought = applyPlan(state, plan, { drivers, constructors }, clock);
@@ -579,6 +594,7 @@ export async function applyLineupTx(
         updateData.lockedPoints = admin.firestore.FieldValue.increment(state.banked);
         updateData.totalPoints = admin.firestore.FieldValue.increment(-state.banked);
       }
+      if (guard.saveId) updateData.lastSaveId = guard.saveId;
       if (state.driverStreaksTouched) updateData.driverStreaks = state.driverStreaks ?? {};
       if (state.aceDriverId !== team.aceDriverId) updateData.aceDriverId = state.aceDriverId ?? null;
       if (state.aceConstructorId !== team.aceConstructorId) updateData.aceConstructorId = state.aceConstructorId ?? null;
@@ -604,7 +620,7 @@ export async function applyLineupTx(
 
 /** A step's refusal as the callable error the single-move callables throw for it. */
 function asHttps(e: unknown): unknown {
-  return e instanceof LineupError ? new functions.https.HttpsError(e.code, e.message) : e;
+  return e instanceof LineupError ? new functions.https.HttpsError(e.code, e.message, e.details) : e;
 }
 
 /**

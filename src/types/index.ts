@@ -241,6 +241,8 @@ export interface FantasyTeam {
   lockedPoints?: number;
   // Server-written: race/quali/sprint keys this team has been scored for
   scoredRaces?: string[];
+  /** F-217 (server-written): the id of the last lineup save applied */
+  lastSaveId?: string;
   // Server-written by onRaceCompleted (F-054): best single-race total
   bestRacePoints?: number;
   bestRaceId?: string;

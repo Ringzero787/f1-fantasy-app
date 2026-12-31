@@ -95,13 +95,19 @@ test('the request is checked before any read', () => {
   assert.deepEqual(L.parsePlan({ sellConstructor: true }), { sellDrivers: [], sellConstructor: true, buyConstructor: null, buyDrivers: [] });
 });
 
-test('the app saves in one call, with the single moves kept for demo mode and a build that beats the deploy', () => {
+test('the app saves in one call from the copy on the phone, with the single moves kept for demo mode only', () => {
   const root = path.join(__dirname, '..', '..');
   const picker = fs.readFileSync(path.join(root, 'src', 'simple', 'grid', 'GridPickerScreen.tsx'), 'utf8');
-  assert.match(picker, /await store\.applyLineup\(\{/);
-  assert.ok(picker.indexOf('await store.applyLineup(') < picker.indexOf("store.removeDriver(s.id)"));
+  // F-217: signed in, Save hands the lineup to the draft store and returns before the single moves
+  const signedIn = picker.indexOf('if (!useAuthStore.getState().isDemoMode) {');
+  const submit = picker.indexOf('useLineupDraftStore.getState().submit({');
+  const leaves = picker.indexOf('return;', submit);
+  assert.ok(signedIn > 0 && signedIn < submit && submit < leaves && leaves < picker.indexOf('store.removeDriver(s.id)'));
+  const sender = fs.readFileSync(path.join(root, 'src', 'store', 'lineupDraft.store.ts'), 'utf8');
+  assert.equal(sender.split('teamService.applyLineup(').length, 2);
+  assert.match(sender, /saveId: d\.saveId, expect: d\.expect/);
   const svc = fs.readFileSync(path.join(root, 'src', 'services', 'team.service.ts'), 'utf8');
-  assert.match(svc, /httpsCallable\(functions, 'applyLineupSecure'\)/);
+  assert.match(svc, /httpsCallable\(functions, 'applyLineupSecure', \{ timeout: 20_000 \}\)/);
   const ops = fs.readFileSync(path.join(__dirname, '..', 'src', 'teams', 'teamOperations.ts'), 'utf8');
   assert.match(ops, /tx\.set\(teamRef, updateData, \{ mergeFields: Object\.keys\(updateData\) \}\)/);
   // F-184: and one warm instance, because the Save button is the call a player makes minutes before the lock.

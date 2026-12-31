@@ -20,6 +20,7 @@ const resetTeamState = jest.fn();
 jest.mock('../../src/store/team.store', () => ({ useTeamStore: { getState: () => ({ userTeams: [], currentTeam: null, resetTeamState }) } }));
 jest.mock('../../src/store/chat.store', () => ({ useChatStore: { getState: () => ({ clearChatState: jest.fn() }) } }));
 jest.mock('../../src/store/notification.store', () => ({ useNotificationStore: { getState: () => ({ removeToken: jest.fn(), reset: jest.fn() }) } }));
+jest.mock('../../src/store/lineupDraft.store', () => ({ useLineupDraftStore: { getState: () => ({ forget: jest.fn() }) } }));
 jest.mock('../../src/simple/hooks/useRoundReport', () => ({ clearRoundReportCache: jest.fn() }));
 
 import { useAuthStore } from '../../src/store/auth.store';

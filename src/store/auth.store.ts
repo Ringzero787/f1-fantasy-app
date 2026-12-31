@@ -273,6 +273,9 @@ export const useAuthStore = create<AuthState>()(
  */
 function forgetAccountData(): void {
   void clearSaved('league:');
+  // F-217: a lineup not sent yet goes too; it could only ever be sent as the account that made it
+  void clearSaved('draft:');
+  import('./lineupDraft.store').then(({ useLineupDraftStore }) => useLineupDraftStore.getState().forget());
   import('./league.store').then(({ useLeagueStore }) => {
     useLeagueStore.getState().setLeagues([]);
     useLeagueStore.getState().setCurrentLeague(null);

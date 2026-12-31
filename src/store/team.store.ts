@@ -293,7 +293,8 @@ interface TeamState {
    * F-176: a whole lineup change in one server call. Resolves 'done', 'unavailable' (the callable is
    * not deployed: use the single moves), or throws with the refusal, having changed nothing.
    */
-  applyLineup: (plan: LineupPlanInput) => Promise<'done' | 'unavailable'>;
+  /** F-217: take the server's copy of one team */
+  adoptTeam: (fresh: FantasyTeam) => void;
   deleteTeam: () => Promise<void>;
 
   // Points calculation
@@ -1427,21 +1428,12 @@ export const useTeamStore = create<TeamState>()(
     }
   },
 
-  applyLineup: async (plan) => {
-    const { currentTeam } = get();
-    if (!currentTeam) throw new Error('No team loaded');
-    set({ isSavingRoster: true, error: null });
-    try {
-      const fresh = await teamService.applyLineup(currentTeam.id, plan);
-      updateTeamAndSync(get, set, fresh, { isSavingRoster: false });
-      return 'done';
-    } catch (error) {
-      set({ isSavingRoster: false });
-      if (isMissingCallable(error)) return 'unavailable';
-      // A refusal (budget, lock, lockout) is the game working, not a fault: log only the rest.
-      if (!isRefusal(error)) errorLogService.logError('applyLineup', error);
-      throw error instanceof Error ? error : new Error('Could not save your lineup');
-    }
+  adoptTeam: (fetched) => {
+    const { userTeams, currentTeam } = get();
+    const isCurrent = currentTeam?.id === fetched.id;
+    const local = userTeams.find((t) => t.id === fetched.id) ?? (isCurrent ? currentTeam : undefined);
+    const fresh = local ? adoptServer(local, fetched) : fetched;
+    set({ userTeams: userTeams.map((t) => (t.id === fresh.id ? fresh : t)), ...(isCurrent ? { currentTeam: fresh } : {}) });
   },
 
   removeConstructor: async () => {

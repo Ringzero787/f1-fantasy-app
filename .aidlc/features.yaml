@@ -2769,3 +2769,14 @@ features:
       - performance
       - startup
       - cache
+  - id: F-217
+    name: "UC: Save closes at once and a lineup made offline sends itself"
+    summary: "Save keeps the lineup on the phone, closes the picker and sends it in the background with an id, so a retry applies once; without signal it waits and goes out when the signal returns; the server refuses it after the lock, when a price changed or when the lineup changed elsewhere, and the player is asked"
+    status: implemented
+    spec: .aidlc/specs/F-217.md
+    created_at: 2026-12-31
+    keywords:
+      - save
+      - offline
+      - lineup
+      - latency

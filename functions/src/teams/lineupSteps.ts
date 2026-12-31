@@ -21,7 +21,7 @@ export const EARLY_TERMINATION_RATE = 0.03;
 
 /** A refusal: the code and message the single-move callables throw for the same case. */
 export class LineupError extends Error {
-  constructor(public code: 'not-found' | 'failed-precondition' | 'already-exists' | 'invalid-argument', message: string) { super(message); }
+  constructor(public code: 'not-found' | 'failed-precondition' | 'already-exists' | 'invalid-argument', message: string, public details?: Record<string, unknown>) { super(message); }
 }
 
 export interface SaleQuote { marketPrice: number; earlyTermFee: number; saleReturn: number; feeWaived: boolean }

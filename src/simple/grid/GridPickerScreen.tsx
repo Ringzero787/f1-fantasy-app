@@ -13,8 +13,8 @@ import { rosterLocked, unlockOpenUntil } from '../../utils/lineupUnlock';
 import { useTeamStore, isDriverLockedOut } from '../../store/team.store';
 import { useAuthStore } from '../../store/auth.store';
 import { teamService } from '../../services/team.service';
-import { saveClientTag } from '../../utils/appClient';
-import { isRefusal } from '../../utils/callableErrors';
+import { useLineupDraftStore } from '../../store/lineupDraft.store';
+import { isOnItsWay, samePending, type DraftEntry } from './lineupDraft';
 import { useAdminStore } from '../../store/admin.store';
 import { useRemoteConfigStore } from '../../store/remoteConfig.store';
 import { useRaceScoresStore } from '../../store/raceScores.store';
@@ -132,13 +132,17 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
   }, [team, teamConstructor, budget]);
 
   // (Re)seed the pending lineup when the team loads or changes identity.
+  // F-217: from the lineup they saved last when the server has not confirmed it, so an edit builds on it
+  const kept = useLineupDraftStore((s) => (team ? s.drafts[team.id] : undefined));
+  // one made for a lock that has passed is not where the next round starts
+  const draft = kept && (kept.expect.before === null || now.getTime() < kept.expect.before) ? kept : undefined;
   const [seededFor, setSeededFor] = useState<string | null>(null);
   useEffect(() => {
     if (current && team && seededFor !== team.id) {
-      setPending(pendingFromCurrent(current));
+      setPending(draft?.pending ?? pendingFromCurrent(current));
       setSeededFor(team.id);
     }
-  }, [current, team, seededFor]);
+  }, [current, team, seededFor, draft]);
 
   const market = useMemo(() => {
     const drivers: Record<string, MarketEntry> = {};
@@ -329,10 +333,24 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
   // pending lineup re-seeds from what the server now holds.
   const applyPlan = useCallback(async () => {
     if (!plan || !pending || !current || !team) return;
+    // F-217: kept on the phone, sent in the background; the Team screen says how it went
+    if (!useAuthStore.getState().isDemoMode) {
+      const entry = (x: Driver | Constructor): DraftEntry => ({ id: x.id, name: x.name, fullName: x.name, price: x.price, shortName: x.shortName ?? '', constructorId: 'constructorId' in x ? x.constructorId : x.id });
+      const until = unlockOpenUntil(team, new Date()) ?? lockoutInfo.lockTime;
+      useLineupDraftStore.getState().submit({
+        uid: team.userId, team, pending, before: until ? new Date(until).getTime() : null,
+        market: {
+          drivers: Object.fromEntries((allDrivers ?? []).map((d) => [d.id, { ...entry(d), name: surname(d.name) }])),
+          constructors: Object.fromEntries((allConstructors ?? []).map((c) => [c.id, { ...entry(c), name: constructorShortName(c.id, c.name) }])),
+        },
+      });
+      setSummaryOpen(false);
+      setClosing(true);
+      return;
+    }
     setApplying(true);
     const store = useTeamStore.getState();
     const done: string[] = [];
-    let usedOneCall = false;
     const step = async (label: string, fn: () => Promise<void>) => {
       useTeamStore.setState({ error: null });
       await fn();
@@ -341,20 +359,7 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
       done.push(label);
     };
     try {
-      // F-176: the whole change in one server call. The single-move calls below are what demo mode
-      // uses, and the fallback for a build that reaches players before applyLineupSecure is deployed.
-      const ctorBuyPlan = plan.buys.find((x) => x.kind === 'constructor');
-      const oneCall = useAuthStore.getState().isDemoMode ? 'unavailable' : await store.applyLineup({
-        sellDrivers: plan.sells.filter((x) => x.kind === 'driver').map((x) => x.id),
-        sellConstructor: !!current.constructor && !pending.constructorId,
-        buyConstructor: ctorBuyPlan ? { id: ctorBuyPlan.id, contractLength: ctorBuyPlan.contract } : null,
-        buyDrivers: plan.buys.filter((x) => x.kind === 'driver').map((x) => ({ id: x.id, contractLength: x.contract })),
-        client: saveClientTag(),
-      });
-      usedOneCall = oneCall === 'done';
-      if (oneCall === 'done') {
-        done.push('lineup');
-      } else {
+      // demo mode: the moves one at a time, on this phone
       for (const s of plan.sells.filter((x) => x.kind === 'driver')) {
         await step(`Sell ${s.name}`, () => store.removeDriver(s.id));
       }
@@ -370,7 +375,6 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
         const d = (allDrivers ?? []).find((x) => x.id === b.id);
         await step(`Add ${b.name}`, () => store.addDriver(b.id, b.contract, d ? { id: d.id, name: d.name, shortName: d.shortName, constructorId: d.constructorId, price: d.price } : undefined));
       }
-      }
       setSummaryOpen(false);
       // F-143: the Team screen opens Pit Wall's ace call on the new lineup
       if (done.length > 0) useAceCallPrompt.getState().request();
@@ -380,26 +384,18 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
       setLeaving(false);
       const reason = e instanceof Error ? e.message : 'Something went wrong.';
       const applied = done.length ? `Already applied: ${done.join(', ')}.\n\n` : '';
-      // F-176: the one-call save is all or nothing, so a refusal there changed nothing at all. A
-      // timeout or a dropped connection is different: the save may have gone through with the reply
-      // lost, so it is "not confirmed", and the roster below is re-read from the server.
-      // The single-move fallback (demo, or no callable deployed) keeps its old wording.
-      const refused = isRefusal(e);
-      const title = !usedOneCall && e instanceof Error && !(e as { code?: unknown }).code
-        ? (done.length ? 'Lineup partly saved' : 'Lineup not saved')
-        : refused ? 'Lineup not saved' : 'Save not confirmed';
-      Alert.alert(title, `${applied}${reason}\n\nYour roster below shows what the server holds.`);
-      // After a timeout the save may have landed: read the server's roster BEFORE re-seeding, so
-      // the picker does not offer the already-saved moves again.
-      if (!refused && team) await useTeamStore.getState().loadUserTeams(team.userId).catch(() => undefined);
-      const latest = useTeamStore.getState().currentTeam;
-      if (latest) setSeededFor(null); // re-seed pending from the server's roster
+      Alert.alert(done.length ? 'Lineup partly saved' : 'Lineup not saved', `${applied}${reason}`);
+      if (useTeamStore.getState().currentTeam) setSeededFor(null); // re-seed from what the team now holds
     } finally {
       setApplying(false);
     }
-  }, [plan, pending, current, team, allDrivers, allConstructors]);
+  }, [plan, pending, current, team, allDrivers, allConstructors, lockoutInfo.lockTime]);
 
-  const save = saveLabel(plan ?? { sells: [], buys: [], budgetBefore: 0, budgetAfter: 0, changed: false, complete: false, missingDrivers: TEAM_SIZE, missingConstructor: true }, locked);
+  // F-217: with a lineup on its way, what counts as a change is a change from that one
+  const onItsWay = isOnItsWay(draft, now.getTime()) ? draft : null;
+  const changed = onItsWay && pending ? !samePending(pending, onItsWay.pending) : !!plan?.changed;
+  const save = onItsWay && !locked && !changed ? { label: 'LINEUP SAVED', ready: false }
+    : onItsWay && !locked && changed && !plan?.changed ? { label: 'SAVE LINEUP', ready: true } : saveLabel(plan ?? { sells: [], buys: [], budgetBefore: 0, budgetAfter: 0, changed: false, complete: false, missingDrivers: TEAM_SIZE, missingConstructor: true }, locked);
   const lockStatus = formatLockStatus({
     isLocked: lockoutInfo.isLocked, lockTime: lockoutInfo.lockTime,
     qualifyingTime: lockoutInfo.nextRace ? new Date(lockoutInfo.nextRace.schedule.qualifying) : null,
@@ -426,13 +422,15 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
   const navigation = useNavigation();
   const [leaving, setLeaving] = useState(false);
   const [discarding, setDiscarding] = useState(false);
+  const [closing, setClosing] = useState(false); // saved: the guard below must be off before the screen pops
   const blockedPop = useRef<NavigationAction | null>(null);
-  const unsaved = !!plan?.changed && !locked;
-  usePreventRemove(unsaved && !applying && !discarding, ({ data }) => {
+  const unsaved = changed && !locked;
+  usePreventRemove(unsaved && !applying && !discarding && !closing, ({ data }) => {
     blockedPop.current = data.action;
     setLeaving(true);
     setSummaryOpen(true);
   });
+  useEffect(() => { if (closing) router.back(); }, [closing]);
   useEffect(() => {
     if (!discarding) return;
     const action = blockedPop.current;
