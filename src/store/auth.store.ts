@@ -4,16 +4,20 @@ import { secureStorage } from '../utils/secureStorage';
 import type { User } from '../types';
 import { authService } from '../services/auth.service';
 import { firebaseAuth } from '../config/firebase';
+import { isUnreachable } from './connection.store';
+import { clearSaved } from '../utils/savedCopy';
 
 // Check admin status from Firebase custom claims
-const checkIsAdmin = async (): Promise<boolean> => {
+// F-216: null when the server could not be asked; the flag then keeps its value (it only picks screens,
+// the server checks the claim itself). Reading that as "not admin" hid an admin's own team offline.
+const checkIsAdmin = async (): Promise<boolean | null> => {
   const currentUser = firebaseAuth.currentUser;
   if (!currentUser) return false;
   try {
     const tokenResult = await currentUser.getIdTokenResult(true);
     return tokenResult.claims.admin === true;
-  } catch {
-    return false;
+  } catch (e) {
+    return isUnreachable(e) ? null : false;
   }
 };
 
@@ -68,7 +72,7 @@ export const useAuthStore = create<AuthState>()(
           isLoading: false,
         });
         if (user) {
-          checkIsAdmin().then((isAdmin) => set({ isAdmin }));
+          checkIsAdmin().then((isAdmin) => { if (isAdmin !== null && get().user?.id === user.id) set({ isAdmin }); });
           set({ linkedProviders: authService.getLinkedProviders() });
         } else {
           set({ linkedProviders: [] });
@@ -83,7 +87,7 @@ export const useAuthStore = create<AuthState>()(
         set({ isLoading: true, error: null });
         try {
           const user = await authService.signIn({ email, password });
-          const isAdmin = await checkIsAdmin();
+          const isAdmin = (await checkIsAdmin()) === true;
           set({ user, isAuthenticated: true, isAdmin, isLoading: false, linkedProviders: authService.getLinkedProviders() });
         } catch (error) {
           const message = error instanceof Error ? error.message : 'Sign in failed';
@@ -96,7 +100,7 @@ export const useAuthStore = create<AuthState>()(
         set({ isLoading: true, error: null });
         try {
           const user = await authService.signInWithGoogle(idToken);
-          const isAdmin = await checkIsAdmin();
+          const isAdmin = (await checkIsAdmin()) === true;
           set({ user, isAuthenticated: true, isAdmin, isLoading: false, linkedProviders: authService.getLinkedProviders() });
         } catch (error) {
           const message = error instanceof Error ? error.message : 'Google sign in failed';
@@ -109,7 +113,7 @@ export const useAuthStore = create<AuthState>()(
         set({ isLoading: true, error: null });
         try {
           const user = await authService.signInWithApple(identityToken, nonce, displayName);
-          const isAdmin = await checkIsAdmin();
+          const isAdmin = (await checkIsAdmin()) === true;
           set({ user, isAuthenticated: true, isAdmin, isLoading: false, linkedProviders: authService.getLinkedProviders() });
         } catch (error) {
           const message = error instanceof Error ? error.message : 'Apple sign in failed';
@@ -122,7 +126,7 @@ export const useAuthStore = create<AuthState>()(
         set({ isLoading: true, error: null });
         try {
           const user = await authService.signInWithAmazon(customToken, profile);
-          const isAdmin = await checkIsAdmin();
+          const isAdmin = (await checkIsAdmin()) === true;
           set({ user, isAuthenticated: true, isAdmin, isLoading: false, linkedProviders: authService.getLinkedProviders() });
         } catch (error) {
           const message = error instanceof Error ? error.message : 'Amazon sign in failed';
@@ -140,7 +144,7 @@ export const useAuthStore = create<AuthState>()(
             confirmPassword: password,
             displayName,
           });
-          const isAdmin = await checkIsAdmin();
+          const isAdmin = (await checkIsAdmin()) === true;
           set({ user, isAuthenticated: true, isAdmin, isLoading: false, linkedProviders: authService.getLinkedProviders() });
         } catch (error) {
           const message = error instanceof Error ? error.message : 'Sign up failed';
@@ -168,19 +172,7 @@ export const useAuthStore = create<AuthState>()(
           }
           set({ user: null, isAuthenticated: false, isDemoMode: false, isAdmin: false, isLoading: false, linkedProviders: [] });
 
-          // Clear other stores on sign out
-          import('./league.store').then(({ useLeagueStore }) => {
-            useLeagueStore.getState().setLeagues([]);
-            useLeagueStore.getState().setCurrentLeague(null);
-          });
-          import('./team.store').then(({ useTeamStore }) => {
-            useTeamStore.getState().resetTeamState();
-          });
-          import('./chat.store').then(({ useChatStore }) => {
-            useChatStore.getState().clearChatState();
-          });
-          // F-120: league leaderboards read this session must not be served to the next account
-          import('../simple/hooks/useRoundReport').then(({ clearRoundReportCache }) => clearRoundReportCache());
+          // the account's data is forgotten by the subscription at the end of this file
         } catch (error) {
           const message = error instanceof Error ? error.message : 'Sign out failed';
           set({ error: message, isLoading: false });
@@ -273,3 +265,30 @@ export const useAuthStore = create<AuthState>()(
     }
   )
 );
+
+/**
+ * F-216: what one account read must not be left for the next. Runs whenever the signed-in account
+ * changes or goes, so every way out is covered: sign-out, a deleted account, a session Firebase
+ * rejects, the coming-soon screen.
+ */
+function forgetAccountData(): void {
+  void clearSaved('league:');
+  import('./league.store').then(({ useLeagueStore }) => {
+    useLeagueStore.getState().setLeagues([]);
+    useLeagueStore.getState().setCurrentLeague(null);
+    useLeagueStore.getState().forgetSavedMembers();
+  });
+  import('./team.store').then(({ useTeamStore }) => {
+    useTeamStore.getState().resetTeamState();
+  });
+  import('./chat.store').then(({ useChatStore }) => {
+    useChatStore.getState().clearChatState();
+  });
+  // league announcements are kept on the phone too
+  import('./announcement.store').then(({ useAnnouncementStore }) => {
+    useAnnouncementStore.setState({ activeAnnouncements: [], announcementHistory: [], dismissedIds: [] });
+  });
+  // F-120: league leaderboards read this session must not be served to the next account
+  import('../simple/hooks/useRoundReport').then(({ clearRoundReportCache }) => clearRoundReportCache());
+}
+useAuthStore.subscribe((s, prev) => { if (prev.user && s.user?.id !== prev.user.id) forgetAccountData(); });

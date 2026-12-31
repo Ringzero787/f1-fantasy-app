@@ -6,6 +6,7 @@ import {
   where,
   orderBy,
 } from 'firebase/firestore';
+import { isUnreachable } from '../store/connection.store';
 import { db } from '../config/firebase';
 import { rowSeasonId } from '../utils/season';
 
@@ -57,15 +58,21 @@ export function pickSeasonRow<T extends { raceId: string; round: number; seasonI
  * unstamped rows must still be found below it.
  */
 const UNSCOPED_ROWS = 80;
+/** F-216: offline, an empty list is the empty cache, not "no scores": fail, so the last scores stay. */
+function offlineEmpty(snap: { empty?: boolean; metadata?: { fromCache?: boolean } }): void {
+  if (snap.empty && snap.metadata?.fromCache) throw Object.assign(new Error('scores: server not reached'), { code: 'unavailable' });
+}
+
 async function topDriverRows(scoped: string | null, beforeRound?: number): Promise<RaceScore[]> {
   const clauses = [where('entityType', '==', 'driver')];
   if (scoped) clauses.push(where('seasonId', '==', scoped));
   if (beforeRound !== undefined) clauses.push(where('round', '<', beforeRound));
   try {
     const snap = await getDocs(query(raceScoresCollection, ...clauses, orderBy('round', 'desc'), limit(scoped ? 1 : UNSCOPED_ROWS)));
+    offlineEmpty(snap);
     return snap.docs.map((d) => d.data() as RaceScore);
   } catch (e) {
-    if (!scoped) throw e;
+    if (!scoped || isUnreachable(e)) throw e;
     // the scoped index may not be deployed yet: the unscoped read still answers for pre-F-168 rows
     console.warn('[RaceScores] season-scoped query failed, using the unscoped one:', e);
     return [];
@@ -85,6 +92,7 @@ export const raceScoresService = {
       where('raceId', '==', raceId),
     );
     const snap = await getDocs(q);
+    offlineEmpty(snap);
     return snap.docs.map(d => d.data() as RaceScore);
   },
 

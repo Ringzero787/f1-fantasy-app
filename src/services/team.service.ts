@@ -170,7 +170,7 @@ export const teamService = {
       where('leagueId', '==', leagueId),
       limit(1)
     );
-    const snapshot = await getDocs(q);
+    const snapshot = await getDocsFromServer(q); // F-216: offline must fail, not read as "no team"
 
     if (snapshot.empty) {
       return null;

@@ -108,10 +108,10 @@ export function useSimpleTeam() {
         demo: useAuthStore.getState().isDemoMode,
         teamLeagueIds: userTeams.map((t) => t.leagueId),
         loadLeagues: async () => {
-          // loadUserLeagues never rejects: a failed read sets error and keeps the old list
-          await leagueStore.loadUserLeagues(user.id);
+          // loadUserLeagues never rejects: false means the read failed and the list is the old one
+          const ok = await leagueStore.loadUserLeagues(user.id);
           const s = useLeagueStore.getState();
-          return { ok: !s.error, leagues: s.leagues, pendingLeagueIds: s.pendingLeagueIds };
+          return { ok, leagues: s.leagues, pendingLeagueIds: s.pendingLeagueIds };
         },
         joinByCode: async (code) => {
           await useLeagueStore.getState().joinLeagueByCode(code, user.id, user.displayName ?? 'Player');

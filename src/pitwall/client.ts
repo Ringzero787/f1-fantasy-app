@@ -16,6 +16,8 @@ import { toProjectionSet, type ProjectionSet } from './projections';
  * made on the web moments ago; without it a cached token can be up to an hour stale.
  */
 export async function loadPass(force = false): Promise<PassState> {
+  // F-216: the app can open before Firebase has restored the session
+  if (!firebaseAuth.currentUser) await firebaseAuth.authStateReady?.();
   const user = firebaseAuth.currentUser;
   if (!user) return NO_PASS;
   try {

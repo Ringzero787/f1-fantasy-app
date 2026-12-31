@@ -3,6 +3,7 @@ import { View, Text, ScrollView, ActivityIndicator, useWindowDimensions } from '
 import { router } from 'expo-router';
 import { useSimpleTheme } from '../hooks/useSimpleTheme';
 import { teamService } from '../../services/team.service';
+import { savedMemberTeam } from '../../services/leagueTeamsSaved';
 import { useTeamStore } from '../../store/team.store';
 import { useRemoteConfigStore } from '../../store/remoteConfig.store';
 import { useRaceScoresStore } from '../../store/raceScores.store';
@@ -16,6 +17,8 @@ import { GridTileSheet, sheetTargetFor, type SheetTarget } from './GridTileSheet
 import { computeTiles, rosterRacePoints, openSlotCount, lineupStatus, rosterConstructor } from './tileState';
 import type { FantasyTeam, LeagueMember } from '../../types';
 import { teamSeasonPoints } from './seasonPoints';
+import { isUnreachable } from '../../store/connection.store';
+import { GridFreshness } from './GridFreshness';
 
 interface Props {
   member: LeagueMember;
@@ -39,13 +42,18 @@ export function GridMemberTeam({ member, leagueId }: Props) {
   const userTeams = useTeamStore((s) => s.userTeams);
   useEffect(() => {
     let cancelled = false;
+    let shown = false;
     setState('loading');
     // Own row: the roster is already in the store (and demo mode has no server).
     const mine = userTeams.find((t) => t.userId === member.userId && t.leagueId === leagueId);
     if (mine) { setTeam(mine); setState('ready'); return; }
+    // F-216: the lineup the standings last saw, at once; the server's answer replaces it, a failure does not
+    let answered = false;
+    const saved = savedMemberTeam(leagueId, member.userId)
+      .then((t) => { if (t && !cancelled && !answered) { shown = true; setTeam(t); setState('ready'); } });
     teamService.getUserTeamInLeague(member.userId, leagueId)
-      .then((t) => { if (!cancelled) { setTeam(t); setState('ready'); } })
-      .catch(() => { if (!cancelled) setState('error'); });
+      .then((t) => { answered = true; if (!cancelled) { setTeam(t); setState('ready'); } })
+      .catch(async (e) => { await saved; if (!cancelled && !(shown && isUnreachable(e))) setState('error'); });
     return () => { cancelled = true; };
   }, [member.userId, leagueId, userTeams]);
 
@@ -84,6 +92,7 @@ export function GridMemberTeam({ member, leagueId }: Props) {
         statusRightAccent={false}
         title={team?.name ?? member.teamName ?? 'Team'}
       />
+      <GridFreshness style={{ paddingHorizontal: gutter, marginTop: 8 }} />
       {state === 'loading' ? (
         <View style={{ padding: 40, alignItems: 'center' }}><ActivityIndicator color={colors.primary} /></View>
       ) : state === 'error' || !team ? (

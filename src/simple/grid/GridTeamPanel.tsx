@@ -26,6 +26,7 @@ import { useAceCallPrompt, aceCallWorthOpening } from './aceCallPrompt';
 import { useIsFocused } from '@react-navigation/native';
 import { GridMoonshotCoach } from './GridMoonshotCoach';
 import { GridNoticeBanner } from './GridNoticeBanner';
+import { GridFreshness } from './GridFreshness';
 import { useNotice } from '../hooks/useNotice';
 import { useMoonshotStore } from '../../store/moonshot.store';
 import { useMoonshotLive } from '../hooks/useMoonshotLive';
@@ -408,6 +409,7 @@ export const GridTeamPanel = React.memo(function GridTeamPanel({ refreshing, onR
 
       {/* F-174: the server notice, when there is a valid, undismissed one; nothing at all otherwise */}
       {notice ? <GridNoticeBanner notice={notice} onDismiss={dismissNotice} style={{ marginHorizontal: gutter, marginTop: 14 }} /> : null}
+      <GridFreshness style={{ paddingHorizontal: gutter, marginTop: 8 }} />
 
       {/* Team switcher on the left (only when there is, or can be, a second team) and MARKET → on the
           right. F-125: the market used to be reachable only through EDIT, which the lock disables, so

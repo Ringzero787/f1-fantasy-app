@@ -97,6 +97,6 @@ describe('createTeam wiring', () => {
     expect(src).not.toMatch(/createTeamStore\(user\.id, null,/);
     expect(src).toContain('const leagueId = await chooseNewTeamLeague({');
     expect(src).toContain('await createTeamStore(user.id, leagueId, name);');
-    expect(src).toContain('return { ok: !s.error, leagues: s.leagues, pendingLeagueIds: s.pendingLeagueIds };');
+    expect(src).toContain('return { ok, leagues: s.leagues, pendingLeagueIds: s.pendingLeagueIds };');
   });
 });
