@@ -284,6 +284,10 @@ function forgetAccountData(): void {
   import('./chat.store').then(({ useChatStore }) => {
     useChatStore.getState().clearChatState();
   });
+  // league announcements are kept on the phone too
+  import('./announcement.store').then(({ useAnnouncementStore }) => {
+    useAnnouncementStore.setState({ activeAnnouncements: [], announcementHistory: [], dismissedIds: [] });
+  });
   // F-120: league leaderboards read this session must not be served to the next account
   import('../simple/hooks/useRoundReport').then(({ clearRoundReportCache }) => clearRoundReportCache());
 }

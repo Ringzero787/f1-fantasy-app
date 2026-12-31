@@ -6,6 +6,7 @@ import type { League, LeagueMember, CreateLeagueForm, LeagueSettings } from '../
 import { leagueService } from '../services/league.service';
 import { isUnreachable, useConnectionStore } from './connection.store';
 import { useAuthStore } from './auth.store';
+import { accountGuard } from './accountGuard';
 import { clearSaved, keepOnlyLeagues } from '../utils/savedCopy';
 import { useTeamStore } from './team.store';
 import { useRemoteConfigStore } from './remoteConfig.store';
@@ -45,11 +46,6 @@ function generateInviteCode(): string {
 // Demo leagues for demo mode - use timestamp to avoid ID collisions across sessions
 let demoLeagueIdCounter = Date.now();
 
-/** F-216: true once the account that began a read has gone; its answer must then be dropped. */
-function accountGuard(): () => boolean {
-  const uid = useAuthStore.getState().user?.id;
-  return () => useAuthStore.getState().user?.id !== uid;
-}
 const only = <T,>(byLeague: Record<string, T>, keep: (id: string) => boolean): Record<string, T> =>
   Object.fromEntries(Object.entries(byLeague).filter(([id]) => keep(id)));
 
@@ -83,7 +79,7 @@ interface LeagueState {
   setError: (error: string | null) => void;
 
   // League actions
-  /** true when the server answered; false keeps the old list */
+  /** true when the server gave the whole list; false keeps the old one */
   loadUserLeagues: (userId: string) => Promise<boolean>;
   loadLeague: (leagueId: string) => Promise<void>;
   loadLeagueMembers: (leagueId: string, force?: boolean) => Promise<void>;
@@ -190,7 +186,10 @@ export const useLeagueStore = create<LeagueState>()(
         return true;
       }
 
-      const leagues = await leagueService.getUserLeagues(userId);
+      let partial = false;
+      const read = await leagueService.getUserLeagues(userId, () => { partial = true; });
+      // only the leagues the player owns could be read: the ones already held stay, and nothing is pruned
+      const leagues = partial ? [...read, ...get().leagues.filter((l) => !read.some((r) => r.id === l.id))] : read;
 
       // Detect which leagues the user is pending in — one parallel round-trip
       // for all leagues instead of one per league in series.
@@ -209,14 +208,14 @@ export const useLeagueStore = create<LeagueState>()(
       const mine = (id: string) => ids.includes(id);
       set({
         leagues, pendingLeagueIds: pendingIds, isLoading: false,
-        membersByLeague: only(get().membersByLeague, mine), membersLastFetched: only(get().membersLastFetched, mine),
+        ...(partial ? {} : { membersByLeague: only(get().membersByLeague, mine), membersLastFetched: only(get().membersLastFetched, mine) }),
       });
-      void keepOnlyLeagues(ids);
+      if (!partial) void keepOnlyLeagues(ids);
       useConnectionStore.getState().reached();
 
       // Load pending counts for leagues this user owns
       get().loadPendingCountsForOwnedLeagues(userId);
-      return true;
+      return !partial;
     } catch (error) {
       if (accountGone()) return false;
       const message = error instanceof Error ? error.message : 'Failed to load leagues';
@@ -281,7 +280,9 @@ export const useLeagueStore = create<LeagueState>()(
         return;
       }
 
+      const accountGone = accountGuard();
       const league = await leagueService.getLeagueById(leagueId);
+      if (accountGone()) return;
       set({ currentLeague: league, isLoading: false });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to load league';

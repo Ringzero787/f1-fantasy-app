@@ -151,6 +151,15 @@ describe('getting back online', () => {
       expect(useConnectionStore.getState().offline).toBe(false);
       await jest.advanceTimersByTimeAsync(10 * 60_000);
       expect(fetchAll).toHaveBeenCalledTimes(1);
+      // the config loads but other reads keep failing: no more than one try per longest delay
+      fetchAll.mockClear();
+      await useRemoteConfigStore.getState().initialize();
+      const off = useConnectionStore.subscribe((s) => { if (!s.offline) queueMicrotask(() => useConnectionStore.getState().unreachable()); });
+      useConnectionStore.getState().unreachable();
+      await jest.advanceTimersByTimeAsync(RETRY_DELAYS_MS.at(-1)! * 3 + 1000);
+      off();
+      expect(fetchAll.mock.calls.length).toBeLessThanOrEqual(4);
+      expect(fetchAll.mock.calls.length).toBeGreaterThan(1);
     } finally { jest.useRealTimers(); }
   });
 });

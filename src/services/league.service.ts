@@ -186,7 +186,8 @@ export const leagueService = {
   /**
    * Get leagues for a user
    */
-  async getUserLeagues(userId: string): Promise<League[]> {
+  /** `onPartial` is called when only the leagues the player owns could be read, not the ones they joined. */
+  async getUserLeagues(userId: string, onPartial?: () => void): Promise<League[]> {
     try {
       // Get all league IDs where user is a member using collection group
       const membershipQuery = query(
@@ -217,6 +218,7 @@ export const leagueService = {
       try {
         const ownerQuery = query(leaguesCollection, where('ownerId', '==', userId));
         const ownerSnapshot = await getDocsFromServer(ownerQuery);
+        onPartial?.();
         return ownerSnapshot.docs.map((doc) => ({
           id: doc.id,
           ...doc.data(),

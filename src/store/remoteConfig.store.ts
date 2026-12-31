@@ -132,6 +132,7 @@ export const RETRY_DELAYS_MS = [5_000, 30_000, 120_000];
 export const RETRY_FLOOR_MS = 30_000;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let retryIndex = 0;
+let lastGoodAt = 0;
 /** F-179: which lists and documents the store holds from the server (not the bundled or default copies) */
 const live = { drivers: false, constructors: false, config: false, appConfig: false };
 
@@ -161,6 +162,7 @@ export function resetRemoteConfigRetry(): void {
   if (retryTimer) clearTimeout(retryTimer);
   retryTimer = null;
   retryIndex = 0;
+  lastGoodAt = 0;
   live.drivers = live.constructors = live.config = live.appConfig = false;
 }
 
@@ -263,6 +265,7 @@ async function runInitialize(set: (p: Partial<RemoteConfigState>) => void, get: 
       });
       if (complete) {
         retryIndex = 0;
+        lastGoodAt = Date.now();
         useConnectionStore.getState().reached();
         saveCopy(get());
       } else {
@@ -281,9 +284,11 @@ async function runInitialize(set: (p: Partial<RemoteConfigState>) => void, get: 
     set({ fetchedSignedIn: signedIn || get().fetchedSignedIn });
 }
 
+const RECONNECT_COOLDOWN_MS = 5 * 60_000;
 // F-216: any read that finds the server unreachable starts the retry, which is what notices the signal is back
 useConnectionStore.subscribe((s, prev) => {
   if (!s.offline || prev.offline) return;
-  if (!retryTimer) retryIndex = 0;
+  // the config just loaded and another read still failed: wait the longest delay, or the two take turns for ever
+  if (!retryTimer) retryIndex = Date.now() - lastGoodAt < RECONNECT_COOLDOWN_MS ? RETRY_DELAYS_MS.length - 1 : 0;
   scheduleRetry(useRemoteConfigStore.getState);
 });

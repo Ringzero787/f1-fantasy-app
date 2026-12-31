@@ -67,8 +67,8 @@ export const useRaceScoresStore = create<RaceScoresState>((set, get) => ({
     if (isLoading) return;
     if (!force && lastFetched && Date.now() - lastFetched < FRESH_MS) return;
     set({ isLoading: true });
+    const { seasonId, raceSeasons } = seasonScope();
     try {
-      const { seasonId, raceSeasons } = seasonScope();
       if (!get().lastRaceId) {
         // F-216: last race's points from the phone first, and only for the season on screen
         const saved = await readSaved<LastTwo & { seasonId: string }>(SAVED_KEY);
@@ -97,6 +97,7 @@ export const useRaceScoresStore = create<RaceScoresState>((set, get) => ({
     } catch (e) {
       console.warn('[RaceScores] Failed to fetch last race scores:', e);
       set({ isLoading: false });
+      if (seasonScope().seasonId !== seasonId) return get().fetchLastRaceScores(true);
     }
   },
 
