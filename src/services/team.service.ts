@@ -85,10 +85,11 @@ export interface LineupPlanInput {
 
 // F-183: when this app session last warmed applyLineupSecure (module state, so it lasts the session).
 let lastLineupWarm: number | null = null;
+let lastCreateWarm: number | null = null;
 
 export { isMissingCallable } from '../utils/callableErrors';
 const callCheckTeamName = httpsCallable<{ name: string; excludeTeamId?: string }, { available: boolean }>(functions, 'checkTeamNameAvailable');
-const callCreateTeam = httpsCallable<{ name: string; leagueId: string | null }, Record<string, unknown>>(functions, 'createTeamSecure');
+const callCreateTeam = httpsCallable<{ name: string; leagueId: string | null } | { warmup: true }, Record<string, unknown>>(functions, 'createTeamSecure');
 
 /**
  * Is this team name free? Asked of the server (F-059): the old global
@@ -132,24 +133,15 @@ export const teamService = {
     leagueId: string | null,
     teamName: string
   ): Promise<FantasyTeam> {
-    // Check if user already has a team in this league (only if league specified)
-    if (leagueId) {
-      const existingTeam = await this.getUserTeamInLeague(userId, leagueId);
-      if (existingTeam) {
-        throw new Error('You already have a team in this league');
-      }
-    }
-
-    // Check for duplicate team name globally (server-side)
-    await assertTeamNameAvailable(teamName);
-
+    // F-215: one call. createTeamSecure refuses a second team in the league and a name already
+    // taken, with the words the two checks here used to show.
     // F-020: createTeamSecure locks the team when the weekend window is already open.
     // A client addDoc always stored isLocked: false, so a team born inside the quali
     // window stayed editable until the next sweep (or through the race, on an old build).
     const res = await callCreateTeam({ name: teamName, leagueId });
     const raw = res.data as Record<string, unknown>;
     const id = typeof raw.id === 'string' ? raw.id : typeof raw.teamId === 'string' ? raw.teamId : '';
-    const team = teamFromCallable({ ...raw, id, userId, leagueId, name: teamName, drivers: raw.drivers ?? [] }, id);
+    const team = teamFromCallable({ ...raw, id, userId, leagueId, name: typeof raw.name === 'string' && raw.name ? raw.name : teamName, drivers: raw.drivers ?? [] }, id);
     if (!team) throw new Error('Failed to create team');
     return team;
   },
@@ -230,6 +222,14 @@ export const teamService = {
     if (!shouldWarmLineup(lastLineupWarm, now)) return false;
     lastLineupWarm = now;
     void Promise.resolve().then(() => callApplyLineup({ warmup: true })).catch(() => { /* a warm-up that fails changes nothing */ });
+    return true;
+  },
+
+  /** F-215: the same warm-up for createTeamSecure, sent when the "Name your team" screen opens. */
+  warmCreateTeam(now: number = Date.now()): boolean {
+    if (!shouldWarmLineup(lastCreateWarm, now)) return false;
+    lastCreateWarm = now;
+    void Promise.resolve().then(() => callCreateTeam({ warmup: true })).catch(() => { /* a warm-up that fails changes nothing */ });
     return true;
   },
 

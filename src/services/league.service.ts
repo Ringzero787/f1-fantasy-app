@@ -200,15 +200,9 @@ export const leagueService = {
         .filter(Boolean) as string[];
 
       // Fetch league details
-      const leagues: League[] = [];
-      for (const leagueId of leagueIds) {
-        const league = await this.getLeagueById(leagueId);
-        if (league) {
-          leagues.push(league);
-        }
-      }
-
-      return leagues;
+      // F-215: together, not one after another; the order stays the membership query's
+      const leagues = await Promise.all(leagueIds.map((leagueId) => this.getLeagueById(leagueId)));
+      return leagues.filter((league): league is League => !!league);
     } catch (error) {
       // If collection group query fails (permissions/index), try alternate approach
       // Query leagues where user is owner as fallback

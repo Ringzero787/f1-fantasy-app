@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { heldDrivers, useRemoteConfigStore } from '../store/remoteConfig.store';
 import { driverService } from '../services/driver.service';
 import { useAuthStore } from '../store/auth.store';
 import { useAdminStore } from '../store/admin.store';
@@ -103,57 +104,65 @@ export function useDrivers(filter?: DriverFilter) {
   const priceSum = Object.values(driverPrices).reduce((sum, p) => sum + (p?.currentPrice ?? 0), 0);
   const versionKey = `${completedCount}_${Object.keys(driverPrices).length}_${priceSum}`;
 
-  return useQuery({
+  // F-215: the config store already holds the server's drivers. While this query runs (or when it
+  // fails) show those rather than a spinner; the bundled list is only for a phone that has neither.
+  const held = useRemoteConfigStore(heldDrivers);
+  // read when a fetch fails, not when it began: the config may have loaded in between
+  const heldNow = () => (filter ? null : heldDrivers(useRemoteConfigStore.getState()));
+
+  // Add current-season points and apply price updates to drivers
+  const addSeasonPointsAndPrices = (drivers: Driver[], sortFilter?: DriverFilter) => {
+    let updated = drivers.map(d => {
+      const priceUpdate = driverPrices[d.id];
+      return {
+        ...d,
+        // Apply price updates from race results
+        price: priceUpdate?.currentPrice ?? d.price,
+        previousPrice: priceUpdate?.previousPrice ?? d.previousPrice,
+        // seasonPoints stays as previous-season data (used for pricing calculations)
+        // currentSeasonPoints is current-season data (displayed to users)
+        currentSeasonPoints: priceUpdate?.totalPoints ?? getSeasonPointsFromRaces(d.id, raceResults),
+      };
+    });
+
+    // Assign value-based tiers (percentile PPD ranking)
+    updated = assignValueTiers(updated);
+
+    // Re-sort after price updates are applied (ensures correct order with updated prices)
+    if (sortFilter?.sortBy) {
+      updated.sort((a, b) => {
+        let comparison = 0;
+        switch (sortFilter.sortBy) {
+          case 'price':
+            comparison = a.price - b.price;
+            break;
+          case 'points':
+            comparison = (a.currentSeasonPoints || 0) - (b.currentSeasonPoints || 0);
+            break;
+          case 'name':
+            comparison = a.name.localeCompare(b.name);
+            break;
+          case 'priceChange':
+            comparison = (a.price - a.previousPrice) - (b.price - b.previousPrice);
+            break;
+        }
+        return sortFilter.sortOrder === 'desc' ? -comparison : comparison;
+      });
+    } else {
+      // Default sort by price descending
+      updated.sort((a, b) => b.price - a.price);
+    }
+
+    return updated;
+  };
+
+  return useQuery<Driver[]>({
+    placeholderData: (previous: Driver[] | undefined) => (filter || isDemoMode ? undefined
+      : held ? addSeasonPointsAndPrices(held.filter((d) => d.isActive)) : previous),
     queryKey: filter
       ? [...driverKeys.list(filter), versionKey]
       : [...driverKeys.lists(), versionKey],
     queryFn: async () => {
-      // Add current-season points and apply price updates to drivers
-      const addSeasonPointsAndPrices = (drivers: Driver[], sortFilter?: DriverFilter) => {
-        let updated = drivers.map(d => {
-          const priceUpdate = driverPrices[d.id];
-          return {
-            ...d,
-            // Apply price updates from race results
-            price: priceUpdate?.currentPrice ?? d.price,
-            previousPrice: priceUpdate?.previousPrice ?? d.previousPrice,
-            // seasonPoints stays as previous-season data (used for pricing calculations)
-            // currentSeasonPoints is current-season data (displayed to users)
-            currentSeasonPoints: priceUpdate?.totalPoints ?? getSeasonPointsFromRaces(d.id, raceResults),
-          };
-        });
-
-        // Assign value-based tiers (percentile PPD ranking)
-        updated = assignValueTiers(updated);
-
-        // Re-sort after price updates are applied (ensures correct order with updated prices)
-        if (sortFilter?.sortBy) {
-          updated.sort((a, b) => {
-            let comparison = 0;
-            switch (sortFilter.sortBy) {
-              case 'price':
-                comparison = a.price - b.price;
-                break;
-              case 'points':
-                comparison = (a.currentSeasonPoints || 0) - (b.currentSeasonPoints || 0);
-                break;
-              case 'name':
-                comparison = a.name.localeCompare(b.name);
-                break;
-              case 'priceChange':
-                comparison = (a.price - a.previousPrice) - (b.price - b.previousPrice);
-                break;
-            }
-            return sortFilter.sortOrder === 'desc' ? -comparison : comparison;
-          });
-        } else {
-          // Default sort by price descending
-          updated.sort((a, b) => b.price - a.price);
-        }
-
-        return updated;
-      };
-
       if (isDemoMode) {
         const drivers = filter ? getDemoDriversFiltered(filter) : getDemoDrivers();
         return addSeasonPointsAndPrices(drivers, filter);
@@ -164,12 +173,16 @@ export function useDrivers(filter?: DriverFilter) {
           ? await driverService.getDriversFiltered(filter)
           : await driverService.getAllDrivers();
         if (firestoreData.length === 0) {
+          const kept = heldNow();
+          if (kept) return addSeasonPointsAndPrices(kept.filter((d) => d.isActive));
           console.log('Firestore empty, using demo drivers');
           const drivers = filter ? getDemoDriversFiltered(filter) : getDemoDrivers();
           return addSeasonPointsAndPrices(drivers, filter);
         }
         return addSeasonPointsAndPrices(firestoreData, filter);
       } catch (error) {
+        const kept = heldNow();
+        if (kept) return addSeasonPointsAndPrices(kept.filter((d) => d.isActive));
         console.log('Firestore error, using demo drivers:', error);
         const drivers = filter ? getDemoDriversFiltered(filter) : getDemoDrivers();
         return addSeasonPointsAndPrices(drivers, filter);

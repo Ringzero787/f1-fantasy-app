@@ -248,7 +248,7 @@ async function seed() {
   }
   for (const r of [R1, R2, R3, R4, R5, R6]) batch.set(db.doc(`races/${r.id}`), raceDoc(r));
   batch.set(db.doc(`leagues/${LEAGUE}`), { name: 'Rehearsal League', ownerId: UID.one, settings: { lockDeadline: 'qualifying' } });
-  for (const [who, uid] of Object.entries(UID)) batch.set(db.doc(`leagues/${LEAGUE}/members/${uid}`), { displayName: `Manager ${who}`, status: 'approved', totalPoints: 0 });
+  for (const [who, uid] of Object.entries(UID)) batch.set(db.doc(`leagues/${LEAGUE}/members/${uid}`), { userId: uid, displayName: `Manager ${who}`, status: 'approved', totalPoints: 0 });
   await batch.commit();
 }
 

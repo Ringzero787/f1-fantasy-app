@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { heldConstructors, useRemoteConfigStore } from '../store/remoteConfig.store';
 import { constructorService } from '../services/constructor.service';
 import { useAuthStore } from '../store/auth.store';
 import { useAdminStore } from '../store/admin.store';
@@ -39,23 +40,30 @@ export function useConstructors() {
   const raceResults = useAdminStore((state) => state.raceResults);
   const constructorPrices = useAdminStore((state) => state.constructorPrices);
 
-  return useQuery({
-    // Use lightweight version counter instead of full objects to prevent unnecessary cache invalidation
-    queryKey: [...constructorKeys.lists(), `${Object.keys(raceResults).length}_${Object.keys(constructorPrices).length}`],
-    queryFn: async () => {
-      const addSeasonPointsAndPrices = (constructors: Constructor[]) => {
-        return constructors.map(c => {
-          const priceUpdate = constructorPrices[c.id];
-          return {
-            ...c,
-            price: priceUpdate?.currentPrice ?? c.price,
-            previousPrice: priceUpdate?.previousPrice ?? c.previousPrice,
-            // currentSeasonPoints is current-season data (displayed to users)
-            currentSeasonPoints: priceUpdate?.totalPoints ?? getConstructorSeasonPoints(c.id, raceResults),
-          };
-        });
-      };
+  // F-215: the count alone missed a price change, so the picker could keep the old prices for minutes
+  const priceSum = Object.values(constructorPrices).reduce((sum, p) => sum + (p?.currentPrice ?? 0), 0);
+  // F-215: as in useDrivers — the server's list the phone already holds, before any spinner
+  const held = useRemoteConfigStore(heldConstructors);
+  const fromHeld = (list = held) => (list ? addSeasonPointsAndPrices(list.filter((c) => c.isActive).sort((a, b) => b.price - a.price)) : undefined);
 
+  const addSeasonPointsAndPrices = (constructors: Constructor[]) => {
+    return constructors.map(c => {
+      const priceUpdate = constructorPrices[c.id];
+      return {
+        ...c,
+        price: priceUpdate?.currentPrice ?? c.price,
+        previousPrice: priceUpdate?.previousPrice ?? c.previousPrice,
+        // currentSeasonPoints is current-season data (displayed to users)
+        currentSeasonPoints: priceUpdate?.totalPoints ?? getConstructorSeasonPoints(c.id, raceResults),
+      };
+    });
+  };
+
+  return useQuery<Constructor[]>({
+    placeholderData: (previous: Constructor[] | undefined) => (isDemoMode ? undefined : fromHeld() ?? previous),
+    // Use lightweight version counter instead of full objects to prevent unnecessary cache invalidation
+    queryKey: [...constructorKeys.lists(), `${Object.keys(raceResults).length}_${Object.keys(constructorPrices).length}_${priceSum}`],
+    queryFn: async () => {
       if (isDemoMode) {
         const constructors = [...demoConstructors].sort((a, b) => b.price - a.price);
         return addSeasonPointsAndPrices(constructors);
@@ -64,12 +72,16 @@ export function useConstructors() {
         // Try Firestore first, fall back to demo data if empty
         const firestoreData = await constructorService.getAllConstructors();
         if (firestoreData.length === 0) {
+          const kept = fromHeld(heldConstructors(useRemoteConfigStore.getState())); // as it is now, not when the fetch began
+          if (kept) return kept;
           console.log('Firestore empty, using demo constructors');
           const constructors = [...demoConstructors].sort((a, b) => b.price - a.price);
           return addSeasonPointsAndPrices(constructors);
         }
         return addSeasonPointsAndPrices(firestoreData);
       } catch (error) {
+        const kept = fromHeld(heldConstructors(useRemoteConfigStore.getState())); // as it is now, not when the fetch began
+        if (kept) return kept;
         console.log('Firestore error, using demo constructors:', error);
         const constructors = [...demoConstructors].sort((a, b) => b.price - a.price);
         return addSeasonPointsAndPrices(constructors);

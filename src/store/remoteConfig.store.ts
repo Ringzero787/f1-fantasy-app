@@ -19,6 +19,12 @@ interface RemoteConfigState {
   /** F-157: `races` came from the server, not the bundled demo calendar (which must never decide the season) */
   racesLive: boolean;
   /**
+   * F-215: `drivers` / `constructors` came from the server at some point (not the bundled lists). Unlike
+   * liveComplete these stay true when a later refresh fails, because the good lists are kept.
+   */
+  driversLive: boolean;
+  constructorsLive: boolean;
+  /**
    * F-179: the last fetch got the races, drivers and constructors from the server. False means the
    * screens are on bundled or older data: the store retries, and the next foreground fetches again.
    */
@@ -55,6 +61,8 @@ export const useRemoteConfigStore = create<RemoteConfigState>((set, get) => ({
   constructors: demoConstructors,
   races: demoRaces,
   racesLive: false,
+  driversLive: false,
+  constructorsLive: false,
   liveComplete: false,
   teamColors: TEAM_COLORS,
   isLoaded: false,
@@ -101,6 +109,10 @@ export const useRemoteConfigStore = create<RemoteConfigState>((set, get) => ({
     await get().initialize();
   },
 }));
+
+/** F-215: the server's lists the phone holds, or null when it has only the bundled ones. */
+export const heldDrivers = (s: Pick<RemoteConfigState, 'drivers' | 'driversLive'>): Driver[] | null => (s.driversLive ? s.drivers : null);
+export const heldConstructors = (s: Pick<RemoteConfigState, 'constructors' | 'constructorsLive'>): Constructor[] | null => (s.constructorsLive ? s.constructors : null);
 
 let inflight: Promise<void> | null = null;
 
@@ -196,6 +208,8 @@ async function runInitialize(set: (p: Partial<RemoteConfigState>) => void, get: 
         constructors: constructors.list,
         races: races.list,
         racesLive: races.live,
+        driversLive: drivers.live,
+        constructorsLive: constructors.live,
         liveComplete: complete,
         teamColors: Object.keys(data.teamColors).length > 0 ? data.teamColors : TEAM_COLORS,
         isLoaded: true,

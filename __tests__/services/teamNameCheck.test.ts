@@ -42,16 +42,16 @@ beforeEach(() => {
 });
 
 describe('team name availability', () => {
-  it('createTeam asks the server and refuses a taken name without any team query', async () => {
-    callables.checkTeamNameAvailable.mockResolvedValue({ data: { available: false } });
-    await expect(teamService.createTeam('u1', null, 'Apex')).rejects.toThrow('A team with this name already exists');
-    expect(callables.checkTeamNameAvailable).toHaveBeenCalledWith({ name: 'Apex' });
+  it('createTeam makes one server call and shows its refusal of a taken name (F-215)', async () => {
+    callables.createTeamSecure.mockRejectedValue(new Error('A team with this name already exists'));
+    await expect(teamService.createTeam('u1', 'L1', 'Apex')).rejects.toThrow('A team with this name already exists');
+    expect(callables.createTeamSecure).toHaveBeenCalledTimes(1);
+    expect(callables.checkTeamNameAvailable).not.toHaveBeenCalled();
     expect(getDocs).not.toHaveBeenCalled();
     expect(addDoc).not.toHaveBeenCalled();
   });
 
-  it('createTeam writes the team when the name is free', async () => {
-    callables.checkTeamNameAvailable.mockResolvedValue({ data: { available: true } });
+  it('createTeam returns the team the server made', async () => {
     callables.createTeamSecure.mockResolvedValue({
       data: { id: 'new-team', teamId: 'new-team', drivers: [], userId: 'u1', name: 'Apex', leagueId: null },
     });
@@ -60,6 +60,21 @@ describe('team name availability', () => {
     expect(callables.createTeamSecure).toHaveBeenCalledWith({ name: 'Apex', leagueId: null });
     expect(addDoc).not.toHaveBeenCalled();
     expect(getDocs).not.toHaveBeenCalled();
+  });
+
+  it('F-215: the team carries the name the server saved, not the one typed', async () => {
+    callables.createTeamSecure.mockResolvedValue({ data: { teamId: 't9', name: 'Apex X', drivers: [] } });
+    expect((await teamService.createTeam('u1', null, 'Apex   X')).name).toBe('Apex X');
+  });
+
+  it('the naming screen warms the server at most once in five minutes and never throws', async () => {
+    callables.createTeamSecure.mockRejectedValue(new Error('offline'));
+    expect(teamService.warmCreateTeam(10_000_000)).toBe(true);
+    expect(teamService.warmCreateTeam(10_060_000)).toBe(false);
+    expect(teamService.warmCreateTeam(10_301_000)).toBe(true);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(callables.createTeamSecure).toHaveBeenCalledTimes(2);
+    expect(callables.createTeamSecure).toHaveBeenCalledWith({ warmup: true });
   });
 
   it('updateTeamName excludes the team being renamed', async () => {

@@ -2746,3 +2746,15 @@ features:
       - stall
     shipped_at: 2026-12-25
     status_note: "Worker at 8c47700 on both boxes, 2026-12-25. OP-312 deployed it to forged; forge's 10-minute sync put forged back on a415cd2 about five minutes later. OP-313 then deployed it on forge, and forged has run it since the 19:00 UTC sync."
+  - id: F-215
+    name: "UC: a team is created in one server call, and lists open on held data"
+    summary: "createTeamSecure checks the name itself, reads everything in parallel and is warmed by the naming screen; a lineup save waits on fewer reads; leagues load together; the picker opens on the drivers and constructors the phone already holds"
+    status: implemented
+    spec: .aidlc/specs/F-215.md
+    created_at: 2026-12-31
+    keywords:
+      - performance
+      - create team
+      - save
+      - picker
+      - latency
