@@ -69,7 +69,8 @@ const callRemoveConstructor = httpsCallable(functions, 'removeConstructorSecure'
 const callBuildTeam = httpsCallable(functions, 'buildTeamSecure');
 const callQuoteSale = httpsCallable(functions, 'quoteSaleSecure');
 // F-176: a whole lineup change in one call
-const callApplyLineup = httpsCallable(functions, 'applyLineupSecure');
+// F-217: 20 s, not the default 70: a save that got no answer is safe to send again
+const callApplyLineup = httpsCallable(functions, 'applyLineupSecure', { timeout: 20_000 });
 // F-199: reopen a locked lineup for the weekend
 const callUnlockLineup = httpsCallable(functions, 'unlockLineupSecure');
 
@@ -81,6 +82,10 @@ export interface LineupPlanInput {
   buyDrivers: Array<{ id: string; contractLength?: number }>;
   /** F-183: the app version and platform, for the server's log line only. */
   client?: { version: string; platform: string };
+  /** F-217: makes sending the same save twice safe */
+  saveId?: string;
+  /** F-217: what the player was looking at; the server refuses, with the reason, when it no longer holds */
+  expect?: { roster: string[]; prices: Record<string, number>; before: number | null };
 }
 
 // F-183: when this app session last warmed applyLineupSecure (module state, so it lasts the session).

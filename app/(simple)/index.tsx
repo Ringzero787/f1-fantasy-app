@@ -14,6 +14,7 @@ import { usePitWallStore } from '../../src/store/pitwall.store';
 import { useAuthStore } from '../../src/store/auth.store';
 import { useLeagueStore } from '../../src/store/league.store';
 import { useConnectionStore } from '../../src/store/connection.store';
+import { useLineupDraftStore } from '../../src/store/lineupDraft.store';
 import { useRemoteConfigStore } from '../../src/store/remoteConfig.store';
 
 type Tab = 'team' | 'league';
@@ -42,6 +43,10 @@ export default function SimpleMainScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- initial load only
   }, []);
 
+  // F-217: a lineup saved on this phone and not sent yet
+  const isDemoMode = useAuthStore((s) => s.isDemoMode);
+  useEffect(() => { if (userId && !isDemoMode) void useLineupDraftStore.getState().resume(userId); }, [userId, isDemoMode]);
+
   // F-216: the signal is back. The config store's retry is what notices; bring the rest up to date.
   const offline = useConnectionStore((s) => s.offline);
   const wasOffline = useRef(false);
@@ -64,6 +69,7 @@ export default function SimpleMainScreen() {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
+    useLineupDraftStore.getState().flush();
     // A pull to refresh forces the auth token, which is what picks up a pass bought on the web.
     await Promise.all([useRemoteConfigStore.getState().refresh(), loadUserTeams(), syncCompletedRaces(), loadMarketCache(), fetchLastRaceScores(true), refreshPitWall(true)]);
     setRefreshing(false);

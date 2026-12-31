@@ -27,6 +27,9 @@ import { useIsFocused } from '@react-navigation/native';
 import { GridMoonshotCoach } from './GridMoonshotCoach';
 import { GridNoticeBanner } from './GridNoticeBanner';
 import { GridFreshness } from './GridFreshness';
+import { GridDraftBanner } from './GridDraftBanner';
+import { isOnItsWay, teamWithDraft } from './lineupDraft';
+import { useLineupDraftStore } from '../../store/lineupDraft.store';
 import { useNotice } from '../hooks/useNotice';
 import { useMoonshotStore } from '../../store/moonshot.store';
 import { useMoonshotLive } from '../hooks/useMoonshotLive';
@@ -60,7 +63,7 @@ export const GridTeamPanel = React.memo(function GridTeamPanel({ refreshing, onR
   const { width } = useWindowDimensions();
   const stackStats = usePrefsStore((s) => s.displayScale) > 1.15;
   const {
-    team, teamConstructor, hasTeam, createTeam, setAce, setAceConstructor, clearAce, updateTeamName, removeDriver, removeConstructor,
+    team: serverTeam, hasTeam, createTeam, setAce, setAceConstructor, clearAce, updateTeamName, removeDriver, removeConstructor,
     teamCount, activeTeamIndex, canCreateSecondTeam, switchTeam,
   } = useSimpleTeam();
   const lockoutInfo = useLockoutStatus();
@@ -81,6 +84,12 @@ export const GridTeamPanel = React.memo(function GridTeamPanel({ refreshing, onR
   const [creatingSecondTeam, setCreatingSecondTeam] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const [sheetId, setSheetId] = useState<string | null>(null);
+  // F-217: the lineup as the player saved it, while the server has not confirmed it yet
+  const draft = useLineupDraftStore((s) => (serverTeam ? s.drafts[serverTeam.id] : undefined));
+  const saving = isOnItsWay(draft, now.getTime());
+  const team = useMemo(() => teamWithDraft(serverTeam, draft, now.getTime()), [serverTeam, draft, now]);
+  const teamConstructor = team ? rosterConstructor(team) : null;
+  const waitForSave = () => { if (saving) Alert.alert('Lineup not confirmed yet', 'You can change this once your lineup has reached the server.'); return saving; };
   // F-108: Moonshot — config from config/app, the season's calls from the store
   const moonshotCfg = useMoonshotConfig();
   const nextRace = lockoutInfo.nextRace;
@@ -287,7 +296,7 @@ export const GridTeamPanel = React.memo(function GridTeamPanel({ refreshing, onR
   };
 
   const handleToggleAce = async (tile: Tile) => {
-    if (!team || aceLocked || tile.kind === 'empty') return;
+    if (!team || aceLocked || tile.kind === 'empty' || waitForSave()) return;
     try {
       if (tile.ace) await clearAce();
       else if (tile.kind === 'driver') await setAce(tile.id);
@@ -343,11 +352,11 @@ export const GridTeamPanel = React.memo(function GridTeamPanel({ refreshing, onR
     if (err) Alert.alert(title, err);
     return !err;
   };
-  const sheetToggleAce = (t: SheetTarget) => storeStep(
+  const sheetToggleAce = async (t: SheetTarget) => !waitForSave() && storeStep(
     () => (t.isAce ? clearAce() : t.kind === 'driver' ? setAce(t.entry.id) : setAceConstructor(t.entry.id)),
     'Ace',
   );
-  const sheetRemove = (t: SheetTarget) => storeStep(
+  const sheetRemove = async (t: SheetTarget) => !waitForSave() && storeStep(
     () => (t.kind === 'driver' ? removeDriver(t.entry.id) : removeConstructor()),
     'Could not remove',
   );
@@ -410,6 +419,7 @@ export const GridTeamPanel = React.memo(function GridTeamPanel({ refreshing, onR
       {/* F-174: the server notice, when there is a valid, undismissed one; nothing at all otherwise */}
       {notice ? <GridNoticeBanner notice={notice} onDismiss={dismissNotice} style={{ marginHorizontal: gutter, marginTop: 14 }} /> : null}
       <GridFreshness style={{ paddingHorizontal: gutter, marginTop: 8 }} />
+      {draft ? <GridDraftBanner draft={draft} nowMs={now.getTime()} onEdit={() => goPicker()} style={{ marginHorizontal: gutter, marginTop: 10 }} /> : null}
 
       {/* Team switcher on the left (only when there is, or can be, a second team) and MARKET → on the
           right. F-125: the market used to be reachable only through EDIT, which the lock disables, so
