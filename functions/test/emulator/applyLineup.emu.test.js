@@ -16,6 +16,7 @@ const admin = require('firebase-admin');
 if (!admin.apps.length) admin.initializeApp({ projectId: PROJECT });
 if (admin.app().options.projectId !== PROJECT) throw new Error('refusing to run: not the demo project');
 const { applyLineupSecure } = require('../../lib/teams/teamOperations.js');
+const { playerCall } = require('../../lib/playerCall.js');
 const db = admin.firestore();
 const save = (data, uid = 'u1') => applyLineupSecure.run({ teamId: 't1', ...data }, { auth: { uid, token: {} } });
 const team = async () => (await db.doc('fantasyTeams/t1').get()).data();
@@ -69,4 +70,13 @@ test('late, changed elsewhere, or repriced: refused with the reason and nothing 
   assert.equal(t.budget, 1000);
   assert.equal(t.drivers.length, 0);
   assert.equal('lastSaveId' in t, false);
+});
+
+test('through the shared function: the same save, the same refusal, the same owner check (F-218)', async () => {
+  const via = (data, uid = 'u1') => playerCall.run({ data: { action: 'applyLineupSecure', data: { teamId: 't1', ...data } }, auth: { uid, token: {} }, rawRequest: {} });
+  await via({ buyDrivers: [{ id: 'nor' }] });
+  assert.equal((await team()).budget, 700);
+  await refused(via({ buyDrivers: [{ id: 'pia' }], expect: { prices: { pia: 1 } } }), 'prices');
+  await assert.rejects(via({ sellDrivers: ['nor'] }, 'u2'), (e) => e.code === 'permission-denied');
+  assert.equal((await team()).drivers.length, 1);
 });

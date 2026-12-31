@@ -17,8 +17,7 @@
  * what a new build does.
  */
 import * as WebBrowser from 'expo-web-browser';
-import { httpsCallable } from 'firebase/functions';
-import { functions } from '../config/firebase';
+import { functions, httpsCallable } from '../config/firebase';
 import { randomHex, sha256Hex } from './nonce';
 import { readAuthRedirect } from './authRedirect';
 

@@ -15,6 +15,9 @@ jest.mock('firebase/firestore', () => ({
 }));
 jest.mock('../../src/config/firebase', () => ({ db: {} }));
 
+const setPlayerServer = jest.fn();
+jest.mock('../../src/services/playerCall', () => ({ setPlayerServer: (v: unknown) => setPlayerServer(v) }));
+
 import { remoteConfigService } from '../../src/services/remoteConfig.service';
 
 const snap = (data: Record<string, unknown> | null) => ({ exists: () => data !== null, data: () => data });
@@ -32,6 +35,16 @@ describe('fetchAll liveness flags', () => {
     const d = await remoteConfigService.fetchAll();
     expect(d.configLive).toBe(true);
     expect(d.appConfigLive).toBe(true);
+  });
+
+  it('config/app sets the player-server switch; a failed read leaves it as it was (F-218)', async () => {
+    setPlayerServer.mockClear();
+    getDoc.mockResolvedValue(snap({ playerServer: { enabled: false } }));
+    await remoteConfigService.fetchAll();
+    expect(setPlayerServer.mock.calls).toEqual([[{ enabled: false }]]);
+    getDoc.mockRejectedValue(new Error('permission-denied'));
+    await remoteConfigService.fetchAll();
+    expect(setPlayerServer).toHaveBeenCalledTimes(1);
   });
 
   it('reads refused (signed out / offline): not live', async () => {

@@ -22,6 +22,9 @@ jest.mock('expo-crypto', () => ({}));
 const fetchAll = jest.fn();
 jest.mock('../../src/services/remoteConfig.service', () => ({ remoteConfigService: { getDefaults: () => ({ totalRounds: 0 }), fetchAll: () => fetchAll() } }));
 
+const setPlayerServer = jest.fn();
+jest.mock('../../src/services/playerCall', () => ({ setPlayerServer: (v: unknown) => setPlayerServer(v), playerCallable: () => jest.fn() }));
+
 import { onAuthStateChanged as fbAuthChanged } from 'firebase/auth';
 import { authService } from '../../src/services/auth.service';
 import { leagueService } from '../../src/services/league.service';
@@ -70,6 +73,16 @@ describe('drivers, prices and calendar', () => {
     expect(s.driversLive && s.racesLive).toBe(true);
     expect(s.liveComplete).toBe(false);
     expect(useConnectionStore.getState().offline).toBe(true);
+  });
+  it('the player-server switch holds from a saved start, before the server is asked (F-218)', async () => {
+    fetchAll.mockResolvedValueOnce({ ...good, appConfig: { ...good.appConfig, playerServer: { enabled: false } } });
+    await useRemoteConfigStore.getState().initialize();
+    await flush();
+    setPlayerServer.mockClear();
+    resetRemoteConfigRetry(); // the app was closed
+    useRemoteConfigStore.setState({ racesLive: false });
+    await useRemoteConfigStore.getState().hydrate();
+    expect(setPlayerServer).toHaveBeenCalledWith({ enabled: false });
   });
   it('a damaged or older-shaped copy is ignored', async () => {
     useRemoteConfigStore.setState({ racesLive: false, drivers: bundled.drivers });

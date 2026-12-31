@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { setPlayerServer } from '../services/playerCall';
 import { remoteConfigService, type GameConfig, type RemoteData, type AppVersionConfig } from '../services/remoteConfig.service';
 import { demoDrivers, demoConstructors, demoRaces } from '../data/demoData';
 import type { Driver, Constructor, Race } from '../types';
@@ -216,6 +217,7 @@ async function hydrateSaved(set: (p: Partial<RemoteConfigState>) => void, get: (
   if (!c || c.v !== SAVED_VERSION || !c.races?.length || !c.drivers?.length || !c.constructors?.length || !c.config || !c.appConfig) return;
   if (get().racesLive) return; // the server answered first
   live.drivers = live.constructors = live.config = live.appConfig = true;
+  setPlayerServer((c.appConfig as AppVersionConfig).playerServer); // F-218: the off switch holds from the first call
   // liveComplete and lastFetched stay as they are: a saved copy is never a reason not to fetch
   set({
     config: c.config, appConfig: c.appConfig, drivers: c.drivers, constructors: c.constructors,

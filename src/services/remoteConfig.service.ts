@@ -1,5 +1,6 @@
 import { doc, getDoc, collection, getDocs, orderBy, query } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { setPlayerServer } from './playerCall';
 import { PRICING_CONFIG } from '../config/pricing.config';
 import { TEAM_COLORS, RACE_POINTS, SPRINT_POINTS, GRID_SIZE, BUDGET, TEAM_SIZE } from '../config/constants';
 import { raceService } from './race.service';
@@ -69,6 +70,8 @@ export interface AppVersionConfig {
   notice?: unknown;
   /** F-175: `{ enabled }`, the Charter sale switch, read fail-closed by src/simple/grid/charter.ts */
   charter?: unknown;
+  /** F-218: `{ enabled }`, false sends player calls to their own functions, read fail-open by ./playerCall.ts */
+  playerServer?: unknown;
   /** F-207: `{ enabled }`, the "coming soon" gate, read fail-open by src/utils/comingSoon.ts (absent → off) */
   comingSoon?: unknown;
 }
@@ -166,7 +169,9 @@ export const remoteConfigService = {
     try {
       const snap = await getDoc(doc(db, 'config', 'app'));
       if (snap.exists()) {
-        return { ...DEFAULT_APP_CONFIG, ...snap.data() } as AppVersionConfig;
+        const appConfig = { ...DEFAULT_APP_CONFIG, ...snap.data() } as AppVersionConfig;
+        setPlayerServer(appConfig.playerServer);
+        return appConfig;
       }
     } catch (err) {
       console.warn('[RemoteConfig] Failed to fetch app config:', err);

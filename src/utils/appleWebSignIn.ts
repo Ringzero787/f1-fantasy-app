@@ -16,8 +16,7 @@
 import { Platform } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import Constants from 'expo-constants';
-import { httpsCallable } from 'firebase/functions';
-import { functions } from '../config/firebase';
+import { functions, httpsCallable } from '../config/firebase';
 import { randomHex, sha256Hex } from './nonce';
 import { readAuthRedirect } from './authRedirect';
 

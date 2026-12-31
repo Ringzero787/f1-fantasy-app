@@ -4,7 +4,8 @@ import { initializeAuth, getAuth, getReactNativePersistence, Auth } from 'fireba
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { getStorage, FirebaseStorage } from 'firebase/storage';
-import { getFunctions, httpsCallable, Functions } from 'firebase/functions';
+import { getFunctions, httpsCallable as sdkCallable, type Functions, type HttpsCallableOptions, type HttpsCallableResult } from 'firebase/functions';
+import { withPlainErrors } from '../utils/callableErrors';
 import {
   getFirestore,
   collection,
@@ -100,4 +101,9 @@ export const getCollectionGroup = (collectionId: string) =>
 // Type exports
 export type { Auth, Firestore, FirebaseStorage, Functions, CollectionReference, DocumentReference, Query, DocumentSnapshot, QuerySnapshot };
 
-export { app, doc, collection, httpsCallable };
+/** Every server call goes through here, so an error message is the server's own sentence (F-218). */
+export function httpsCallable<Req = unknown, Res = unknown>(fns: Functions, name: string, options?: HttpsCallableOptions): (data?: Req | null) => Promise<HttpsCallableResult<Res>> {
+  return withPlainErrors(sdkCallable<Req, Res>(fns, name, options));
+}
+
+export { app, doc, collection };

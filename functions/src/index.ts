@@ -24,6 +24,7 @@ export * from './ingestion/syncSchedule';
 export * from './ingestion/scheduleMonitor';
 export * from './cache/marketCache';
 export * from './teams/teamOperations';
+export { playerCall } from './playerCall';
 export { checkTeamNameAvailable, renameTeam } from './teams/teamName';
 // Undercut Moonshot (F-106): quote, confirm and cancel a call
 export { moonshotQuote, moonshotConfirm, moonshotCancel, moonshotMenu, moonshotLeagueBoard } from './moonshot/calls';

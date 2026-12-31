@@ -14,7 +14,8 @@ import {
   serverTimestamp,
   increment,
 } from 'firebase/firestore';
-import { db, functions, httpsCallable } from '../config/firebase';
+import { db } from '../config/firebase';
+import { playerCallable } from './playerCall';
 import { dirtyMetadataKeys } from '../utils/syncDirty';
 import { BUDGET, TEAM_SIZE } from '../config/constants';
 import { shouldWarmLineup } from '../utils/lineupWarmup';
@@ -62,17 +63,17 @@ export function teamFromCallable(raw: unknown, expectedTeamId: string): FantasyT
 // points are banked with the compensating totalPoints decrement. Direct
 // Firestore writes to drivers/constructor/budget/totalSpent are denied by
 // security rules.
-const callAddDriver = httpsCallable(functions, 'addDriverSecure');
-const callRemoveDriver = httpsCallable(functions, 'removeDriverSecure');
-const callSetConstructor = httpsCallable(functions, 'setConstructorSecure');
-const callRemoveConstructor = httpsCallable(functions, 'removeConstructorSecure');
-const callBuildTeam = httpsCallable(functions, 'buildTeamSecure');
-const callQuoteSale = httpsCallable(functions, 'quoteSaleSecure');
+const callAddDriver = playerCallable('addDriverSecure');
+const callRemoveDriver = playerCallable('removeDriverSecure');
+const callSetConstructor = playerCallable('setConstructorSecure');
+const callRemoveConstructor = playerCallable('removeConstructorSecure');
+const callBuildTeam = playerCallable('buildTeamSecure');
+const callQuoteSale = playerCallable('quoteSaleSecure');
 // F-176: a whole lineup change in one call
 // F-217: 20 s, not the default 70: a save that got no answer is safe to send again
-const callApplyLineup = httpsCallable(functions, 'applyLineupSecure', { timeout: 20_000 });
+const callApplyLineup = playerCallable('applyLineupSecure', { timeout: 20_000 });
 // F-199: reopen a locked lineup for the weekend
-const callUnlockLineup = httpsCallable(functions, 'unlockLineupSecure');
+const callUnlockLineup = playerCallable('unlockLineupSecure');
 
 /** F-176: what applyLineupSecure takes (besides the team id). */
 export interface LineupPlanInput {
@@ -93,8 +94,8 @@ let lastLineupWarm: number | null = null;
 let lastCreateWarm: number | null = null;
 
 export { isMissingCallable } from '../utils/callableErrors';
-const callCheckTeamName = httpsCallable<{ name: string; excludeTeamId?: string }, { available: boolean }>(functions, 'checkTeamNameAvailable');
-const callCreateTeam = httpsCallable<{ name: string; leagueId: string | null } | { warmup: true }, Record<string, unknown>>(functions, 'createTeamSecure');
+const callCheckTeamName = playerCallable<{ name: string; excludeTeamId?: string }, { available: boolean }>('checkTeamNameAvailable');
+const callCreateTeam = playerCallable<{ name: string; leagueId: string | null } | { warmup: true }, Record<string, unknown>>('createTeamSecure');
 
 /**
  * Is this team name free? Asked of the server (F-059): the old global
