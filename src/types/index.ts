@@ -630,8 +630,3 @@ export interface TeamSelectionState {
   validationErrors: string[];
 }
 
-// ============================================
-// Chat Types
-// ============================================
-
-export type { ChatMessage, ChatReadReceipt } from './chat';

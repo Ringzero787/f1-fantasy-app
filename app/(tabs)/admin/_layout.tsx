@@ -44,21 +44,9 @@ export default function AdminLayout() {
         }}
       />
       <Stack.Screen
-        name="chat-list"
-        options={{
-          title: 'League Chat',
-        }}
-      />
-      <Stack.Screen
         name="broadcast"
         options={{
           title: 'Global Broadcast',
-        }}
-      />
-      <Stack.Screen
-        name="chat-room"
-        options={{
-          title: 'Chat',
         }}
       />
     </Stack>

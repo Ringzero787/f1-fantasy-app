@@ -217,9 +217,6 @@ export const useAuthStore = create<AuthState>()(
         import('./team.store').then(({ useTeamStore }) => {
           useTeamStore.getState().resetTeamState();
         });
-        import('./chat.store').then(({ useChatStore }) => {
-          useChatStore.getState().clearChatState();
-        });
       },
 
       refreshLinkedProviders: () => {
@@ -279,9 +276,6 @@ function forgetAccountData(): void {
   });
   import('./team.store').then(({ useTeamStore }) => {
     useTeamStore.getState().resetTeamState();
-  });
-  import('./chat.store').then(({ useChatStore }) => {
-    useChatStore.getState().clearChatState();
   });
   // league announcements are kept on the phone too
   import('./announcement.store').then(({ useAnnouncementStore }) => {

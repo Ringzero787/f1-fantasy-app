@@ -9,6 +9,8 @@ const db = admin.firestore();
 
 /**
  * When a new chat message is created in a league, send push to all other league members.
+ * F-223: chat is retired and the rules refuse new messages, so this no longer fires. It stays
+ * until a deploy that deletes it on purpose.
  */
 export const onChatMessageCreated = onDocumentCreated(
   'leagues/{leagueId}/messages/{messageId}',

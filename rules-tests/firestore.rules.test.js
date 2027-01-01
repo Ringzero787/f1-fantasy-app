@@ -175,10 +175,9 @@ test('a pending member reads (so released clients can detect pending) but has no
   await assertFails(addDoc(collection(d, 'leagues', 'L1', 'invites'), { email: 'x@example.com', status: 'pending', sentBy: ALICE, createdAt: 'now' }));
 });
 
-test('approved members chat and invite (both invite shapes released clients send); count cannot pass capacity', async () => {
+test('approved members invite (both invite shapes released clients send); count cannot pass capacity', async () => {
   await seedLeague('L1', { maxMembers: 2, memberCount: 2 }); await seedMember('L1', ALICE);
   const d = db(ALICE);
-  await assertSucceeds(addDoc(collection(d, 'leagues', 'L1', 'messages'), { senderId: ALICE, text: 'hi' }));
   await assertSucceeds(addDoc(collection(d, 'leagues', 'L1', 'invites'), { email: 'x@example.com', status: 'pending', sentBy: ALICE, createdAt: 'now' }));
   await assertSucceeds(addDoc(collection(d, 'leagues', 'L1', 'invites'), { email: 'y@example.com', status: 'pending', createdAt: serverTimestamp(), expiresAt: new Date() }));
   // one slot of slack for a released client racing the server recount at the last free slot, no more
@@ -727,6 +726,29 @@ test('pending members read no league content; approved members do; team and noti
   await assertFails(getDocs(collection(db(ALICE), 'notifications')));
 });
 
+// F-223: league chat is retired and announcements take no replies. What is stored stays readable, and
+// a sender can still take their own message down; released apps show a refusal and carry on.
+test('F-223: nobody writes chat or replies; stored chat stays readable; only the owner announces', async () => {
+  await seedLeague(); await seedMember('L1', ALICE); await seedMember('L1', BOB);
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'leagues', 'L1', 'messages', 'm1'), { senderId: ALICE, text: 'hi', reactions: {} });
+  });
+  const msg = (uid) => doc(db(uid), 'leagues', 'L1', 'messages', 'm1');
+  for (const uid of [ALICE, OWNER]) await assertFails(addDoc(collection(db(uid), 'leagues', 'L1', 'messages'), { senderId: uid, text: 'hi' }));
+  await assertSucceeds(getDoc(msg(BOB)));
+  await assertFails(updateDoc(msg(ALICE), { text: 'edited', editedAt: serverTimestamp() }));
+  await assertFails(updateDoc(msg(BOB), { reactions: { a: [BOB] } }));
+  await assertFails(updateDoc(msg(BOB), { isDeleted: true }));
+  await assertSucceeds(updateDoc(msg(ALICE), { isDeleted: true }));
+  await assertSucceeds(setDoc(doc(db(ALICE), 'leagues', 'L1', 'chatReadReceipts', ALICE), { lastReadAt: serverTimestamp() })); // released apps still send it
+
+  const post = (uid) => setDoc(doc(db(uid), 'leagues', 'L1', 'announcements', `by-${uid}`), { leagueId: 'L1', authorId: uid, message: 'Lineups by Friday', isActive: true, replyCount: 0, createdAt: serverTimestamp() });
+  await assertSucceeds(post(OWNER));
+  await assertFails(post(ALICE));
+  await assertSucceeds(getDoc(doc(db(ALICE), 'leagues', 'L1', 'announcements', `by-${OWNER}`)));
+  for (const uid of [ALICE, OWNER]) await assertFails(setDoc(doc(db(uid), 'leagues', 'L1', 'announcements', `by-${OWNER}`, 'replies', uid), { userId: uid, message: 'ok' }));
+});
+
 // F-223: the league content that lives outside leagues/{id} had been left on the any-member check
 test('F-223: a pending member reads no round snapshots, locked calls or Pit Wall league document; approval opens them', async () => {
   await seedLeague(); await seedMember('L1', ALICE); await seedMember('L1', BOB, { status: 'pending' });
@@ -1101,15 +1123,6 @@ test('F-118 create: a client cannot create a team carrying an ace window', async
   await assertSucceeds(setDoc(doc(db(ALICE), 'fantasyTeams', 'NEW3'), {
     ...withWindow, lockStatus: { isSeasonLocked: false, seasonLockRacesRemaining: 0, nextUnlockTime: null, aceFreezeFrom: null, aceLockTime: null, aceLockUntil: null, aceQualiKey: null, aceSprintKey: null, canModify: true, lockReason: null },
   }));
-});
-
-test('chat: a 4001-char message is refused; the sender cannot rewrite senderId', async () => {
-  await seedLeague(); await seedMember('L1', ALICE);
-  const d = db(ALICE);
-  await assertFails(addDoc(collection(d, 'leagues', 'L1', 'messages'), { senderId: ALICE, text: 'x'.repeat(4001) }));
-  await assertSucceeds(setDoc(doc(d, 'leagues', 'L1', 'messages', 'm1'), { senderId: ALICE, text: 'hi', reactions: {} }));
-  await assertFails(updateDoc(doc(d, 'leagues', 'L1', 'messages', 'm1'), { senderId: BOB }));
-  await assertSucceeds(updateDoc(doc(d, 'leagues', 'L1', 'messages', 'm1'), { isDeleted: true }));
 });
 
 test('errorLogs: a 2001-char message is refused; a normal report still writes', async () => {

@@ -1,9 +1,7 @@
 import {
   collection,
   doc,
-  getDoc,
   getDocs,
-  setDoc,
   updateDoc,
   addDoc,
   query,
@@ -11,7 +9,6 @@ import {
   orderBy,
   limit as firestoreLimit,
   serverTimestamp,
-  increment,
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import type { LeagueAnnouncement, AnnouncementReply } from '../types';
@@ -100,38 +97,6 @@ export const announcementService = {
   async deactivateAnnouncement(leagueId: string, announcementId: string): Promise<void> {
     const docRef = doc(db, 'leagues', leagueId, 'announcements', announcementId);
     await updateDoc(docRef, { isActive: false });
-  },
-
-  /**
-   * Submit a reply (upsert — one reply per user per announcement).
-   */
-  async submitReply(
-    leagueId: string,
-    announcementId: string,
-    userId: string,
-    displayName: string,
-    message: string
-  ): Promise<void> {
-    const replyRef = doc(
-      db, 'leagues', leagueId, 'announcements', announcementId, 'replies', userId
-    );
-
-    // Check if this is a new reply (for replyCount increment)
-    const existing = await getDoc(replyRef);
-    const isNew = !existing.exists();
-
-    await setDoc(replyRef, {
-      announcementId,
-      userId,
-      displayName,
-      message,
-      createdAt: serverTimestamp(),
-    });
-
-    if (isNew) {
-      const annRef = doc(db, 'leagues', leagueId, 'announcements', announcementId);
-      await updateDoc(annRef, { replyCount: increment(1) });
-    }
   },
 
   /**

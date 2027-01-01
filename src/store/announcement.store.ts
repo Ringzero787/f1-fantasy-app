@@ -13,7 +13,6 @@ interface AnnouncementState {
   isLoading: boolean;
   isPosting: boolean;
   isLoadingReplies: boolean;
-  isSubmittingReply: boolean;
   error: string | null;
 
   loadActiveAnnouncements: (leagueIds: string[]) => Promise<void>;
@@ -27,13 +26,6 @@ interface AnnouncementState {
     message: string
   ) => Promise<void>;
   deactivateAnnouncement: (leagueId: string, announcementId: string) => Promise<void>;
-  submitReply: (
-    leagueId: string,
-    announcementId: string,
-    userId: string,
-    displayName: string,
-    message: string
-  ) => Promise<void>;
   loadReplies: (leagueId: string, announcementId: string) => Promise<void>;
   loadAnnouncementHistory: (leagueId: string) => Promise<void>;
 }
@@ -48,7 +40,6 @@ export const useAnnouncementStore = create<AnnouncementState>()(
       isLoading: false,
       isPosting: false,
       isLoadingReplies: false,
-      isSubmittingReply: false,
       error: null,
 
       loadActiveAnnouncements: async (leagueIds) => {
@@ -151,48 +142,6 @@ export const useAnnouncementStore = create<AnnouncementState>()(
         } catch (e) {
           const message = e instanceof Error ? e.message : 'Failed to deactivate';
           set({ error: message });
-        }
-      },
-
-      submitReply: async (leagueId, announcementId, userId, displayName, message) => {
-        const isDemoMode = useAuthStore.getState().isDemoMode;
-        set({ isSubmittingReply: true, error: null });
-        try {
-          if (isDemoMode) {
-            const reply: AnnouncementReply = {
-              id: userId,
-              announcementId,
-              userId,
-              displayName,
-              message,
-              createdAt: new Date(),
-            };
-            const { replies, activeAnnouncements } = get();
-            // Replace existing reply from same user or add new
-            const filtered = replies.filter(r => !(r.announcementId === announcementId && r.userId === userId));
-            const existedBefore = replies.some(r => r.announcementId === announcementId && r.userId === userId);
-            set({
-              replies: [...filtered, reply],
-              activeAnnouncements: existedBefore ? activeAnnouncements : activeAnnouncements.map(a =>
-                a.id === announcementId ? { ...a, replyCount: a.replyCount + 1 } : a
-              ),
-              isSubmittingReply: false,
-            });
-            return;
-          }
-          await announcementService.submitReply(leagueId, announcementId, userId, displayName, message);
-          // Update local replyCount so admin page reflects the new count
-          const { activeAnnouncements, replies: existingReplies } = get();
-          const existedBefore = existingReplies.some(r => r.announcementId === announcementId && r.userId === userId);
-          set({
-            activeAnnouncements: existedBefore ? activeAnnouncements : activeAnnouncements.map(a =>
-              a.id === announcementId ? { ...a, replyCount: a.replyCount + 1 } : a
-            ),
-            isSubmittingReply: false,
-          });
-        } catch (e) {
-          const msg = e instanceof Error ? e.message : 'Failed to submit reply';
-          set({ error: msg, isSubmittingReply: false });
         }
       },
 

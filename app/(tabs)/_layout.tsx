@@ -1,5 +1,5 @@
-import React, { useEffect, useCallback } from 'react';
-import { Image, AppState, View, TouchableOpacity } from 'react-native';
+import React from 'react';
+import { Image, View, TouchableOpacity } from 'react-native';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SPACING } from '../../src/config/constants';
@@ -7,8 +7,6 @@ import { useTheme } from '../../src/hooks/useTheme';
 import { useLayout } from '../../src/hooks/useLayout';
 import { useAuthStore } from '../../src/store/auth.store';
 import { useOnboardingStore } from '../../src/store/onboarding.store';
-import { useChatStore } from '../../src/store/chat.store';
-import { useLeagueStore } from '../../src/store/league.store';
 import { OnboardingTutorial } from '../../src/components/OnboardingTutorial';
 import { NotificationBell } from '../../src/components/NotificationBell';
 import { SideRail } from '../../src/components/SideRail';
@@ -20,27 +18,6 @@ export default function TabLayout() {
   const isAdmin = useAuthStore((state) => state.isAdmin);
   const hasCompletedOnboarding = useOnboardingStore((state) => state.hasCompletedOnboarding);
   const completeOnboarding = useOnboardingStore((state) => state.completeOnboarding);
-  const totalUnread = useChatStore((state) => state.totalUnread);
-  const leagues = useLeagueStore((state) => state.leagues);
-  const hasLeagues = leagues.length > 0;
-  const loadUnreadCounts = useChatStore((state) => state.loadUnreadCounts);
-
-  const refreshUnread = useCallback(() => {
-    if (leagues.length > 0 && !isDemoMode) {
-      loadUnreadCounts(leagues.map((l) => l.id));
-    }
-  }, [leagues, isDemoMode, loadUnreadCounts]);
-
-  // Load unread counts on mount and when app returns to foreground
-  useEffect(() => {
-    refreshUnread();
-
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') refreshUnread();
-    });
-
-    return () => sub.remove();
-  }, [refreshUnread]);
 
   return (
     <>
@@ -187,22 +164,6 @@ export default function TabLayout() {
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="calendar" size={28} color={color} />
           ),
-        }}
-      />
-      <Tabs.Screen
-        name="chat"
-        options={{
-          title: 'Chat',
-          headerShown: false,
-          // Show when user has leagues (non-admins, or demo mode where both admin + chat show)
-          href: ((!isAdmin || isDemoMode) && hasLeagues) ? ('/(tabs)/chat' as unknown as '/') : null,
-          // @ts-ignore tabBarTestID for E2E testing
-          tabBarButtonTestID: 'tab-chat',
-          tabBarAccessibilityLabel: 'Chat tab',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="chatbubbles" size={28} color={color} />
-          ),
-          tabBarBadge: totalUnread > 0 ? totalUnread : undefined,
         }}
       />
       <Tabs.Screen

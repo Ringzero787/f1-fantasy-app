@@ -22,7 +22,6 @@ import { COLORS, SPACING, FONTS, BORDER_RADIUS } from '../config/constants';
 import { useTheme } from '../hooks/useTheme';
 import { errorLogService } from '../services/errorLog.service';
 import { articleService } from '../services/article.service';
-import { useChatStore } from '../store/chat.store';
 import { raceService } from '../services/race.service';
 import { openF1Service } from '../services/openf1.service';
 import { useAutoSyncOpenF1 } from '../hooks';
@@ -150,7 +149,6 @@ export default function AdminContent() {
   const autoSyncOpenF1 = useAutoSyncOpenF1();
   const [unreviewedCount, setUnreviewedCount] = useState(0);
   const [draftArticleCount, setDraftArticleCount] = useState(0);
-  const chatTotalUnread = useChatStore((s) => s.totalUnread);
   const [pendingResults, setPendingResults] = useState<Array<{
     raceId: string;
     raceName: string;
@@ -1183,21 +1181,6 @@ export default function AdminContent() {
         <Ionicons name="chevron-forward" size={16} color={COLORS.text.muted} />
       </TouchableOpacity>
 
-      {/* League Chat Button */}
-      <TouchableOpacity
-        style={[styles.chatButton, { backgroundColor: theme.primary + '10', borderColor: theme.primary + '30' }]}
-        onPress={() => router.push('/(tabs)/admin/chat-list' as any)}
-      >
-        <Ionicons name="chatbubbles-outline" size={18} color={theme.primary} />
-        <Text style={[styles.chatButtonText, { color: theme.primary }]}>League Chat</Text>
-        {chatTotalUnread > 0 && (
-          <View style={[styles.chatBadge, { backgroundColor: theme.primary }]}>
-            <Text style={styles.chatBadgeText}>{chatTotalUnread}</Text>
-          </View>
-        )}
-        <Ionicons name="chevron-forward" size={16} color={COLORS.text.muted} />
-      </TouchableOpacity>
-
       {/* Error Log */}
       <TouchableOpacity
         style={styles.errorLogsButton}
@@ -1841,40 +1824,6 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: FONTS.sizes.sm,
     fontWeight: '600',
-  },
-
-  chatButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.sm,
-    paddingVertical: SPACING.md,
-    paddingHorizontal: SPACING.md,
-    backgroundColor: COLORS.primary + '10',
-    borderRadius: BORDER_RADIUS.md,
-    borderWidth: 1,
-    borderColor: COLORS.primary + '30',
-    marginBottom: SPACING.md,
-  },
-  chatButtonText: {
-    flex: 1,
-    fontSize: FONTS.sizes.sm,
-    fontWeight: '600',
-    color: COLORS.primary,
-  },
-  chatBadge: {
-    backgroundColor: COLORS.primary,
-    borderRadius: 10,
-    minWidth: 20,
-    height: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 6,
-    marginRight: SPACING.xs,
-  },
-  chatBadgeText: {
-    fontSize: FONTS.sizes.xs,
-    fontWeight: '700',
-    color: COLORS.white,
   },
 
   summaryCard: {
