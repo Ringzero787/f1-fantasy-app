@@ -45,7 +45,7 @@ export function GridLeagueManager({ initialStep = 'none', joinCode, leagueId: ro
   const user = useAuthStore((s) => s.user);
   const isDemoMode = useAuthStore((s) => s.isDemoMode);
   const userId = user?.id ?? '';
-  const userName = user?.displayName ?? 'Player';
+  const userName = user?.displayName ?? '';
   const { team, assignTeamToLeague, syncToFirebase } = useSimpleTeam();
   const leagues = useLeagueStore((s) => s.leagues);
   const members = useLeagueStore((s) => s.members);

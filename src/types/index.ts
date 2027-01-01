@@ -5,7 +5,10 @@
 export interface User {
   id: string;
   email: string;
+  /** F-221: the chosen profile name, '' while there is none. Never the sign-in provider's name (authService.toUser). */
   displayName: string;
+  /** F-221: server-written. null = none chosen yet; absent = the profile has not been read since this build was installed. */
+  profileName?: string | null;
   photoURL?: string;
   isAdmin?: boolean;
   pushToken?: string;

@@ -676,10 +676,15 @@ export const leagueService = {
     const membersCollection = collection(db, 'leagues', leagueId, 'members');
     const q = query(membersCollection, where('status', '==', 'pending'));
     const snapshot = await getDocs(q);
+    if (snapshot.empty) return [];
+    // F-221: a request from a player with no profile name is known by its team
+    const teams = await getDocs(query(collection(db, 'fantasyTeams'), where('leagueId', '==', leagueId))).catch(() => null);
+    const teamNames = new Map(teams?.docs.map((d) => [d.data().userId, d.data().name]));
 
     return snapshot.docs.map((doc) => ({
       id: doc.id,
       ...doc.data(),
+      teamName: teamNames.get(doc.id),
     })) as LeagueMember[];
   },
 

@@ -24,7 +24,7 @@ describe('standingsRows', () => {
       [2, 'Team', 'Cat', 267, null],           // tied on points, ahead on last race; never ranked before → no arrow
       [3, 'Late Brakers', 'Nathan', 267, -2],  // was 1st
       [4, 'Team', 'Gus', 95, 0],               // shown 4th because the pending member is filtered, but the server has him 5th → 5 − 5 = held, not a fake ▲1
-      [5, 'Team', 'Manager', 0, null],         // a malformed doc still gets a row, at the foot
+      [5, 'Team', '', 0, null],         // a malformed doc still gets a row, at the foot
     ]);
     expect(rows.find((r) => r.me)?.userId).toBe('u-me');
     expect(rows.map((r) => r.userId)).not.toContain('u-dan');   // pending

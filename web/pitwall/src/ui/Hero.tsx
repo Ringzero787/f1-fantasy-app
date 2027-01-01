@@ -44,7 +44,7 @@ export function Hero() {
           {/* The team's name and the manager's are editable here (F-100): the app shows the new
               names on its next load, from the same documents. */}
           {name && renameTeam ? <h1 className="hero-name"><NameEditor value={name} label="Team name" inputClassName="hero-input" save={async (n) => { await renameTeam(n); toast(`Team renamed to ${n}.`); }} /></h1> : <h1 className="hero-name">{name ?? 'No team yet'}</h1>}
-          {renameUser ? <div className="hero-manager"><span className="lbl">Manager</span><NameEditor value={displayName ?? 'Set your name'} label="Your name" save={async (n) => { await renameUser(n); toast(`Your name is now ${n}.`); }} /></div> : null}
+          {renameUser ? <div className="hero-manager"><span className="lbl">Manager</span><NameEditor value={displayName ?? 'Choose a profile name'} label="Profile name" save={async (n) => { await renameUser(n); toast(`Other players now see ${n}.`); }} /></div> : null}
           {real && real.teams.length > 1 ? (
             <div className="hero-teams" role="tablist" aria-label="Your teams">
               {real.teams.map((t) => <button key={t.id} type="button" role="tab" aria-selected={t.id === real.team.id} onClick={() => selectTeam(t.id)}><i aria-hidden="true" />{t.name}</button>)}

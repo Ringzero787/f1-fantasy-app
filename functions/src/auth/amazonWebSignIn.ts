@@ -142,7 +142,7 @@ export const claimAmazonSignIn = onCall(
 
     return {
       customToken: await admin.auth().createCustomToken(uid),
-      displayName: profile.name ?? '',
+      displayName: '', // F-221: released apps read the field; the real name stays at Amazon
       email: profile.email ?? '',
     };
   },

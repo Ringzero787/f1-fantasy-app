@@ -1,4 +1,4 @@
-import { rankStandings, secondHalfStarted, playersCaption, profileStatusLine } from '../../src/simple/grid/standings';
+import { publicPerson, rankStandings, secondHalfStarted, playersCaption, profileStatusLine } from '../../src/simple/grid/standings';
 
 const members = [
   { userId: 'u1', displayName: 'Marco V.', teamName: 'Apex Predators', totalPoints: 1284, lastRacePoints: 86, rank: 1, previousRank: 2 },
@@ -59,5 +59,14 @@ describe('the second-half table (F-219)', () => {
   it('is offered only once the server has counted a round of it', () => {
     expect(secondHalfStarted([{}, {}])).toBe(false);
     expect(secondHalfStarted([{ secondHalfPoints: 0 }])).toBe(true);
+  });
+});
+
+describe('publicPerson (F-221)', () => {
+  it('without a profile name the team stands alone; with one, the team leads and the name follows', () => {
+    expect(publicPerson('', 'Late Brakers')).toEqual({ name: 'Late Brakers', team: '' });
+    expect(publicPerson(null, null)).toEqual({ name: 'Player', team: '' });
+    expect(publicPerson('Apex', 'Late Brakers')).toEqual({ name: 'Apex', team: 'Late Brakers' });
+    expect(rankStandings([{ userId: 'a', displayName: '', teamName: 'Late Brakers', totalPoints: 1 }], 'season', null)[0]).toMatchObject({ name: 'Late Brakers', team: '' });
   });
 });

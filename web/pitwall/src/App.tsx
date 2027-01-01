@@ -76,7 +76,7 @@ function Portal({ noTeam = false, account, real, pass, published, league, reload
   // Renames (F-100): the team through the server, the person through their own users document and
   // Auth profile; the shell's bar and the hero re-read afterwards so the new name shows at once.
   const renameTeam = real && reloadReal ? async (name: string) => { try { await renameTeamApi(real.team.id, name); } catch (e) { throw new Error(renameErrorText(e)); } await reloadReal(); await reloadAccount?.(); } : undefined;
-  const renameUser = onDisplayName ? async (name: string) => { try { await renameUserApi(name); } catch (e) { throw new Error(renameErrorText(e)); } onDisplayName(name); } : undefined;
+  const renameUser = onDisplayName ? async (name: string) => { let saved = name; try { saved = await renameUserApi(name); } catch (e) { throw new Error(renameErrorText(e)); } onDisplayName(saved); } : undefined;
   return (
     <StoreProvider key={real?.team.id ?? 'example'} noTeam={noTeam} payload={payload} lineup={lineup} real={real} pass={pass} checkoutFn={checkoutFn} selectTeam={selectTeam} saver={saver} wire={wire} onWire={onWire} go={go} displayName={displayName ?? null} renameTeam={renameTeam} renameUser={renameUser}>
       <MoonshotProvider team={real?.team ?? null}>
@@ -154,7 +154,7 @@ export function App() {
       window.history.replaceState({}, '', '/');
       if (code) setPendingCode(code); else setNotice(EXPIRED);
     }
-    return onAuthStateChanged(auth(), (user) => { setSession(user ? { state: 'in', user } : { state: 'out' }); setDisplayName(user?.displayName ?? null); });   // Auth name until the users document answers
+    return onAuthStateChanged(auth(), (user) => { setSession(user ? { state: 'in', user } : { state: 'out' }); setDisplayName(null); });
   }, []);
 
   const uid = session.state === 'in' ? session.user.uid : null;

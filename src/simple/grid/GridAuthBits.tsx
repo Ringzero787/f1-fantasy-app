@@ -86,7 +86,7 @@ export function AuthError({ messages }: { messages: string[] }) {
 // ── Social sign-in: provider-required marks on Grid pills ───────────────────
 interface SocialProps {
   onGoogleSignIn: (idToken: string) => Promise<void>;
-  onAppleSignIn: (identityToken: string, nonce: string, displayName?: string | null) => Promise<void>;
+  onAppleSignIn: (identityToken: string, nonce: string) => Promise<void>;
   onAmazonSignIn?: () => Promise<void>;
   disabled?: boolean;
 }
@@ -114,12 +114,8 @@ export function GridSocialButtons({ onGoogleSignIn, onAppleSignIn, onAmazonSignI
     try {
       // iOS has the native sheet. Everywhere else the same credential comes back through Apple's
       // web flow, so an account made on an iPhone opens on a Pixel or a Fire tablet (F-091).
-      const credential = Platform.OS === 'ios'
-        ? { ...(await getAppleCredential()), displayName: null as string | null }
-        : await appleWebSignIn();
-      // Apple sends the name on first consent only, and over the web flow it arrives beside the
-      // token rather than in the Firebase user, so it has to be carried through.
-      await onAppleSignIn(credential.identityToken, credential.nonce, credential.displayName);
+      const credential = Platform.OS === 'ios' ? await getAppleCredential() : await appleWebSignIn();
+      await onAppleSignIn(credential.identityToken, credential.nonce);
     }
     catch (e: unknown) {
       const err = e as { code?: string; message?: string };

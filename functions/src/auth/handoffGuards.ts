@@ -21,25 +21,6 @@ export const looksLikeJwt = (v: unknown): v is string =>
   typeof v === 'string' && v.length > 0 && v.length < 8192 && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(v);
 
 /**
- * Apple sends the chosen name once — on the very first consent, as a JSON string beside the token —
- * and never again, so a new account's display name depends on reading it here. A malformed blob
- * costs the account its name, not the sign-in.
- */
-export function appleDisplayName(rawUser: unknown): string | null {
-  if (typeof rawUser !== 'string' || !rawUser || rawUser.length > 2048) return null;
-  try {
-    const parsed = JSON.parse(rawUser) as { name?: { firstName?: unknown; lastName?: unknown } };
-    const parts = [parsed?.name?.firstName, parsed?.name?.lastName]
-      .filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
-      .map((p) => p.trim());
-    const name = parts.join(' ');
-    return name ? name.slice(0, 120) : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
  * Where the browser is sent once a credential is filed. The credential never rides this redirect:
  * on Android any installed app may claim a custom scheme, and every one of them is enough to sign
  * in as its owner. What goes instead is the state and the one-time ticket — see `handoffStore.ts`
