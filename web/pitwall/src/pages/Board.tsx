@@ -1,7 +1,7 @@
 import { entity, money } from '../data/logic';
 import type { Driver } from '../data/types';
 import { useStore } from '../state';
-import { Empty, Arrow, AsTable, Chip, Range, Spark, Tabs, TeamBar, Tile, Tr } from '../ui/bits';
+import { Empty, Arrow, AsTable, Chip, Range, Spark, Tabs, TeamBar, Tile, Tr, scroller } from '../ui/bits';
 import { Locked } from '../ui/Locked';
 import { can } from '../data/access';
 
@@ -31,7 +31,7 @@ export function Board() {
   let body;
   if (ui.boardTab === 'PROJECTIONS') {
     body = (
-      <div className="scroll"><table>
+      <div {...scroller('Table')}><table>
         {/* Free look: every driver and their median. Ranges, value, form and price movement are the pass. */}
         <thead><tr><th scope="col">Driver</th>{full ? <th scope="col">Floor · median · ceiling</th> : null}{sortBtn('med')}{full ? cols.map((c) => sortBtn(String(c))) : null}{full ? <><th scope="col">Next $</th><th scope="col">Form</th></> : null}</tr></thead>
         <tbody>{rows.map((d) => (
@@ -48,12 +48,12 @@ export function Board() {
   } else if (ui.boardTab === 'PROBABILITIES') {
     body = (
       <Locked feature="board.probabilities">
-        <div className="scroll"><table>
+        <div {...scroller('Table')}><table>
           <thead><tr><th scope="col">Driver</th><th scope="col">Win</th><th scope="col">Podium</th><th scope="col">Top 10</th><th scope="col">DNF</th></tr></thead>
           <tbody>{rows.slice(0, 14).map((d) => (
             <Tr key={d.id} onClick={() => open(d.id)} focus={ui.focus === d.id} label={`${d.name} probabilities`}>
               <td><TeamBar p={p} team={d.team} /><b>{d.name}</b></td>
-              {[d.win, d.pod, d.t10, d.dnf].map((v, i) => <td key={i}><span className="cell" style={{ minWidth: 52, background: `color-mix(in srgb,var(--fg) ${Math.min(90, v)}%,transparent)`, color: v > 50 ? 'var(--inv)' : 'var(--fg)' }}>{v}%</span></td>)}
+              {[d.win, d.pod, d.t10, d.dnf].map((v, i) => <td key={i}><span className="cell" style={{ minWidth: 52, background: `color-mix(in srgb,var(--fg) ${v * 0.35}%,transparent)` }}>{v}%</span></td>)}
             </Tr>
           ))}</tbody>
         </table></div>
@@ -71,7 +71,7 @@ export function Board() {
             publishes to pw_projections, which nothing reads yet. A made-up trend under a
             "movement" heading is worse than no chart at all. */}
         {!has.mock ? <Empty>Projection movement is not published yet. It needs the per-session snapshots from across the weekend.</Empty> : <>
-        <div className="scroll"><svg viewBox={`0 0 ${w} ${h}`} width="100%" style={{ minWidth: 560 }} role="img" aria-label="Projection movement across the weekend">
+        <div {...scroller('Projection movement chart')}><svg viewBox={`0 0 ${w} ${h}`} width="100%" style={{ minWidth: 560 }} role="img" aria-label="Projection movement across the weekend">
           {[20, 40, 60].map((v) => <g key={v}><line x1="50" x2={w - 40} y1={h - 30 - v * 2.6} y2={h - 30 - v * 2.6} stroke="var(--borderL)" /><text x="18" y={h - 27 - v * 2.6}>{v}</text></g>)}
           {SESSIONS.map((s, i) => <text key={s} x={50 + (i * (w - 90)) / 4} y={h - 8} textAnchor="middle">{s}</text>)}
           {shown.map((d) => { const P = pts(d), mine = d.id === pick; return (

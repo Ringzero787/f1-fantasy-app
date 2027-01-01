@@ -8,6 +8,9 @@ import { PAGES, type PageName } from '../lib/router';
 import { toggleTheme } from '../lib/theme';
 import { useStore } from '../state';
 import { Pill } from './bits';
+import { loadLeague } from '../pages/loadLeague';
+
+const warmLeague = () => { void loadLeague().catch(() => {}); };
 
 export const DISCLAIMER = 'Unofficial. Not affiliated with any racing series, team or governing body. Model estimates, not odds.';
 
@@ -72,7 +75,7 @@ export function ContextBar({ page, account, onSignOut }: { page: PageName; accou
       {/* F-158: while a season leans on the one before, say so above every page */}
       {basisLine(p.basis) ? <div className="ctxrow" role="note"><span className="mut" style={{ fontSize: 11 }}>{basisLine(p.basis)}</span></div> : null}
       <nav className="tabs" role="tablist" aria-label="Pit Wall pages">
-        {PAGES.map((x) => <button key={x} type="button" role="tab" aria-selected={page === x} onClick={() => go(x)}>{x}</button>)}
+        {PAGES.map((x) => <button key={x} type="button" role="tab" aria-selected={page === x} onPointerEnter={x === 'LEAGUE' ? warmLeague : undefined} onFocus={x === 'LEAGUE' ? warmLeague : undefined} onClick={() => go(x)}>{x}</button>)}
       </nav>
     </header>
   );

@@ -31,13 +31,14 @@ export function NewsRow({ n, full = false }: { n: NewsItem; full?: boolean }) {
     // The kind has its own column on a wide screen and sits inline on a phone, where a fixed
     // column would leave the headline a third of the width and four lines tall.
     // The whole row opens the driver for a pointer; the headline is the button for a keyboard or a
-    // screen reader, which cannot reach a link and controls nested inside another button (F-220).
+    // screen reader, which cannot reach a link and controls nested inside another button (F-220). It is a span because
+    // a real button is laid out as a block and would push a long headline below its team bar.
     <div className={`newsrow ${e ? 'go' : ''}`} onClick={e ? () => open(e.id) : undefined}>
     <Row cols="96px 1fr auto auto" dense={!full}>
       <span className="only-wide"><Pill neg={n.tone === '-'}>{n.kind}</Pill></span>
       <span style={{ opacity: read ? 0.55 : 1 }}>
         <span className="only-narrow"><Pill neg={n.tone === '-'}>{n.kind}</Pill> </span>
-        {e ? <><TeamBar p={p} team={e.team} /><button type="button" className="newsopen" onClick={stop(() => open(e.id))}>{n.text}</button></> : n.text}
+        {e ? <><TeamBar p={p} team={e.team} /><span role="button" tabIndex={0} className="newsopen" onClick={stop(() => open(e.id))} onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(e.id); } }}>{n.text}</span></> : n.text}
         {full && n.detail ? <><br /><span className="mut">{n.detail}</span></> : null}
         <span className="only-narrow"><br />{meta}</span>
       </span>

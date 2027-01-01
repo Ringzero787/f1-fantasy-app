@@ -8,7 +8,7 @@ import { useStore } from '../state';
 import { aceMax, aceChange } from '../data/team';
 import { RealRoster, SavePreview } from '../ui/RealLineup';
 import { warmSave } from '../lib/teamApi';
-import { Empty, Arrow, AsTable, FitCell, Pill, TeamBar, Tile, Tr, UndercutGlyph } from '../ui/bits';
+import { Empty, Arrow, AsTable, FitCell, Pill, TeamBar, Tile, Tr, UndercutGlyph, scroller } from '../ui/bits';
 import { Compare } from '../ui/Compare';
 import { Locked } from '../ui/Locked';
 import { can } from '../data/access';
@@ -130,7 +130,7 @@ export function LineupLab() {
               </Tile>
             )}
             <Tile label={`All options within ${money(room)} bank · tap to ${cur ? 'swap' : 'fill the seat'}`} right={<span className="mut only-wide">{curated ? 'Best gain first' : 'Highest projection first'}</span>}>
-              <div className="scroll"><table>
+              <div {...scroller('Table')}><table>
                 <thead><tr><th scope="col">{isC ? 'Team' : 'Driver'}</th>{curated ? <th scope="col">Gain</th> : null}<th scope="col">Price</th><th scope="col">Proj</th><th scope="col">Pts/$100</th>{isC ? null : <>{has.fit ? <th scope="col">Fit</th> : null}<th scope="col">DNF</th><th scope="col">Next $</th></>}{!isC && moonshotOn ? <th scope="col"><span className="visually-hidden">The Undercut</span><span aria-hidden="true"><UndercutGlyph /></span></th> : null}</tr></thead>
                 <tbody>
                   {cur ? <tr className="me"><td><TeamBar p={p} team={cur.team} /><b>{cur.name}</b> <span className="mut">now</span></td>{curated ? <td className="mut">—</td> : null}{stat(cur)}{!isC && moonshotOn ? <td /> : null}</tr> : null}
