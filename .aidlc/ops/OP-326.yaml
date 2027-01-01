@@ -1,0 +1,48 @@
+id: OP-326
+title: "2027 Undercut settings: chaser boost"
+kind: uc-script
+status: applied
+params:
+  script: setMoonshotConfig.js
+  backup: config/app
+created_at: 2027-01-01T16:44:53.589Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2027-01-01T16:45:09.594Z
+    head_sha: 28669d04075fd558ac38fe5808ced5aa29948a4e
+    command: node scripts/ops/run-script.js undercut 'setMoonshotConfig.js'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-326/dry-run-2027-01-01T16-45-09-594Z.log
+    log_sha256: 152ec85ad2c52a588928efa2c19b2087f484261ab79befb3bf7dc88eda93dd67
+    lines: 35
+  - step: backup
+    at: 2027-01-01T16:53:12.006Z
+    head_sha: 28669d04075fd558ac38fe5808ced5aa29948a4e
+    command: node scripts/ops/firestore-backup.js --out=/mnt/smb/f1-app/aidlc-ops/'OP-326'/backup.json 'config/app'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-326/backup-2027-01-01T16-53-12-006Z.log
+    log_sha256: d096a3c252108a02ff7dee403d939e3110fd102f5c90535360b4ed4d294c64df
+    lines: 1
+  - step: gates
+    at: 2027-01-01T16:53:12.914Z
+    head_sha: 28669d04075fd558ac38fe5808ced5aa29948a4e
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2027-01-01T16:53:12.915Z
+    head_sha: 28669d04075fd558ac38fe5808ced5aa29948a4e
+    command: node scripts/ops/run-script.js undercut 'setMoonshotConfig.js' --apply
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-326/apply-2027-01-01T16-53-12-915Z.log
+    log_sha256: da34042e15eddb717c70e0bfa5771be41e596e32b95704e096f77b5df5c64ab6
+    lines: 35
+  - step: gates
+    at: 2027-01-01T16:53:13.518Z
+    head_sha: 28669d04075fd558ac38fe5808ced5aa29948a4e
+    exit: 0
+    gates:
+      G15: skip
+feature: F-219

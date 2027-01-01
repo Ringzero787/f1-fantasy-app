@@ -1,0 +1,38 @@
+id: OP-325
+title: "January update: storage rules, chat photos closed"
+kind: storage-rules-deploy
+status: applied
+params: {}
+created_at: 2027-01-01T16:44:53.228Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2027-01-01T16:45:09.210Z
+    head_sha: 28669d04075fd558ac38fe5808ced5aa29948a4e
+    command: git --no-pager diff 'db27a53c13adc6d123d9f8682390b19569616b77' HEAD -- storage.rules
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-325/dry-run-2027-01-01T16-45-09-210Z.log
+    log_sha256: 688a4085365c9a229f379f5fe4eaf587f7886cbfa35262b1450b2bc21b314410
+    lines: 21
+  - step: gates
+    at: 2027-01-01T16:53:09.013Z
+    head_sha: 28669d04075fd558ac38fe5808ced5aa29948a4e
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2027-01-01T16:53:09.016Z
+    head_sha: 28669d04075fd558ac38fe5808ced5aa29948a4e
+    command: bash scripts/ops/firebase-deploy.sh --only storage --project 'f1-app-18077'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-325/apply-2027-01-01T16-53-09-016Z.log
+    log_sha256: 027256f43dfc2ccabeb603a80fae4ed7396850e238fc0809f154eabfcb63e6c4
+    lines: 9
+  - step: gates
+    at: 2027-01-01T16:53:11.644Z
+    head_sha: 28669d04075fd558ac38fe5808ced5aa29948a4e
+    exit: 0
+    gates:
+      G15: skip
+feature: F-223
