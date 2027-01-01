@@ -55,13 +55,15 @@ service cloud.firestore {
                     && !('pwTrialUsed' in request.resource.data)
                     && !('testAccount' in request.resource.data)
                     && !('charterAccess' in request.resource.data)
-                    && !('mailToken' in request.resource.data);
+                    && !('mailToken' in request.resource.data)
+                    && !('profileName' in request.resource.data);
       allow update: if isOwner(userId)
                     // F-068: the pass, its trial flag and the revocation record are server-owned
                     // F-164: so is the test-account mark (set only by functions/scripts/markTestAccounts.js)
                     // F-175: so is Charter access, which the `pw` claim is stamped from
                     // F-175 slice 3: the unsubscribe token for the Charter emails is server-written
-                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isAdmin', 'pass', 'pwTrialUsed', 'pwRevoked', 'testAccount', 'charterAccess', 'mailToken']);
+                    // F-221: the name other players see goes through setProfileName (length, words, uniqueness)
+                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isAdmin', 'pass', 'pwTrialUsed', 'pwRevoked', 'testAccount', 'charterAccess', 'mailToken', 'profileName']);
       allow delete: if isOwner(userId);
 
       // F-071: what this person has read and rated on the Pit Wall wire. Private to them: it is
@@ -159,6 +161,8 @@ service cloud.firestore {
           // F-068: League Pro is derived from the owner's pass and stamped by a function;
           // an owner setting it by hand would hand themselves the paid features.
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['pro', 'proUntil'])
+          // F-221: the owner's name follows their profile name, server-side
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerName'])
           // F-175: the charter fields are server-owned, and a chartered league stays public with approval on.
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny(charterKeys())
           && charterKeepsOpen(resource.data, request.resource.data)
@@ -213,6 +217,7 @@ service cloud.firestore {
                       );
         // The owner manages role, approval and rank; a member may only fix
         // their own display name. Nobody on a client touches points.
+        // F-221: a released app's own name is accepted and then replaced by the server's.
         allow update: if isAuthenticated() && (
           (
             isLeagueOwner(leagueId)
@@ -348,6 +353,8 @@ service cloud.firestore {
     // claimAppleSignIn, both Admin SDK. A client that could read this collection could sign in as
     // whoever is mid-sign-in, so the denial is written out rather than left to the default.
     match /auth_handoff/{id} { allow read, write: if false; }
+    // F-221: who holds which profile name
+    match /profileNames/{id} { allow read, write: if false; }
 
     // Pit Wall Pass (F-068). hasPass() stays so charging can resume without a rules rewrite of the
     // claim check. F-124: until 50+ store ratings, authenticated users read the paid collections;

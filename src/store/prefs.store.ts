@@ -33,6 +33,9 @@ interface PrefsState {
   /** F-130: per team (a two-team player gets one recap per team), teamId → last race seen */
   seenRecaps: Record<string, string>;
   markRecapSeen: (raceId: string, teamId?: string | null) => void;
+  /** F-221: the account that was asked for a profile name on this phone; it is asked once */
+  profileNameAskedFor: string | null;
+  markProfileNameAsked: (userId: string) => void;
 }
 
 export const usePrefsStore = create<PrefsState>()(
@@ -61,6 +64,8 @@ export const usePrefsStore = create<PrefsState>()(
       lastSeenRecapRaceId: null,
       seenRecaps: {},
       markRecapSeen: (raceId: string, teamId?: string | null) => set((s) => ({ lastSeenRecapRaceId: raceId, seenRecaps: teamId ? { ...s.seenRecaps, [teamId]: raceId } : s.seenRecaps })),
+      profileNameAskedFor: null,
+      markProfileNameAsked: (userId: string) => set({ profileNameAskedFor: userId }),
     }),
     {
       name: 'prefs-storage',

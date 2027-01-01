@@ -45,6 +45,14 @@ export interface StandingsRow {
   moonshot: string | null;
 }
 
+/**
+ * F-221: how a player is named in a table. Without a profile name the team's is the only name, so it
+ * moves to `name` and the small line goes away.
+ */
+export function publicPerson(displayName: string | null | undefined, teamName: string | null | undefined): { name: string; team: string } {
+  return displayName ? { name: displayName, team: teamName || '' } : { name: teamName || 'Player', team: '' };
+}
+
 export function rankStandings(members: StandingsMember[], sortBy: StandingsSort, userId: string | null): StandingsRow[] {
   const byLast = sortBy === 'last';
   const value = (m: StandingsMember) => (byLast ? m.lastRacePoints ?? 0 : sortBy === 'half' ? m.secondHalfPoints ?? 0 : m.totalPoints ?? 0);
@@ -69,8 +77,7 @@ export function rankStandings(members: StandingsMember[], sortBy: StandingsSort,
       userId: m.userId,
       rank,
       rankLabel: String(rank).padStart(2, '0'),
-      name: m.displayName || 'Player',
-      team: m.teamName || '',
+      ...publicPerson(m.displayName, m.teamName),
       value: v,
       shown: byLast ? `${v >= 0 ? '+' : ''}${v}` : v.toLocaleString(),
       delta: gap === 0 ? 'LEADER' : `-${gap.toLocaleString()}`,

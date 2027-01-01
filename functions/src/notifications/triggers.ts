@@ -1,11 +1,29 @@
 import {
   onDocumentCreated,
   onDocumentUpdated,
+  onDocumentWritten,
 } from 'firebase-functions/v2/firestore';
 import * as admin from 'firebase-admin';
 import { sendPushToLeague, sendPushToUsers, sendPushToUser } from './sendPush';
+import { PLAYER_UNNAMED, publicNameOf } from '../users/profileNames';
 
 const db = admin.firestore();
+
+/** F-221: the name on something a player posted comes from the server, whatever the app wrote. Returns it. */
+async function stampName(snap: FirebaseFirestore.DocumentSnapshot, field: string, uid: unknown, leagueId: string): Promise<string> {
+  const name = (await publicNameOf(db, uid, leagueId)) ?? PLAYER_UNNAMED;
+  if (snap.data()?.[field] !== name) await snap.ref.update({ [field]: name });
+  return name;
+}
+
+/** A reply is set again when the member answers a second time, so every write is checked. */
+export const onAnnouncementReplyWritten = onDocumentWritten(
+  { document: 'leagues/{leagueId}/announcements/{announcementId}/replies/{userId}', retry: true },
+  async (event) => {
+    const after = event.data?.after;
+    if (after?.exists && event.data?.before.data()?.displayName !== after.data()?.displayName) await stampName(after, 'displayName', event.params.userId, event.params.leagueId);
+  },
+);
 
 /**
  * When a new chat message is created in a league, send push to all other league members.
@@ -17,7 +35,7 @@ export const onChatMessageCreated = onDocumentCreated(
     if (!data || data.isDeleted) return;
 
     const leagueId = event.params.leagueId;
-    const senderName = (data.senderName as string) || 'Someone';
+    const senderName = await stampName(event.data!, 'senderName', data.senderId, leagueId);
     const text = (data.text as string) || '';
     const preview = data.imageUrl
       ? `${senderName} sent a photo`
@@ -44,9 +62,11 @@ export const onAnnouncementCreated = onDocumentCreated(
   'leagues/{leagueId}/announcements/{announcementId}',
   async (event) => {
     const data = event.data?.data();
-    if (!data || !data.isActive) return;
+    if (!data) return;
 
     const leagueId = event.params.leagueId;
+    await stampName(event.data!, 'authorName', data.authorId, leagueId);
+    if (!data.isActive) return;
     const leagueName = data.leagueName || 'Your league';
     const message = (data.message as string) || '';
     const preview = message.length > 80 ? message.slice(0, 80) + '...' : message;
@@ -101,7 +121,7 @@ export const onJoinRequestCreated = onDocumentCreated(
     if (!data || data.status !== 'pending') return;
 
     const leagueId = event.params.leagueId;
-    const requesterName = (data.displayName as string) || 'Someone';
+    const requesterName = (await publicNameOf(db, event.params.memberId, leagueId)) ?? 'Someone';
 
     // Fetch league to get owner and name
     const leagueDoc = await db.doc(`leagues/${leagueId}`).get();

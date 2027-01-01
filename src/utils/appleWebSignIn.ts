@@ -39,7 +39,7 @@ export function appleWebSignInAvailable(): boolean {
   return !!SERVICES_ID && Platform.OS !== 'ios' && !isExpoGo;
 }
 
-export async function appleWebSignIn(): Promise<{ identityToken: string; nonce: string; displayName: string | null }> {
+export async function appleWebSignIn(): Promise<{ identityToken: string; nonce: string }> {
   if (!SERVICES_ID) throw new Error('Apple sign in is not configured in this build.');
 
   // Same shape as the native flow: Apple is given the hash and echoes it into the token, and
@@ -65,9 +65,9 @@ export async function appleWebSignIn(): Promise<{ identityToken: string; nonce: 
 
   const { ticket } = readAuthRedirect(result.url, state, 'Apple');
 
-  const claim = httpsCallable<{ verifier: string; ticket: string }, { idToken: string; displayName: string | null }>(functions, 'claimAppleSignIn');
-  const { idToken, displayName } = (await claim({ verifier, ticket })).data;
+  const claim = httpsCallable<{ verifier: string; ticket: string }, { idToken: string }>(functions, 'claimAppleSignIn');
+  const { idToken } = (await claim({ verifier, ticket })).data;
   if (!idToken) throw new Error('Apple could not complete the sign in. Try again.');
 
-  return { identityToken: idToken, nonce: rawNonce, displayName };
+  return { identityToken: idToken, nonce: rawNonce };
 }

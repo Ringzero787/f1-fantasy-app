@@ -85,8 +85,6 @@ export interface HandoffRecord {
   credential: string;
   /** Amazon and Google need the same redirect_uri back for the token exchange. */
   redirectUri?: string | null;
-  /** The name the provider sends once, on first consent only. */
-  displayName?: string | null;
 }
 
 /** 32 random bytes as hex — the same shape as the verifier, and compared the same way. */
@@ -118,7 +116,6 @@ export async function fileHandoff(state: string, record: HandoffRecord, now: num
     await db().collection(HANDOFF).doc(state).create({
       ...record,
       redirectUri: record.redirectUri ?? null,
-      displayName: record.displayName ?? null,
       // The hash, not the ticket: this collection is closed to clients, but a record that cannot
       // be replayed by whoever reads it is cheaper than trusting that forever.
       ticketHash: hashTicket(ticket),

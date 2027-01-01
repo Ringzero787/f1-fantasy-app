@@ -22,6 +22,7 @@ import { useRemoteConfigStore } from '../../store/remoteConfig.store';
 import { useCurrentSeasonId } from '../../hooks/useCurrentSeason';
 import { seasonShape } from '../../utils/season';
 import { authService } from '../../services/auth.service';
+import { profileNameError } from '../../utils/profileName';
 import { deleteAccountMessage, deleteAccountError } from '../../utils/deleteAccountCopy';
 import * as notificationService from '../../services/notification.service';
 import { generateAvatar } from '../../services/avatarGeneration.service';
@@ -42,6 +43,7 @@ export function GridProfileScreen() {
   const isDemoMode = useAuthStore((s) => s.isDemoMode);
   const setUser = useAuthStore((s) => s.setUser);
   const signOut = useAuthStore((s) => s.signOut);
+  const setProfileName = useAuthStore((s) => s.setProfileName);
   const { team, updateTeamName } = useSimpleTeam();
   const leagues = useLeagueStore((s) => s.leagues);
   const members = useLeagueStore((s) => s.members);
@@ -92,11 +94,9 @@ export function GridProfileScreen() {
     setEditingName(false);
     const n = name.trim();
     if (!user || n === user.displayName) return;
-    if (n.length < 2) { Alert.alert('Name', 'Use at least 2 characters.'); setName(user.displayName); return; }
-    try {
-      if (!isDemoMode) await authService.updateUserProfile(user.id, { displayName: n });
-      setUser({ ...user, displayName: n });
-    } catch { Alert.alert('Error', 'Could not update your name.'); setName(user.displayName); }
+    if (n.length < 2) { Alert.alert('Profile name', 'Use at least 2 characters.'); setName(user.displayName); return; }
+    try { await setProfileName(n); }
+    catch (e) { Alert.alert('Profile name', profileNameError(e)); setName(user.displayName); }
   };
   const commitTeamName = async () => {
     setEditingTeam(false);
@@ -266,8 +266,8 @@ export function GridProfileScreen() {
 
         <View style={{ marginHorizontal: gutter, marginTop: 28 }}>
           <View style={row}>
-            <MonoLabel>NAME</MonoLabel>
-            <TextInput value={name} onChangeText={setName} onFocus={() => setEditingName(true)} onBlur={commitName} onSubmitEditing={commitName} maxLength={30} returnKeyType="done" style={[value, { flex: 1, textAlign: 'right', paddingVertical: 0, minWidth: 0 }]} accessibilityLabel="Display name" />
+            <MonoLabel>PROFILE NAME</MonoLabel>
+            <TextInput value={name} onChangeText={setName} onFocus={() => setEditingName(true)} onBlur={commitName} onSubmitEditing={commitName} maxLength={30} returnKeyType="done" style={[value, { flex: 1, textAlign: 'right', paddingVertical: 0, minWidth: 0 }]} placeholder="Choose one" placeholderTextColor={colors.text.muted} accessibilityLabel="Profile name. Other players see it" />
           </View>
           <View style={row}>
             <MonoLabel>TEAM NAME</MonoLabel>

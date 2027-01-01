@@ -29,7 +29,7 @@ export interface Account {
    * ever. The header takes the later of this and `lineupLocked`.
    */
   locksAtMs: number | null;
-  /** the name the app shows for this person (users document), null when there is none */
+  /** F-221: the profile name other players see, null while none is chosen */
   displayName: string | null;
 }
 export const EMPTY_ACCOUNT: Account = { teamName: null, bank: null, leagueName: null, roundLabel: null, firstSession: null, locksIn: null, aceFreezesAtMs: null, locksAtMs: null, lineupLocked: false, displayName: null };
@@ -39,9 +39,9 @@ const toDate = (v: unknown): Date | undefined => (v && typeof (v as { toDate?: (
 export async function loadAccount(uid: string): Promise<Account> {
   const { m, db } = await firestore();
   const out: Account = { ...EMPTY_ACCOUNT };
-  // The app's profile reads users/{uid}.displayName, not the Auth profile, so that is the name to show and edit (F-100).
+  // F-221: not displayName, which can be the account's real name until a profile name is chosen
   const me = await m.getDoc(m.doc(db, 'users', uid)).catch(() => null);
-  out.displayName = typeof me?.data()?.displayName === 'string' ? (me.data()!.displayName as string) : null;
+  out.displayName = typeof me?.data()?.profileName === 'string' ? (me.data()!.profileName as string) : null;
   const teams = await m.getDocs(m.query(m.collection(db, 'fantasyTeams'), m.where('userId', '==', uid), m.limit(2)));
   const team = teams.docs[0]?.data();
   if (team) {

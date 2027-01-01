@@ -114,7 +114,7 @@ export function useSimpleTeam() {
           return { ok, leagues: s.leagues, pendingLeagueIds: s.pendingLeagueIds };
         },
         joinByCode: async (code) => {
-          await useLeagueStore.getState().joinLeagueByCode(code, user.id, user.displayName ?? 'Player');
+          await useLeagueStore.getState().joinLeagueByCode(code, user.id, useAuthStore.getState().user?.displayName ?? '');
           return useLeagueStore.getState().currentLeague?.id ?? null;
         },
         findByCode: (code) => leagueService.getLeagueByCode(code),

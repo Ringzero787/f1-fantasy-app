@@ -37,9 +37,9 @@ export default function LoginScreen() {
     clearError(); setTesterError(null);
     try { await signInWithGoogle(idToken); router.replace('/'); } catch { /* store holds the error */ }
   };
-  const handleAppleSignIn = async (identityToken: string, nonce: string, displayName?: string | null) => {
+  const handleAppleSignIn = async (identityToken: string, nonce: string) => {
     clearError(); setTesterError(null);
-    try { await signInWithApple(identityToken, nonce, displayName ?? undefined); router.replace('/'); } catch { /* store holds the error */ }
+    try { await signInWithApple(identityToken, nonce); router.replace('/'); } catch { /* store holds the error */ }
   };
   const handleAmazonSignIn = async () => {
     clearError(); setTesterError(null);
@@ -47,8 +47,8 @@ export default function LoginScreen() {
       // One flow: the code stays on the server (F-091), and the pill is hidden on a build that
       // cannot run it rather than falling back to the original exchange, which handed the code to
       // whatever app claimed the scheme (F-094).
-      const { customToken, displayName, email } = await amazonWebSignIn();
-      await signInWithAmazon(customToken, { displayName, email });
+      const { customToken, email } = await amazonWebSignIn();
+      await signInWithAmazon(customToken, { email });
       router.replace('/');
     } catch (err) {
       if (err instanceof Error && err.message === 'Sign in cancelled') throw err;

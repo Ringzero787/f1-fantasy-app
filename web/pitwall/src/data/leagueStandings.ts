@@ -47,7 +47,7 @@ export function standingsRows(members: MemberDoc[], teams: TeamInLeague[], uid: 
       userId: m.id,
       teamId: t?.id ?? null,
       team: t?.name || str(m.teamName) || 'Team',
-      manager: str(m.displayName) || 'Manager',
+      manager: str(m.displayName),   // F-221: '' while no profile name is chosen; the team stands alone
       rank: 0,
       move: null as number | null,
       prev: num(m.previousRank),

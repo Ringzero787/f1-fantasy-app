@@ -6,6 +6,7 @@ import { Loading } from '../../src/components/Loading';
 import { SHOWCASE_ENABLED } from '../../src/simple/grid/showcaseData';
 import { applyShowcase } from '../../src/simple/grid/showcase';
 import { GridCharterCeremonyHost } from '../../src/simple/grid/GridCharter';
+import { GridProfileNamePrompt } from '../../src/simple/grid/GridProfileNamePrompt';
 
 // Grid navigation: two tabs live in `index`; Picker, Profile, League Manager
 // and member team views are real pushed screens with native transitions.
@@ -48,6 +49,7 @@ export default function SimpleLayout() {
     </Stack>
     {/* F-175: the owner's "{LEAGUE} IS CHARTERED" ceremony, wherever the purchase finished */}
     <GridCharterCeremonyHost />
+    <GridProfileNamePrompt />
     </>
   );
 }

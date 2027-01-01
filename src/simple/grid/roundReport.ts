@@ -89,7 +89,7 @@ export const PODIUM_MAX_ROWS = 5;
 
 const person = (e: RaceResultEntry, userId: string | null): ReportPerson => ({
   userId: e.userId,
-  name: e.displayName || 'Player',
+  name: e.displayName || e.teamName || 'Player',
   team: e.teamName || '',
   isMe: !!userId && e.userId === userId,
 });
@@ -221,8 +221,8 @@ export function buildRoundReport(current: LeagueRaceResultDoc | null, previous: 
 
 /** F-142: a person's headline is their team; the player's own name is the small line under it. */
 export const headlineOf = (p: Pick<ReportPerson, 'name' | 'team'>): string => p.team || p.name;
-/** The small line: the player's name, when the headline is the team. */
-export const sublineOf = (p: Pick<ReportPerson, 'name' | 'team'>): string | null => (p.team ? p.name : null);
+/** The small line: the player's name, when the headline is the team. None without a profile name (F-221). */
+export const sublineOf = (p: Pick<ReportPerson, 'name' | 'team'>): string | null => (p.team && p.team !== p.name ? p.name : null);
 
 /** "BOX BOX BOYS", "YOU & BOX BOX BOYS", "BOX BOX BOYS & 3 OTHERS": who a callout names (by team), in the label case the screen uses. */
 export function calloutNames(c: ReportCallout): string {

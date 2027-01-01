@@ -1316,3 +1316,33 @@ test('F-175: joining a chartered league is always a pending request, even with a
   await seedLeague('J2', { isPublic: true, charter: LIVE_CHARTER(Date.now() - 1000) });
   await assertSucceeds(setDoc(doc(db(BOB), 'leagues', 'J2', 'members', BOB), joinMember('J2', BOB, 'approved')));
 });
+
+// ── F-221: profile names ───────────────────────────────────────────────────
+test('F-221: a client cannot set or remove a profile name, rename a league owner, or read who holds a name', async () => {
+  await seedLeague();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'users', ALICE), { displayName: 'Apex', profileName: 'Apex' });
+    await setDoc(doc(ctx.firestore(), 'profileNames', 'k1'), { uid: ALICE, name: 'Apex' });
+  });
+  const a = db(ALICE);
+  await assertFails(updateDoc(doc(a, 'users', ALICE), { profileName: 'Somebody Else' }));
+  await assertFails(updateDoc(doc(a, 'users', ALICE), { profileName: deleteField() }));
+  await assertFails(setDoc(doc(db(BOB), 'users', BOB), { displayName: 'Bob', profileName: 'Bob' }));
+  await assertFails(getDoc(doc(a, 'profileNames', 'k1')));
+  await assertFails(setDoc(doc(a, 'profileNames', 'k2'), { uid: ALICE, name: 'Two' }));
+  await assertFails(deleteDoc(doc(a, 'profileNames', 'k1')));
+  await assertFails(updateDoc(doc(db(OWNER), 'leagues', 'L1'), { ownerName: 'Real Name' }));
+  await assertFails(getDoc(doc(db(BOB), 'users', ALICE)));   // the private name stays the player's own
+});
+
+test('F-221: a released app still signs in, renames itself, creates and joins with its own displayName', async () => {
+  await seedLeague();
+  const d = db(ALICE);
+  await assertSucceeds(setDoc(doc(d, 'users', ALICE), { email: 'a@example.com', displayName: 'Ada Quill', createdAt: serverTimestamp(), updatedAt: serverTimestamp(), settings: { notifications: true, darkMode: false } }));
+  await assertSucceeds(setDoc(doc(d, 'leagues', 'L1', 'members', ALICE), { ...joinMember('L1', ALICE), displayName: 'Ada Quill' }));
+  await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'users', ALICE), { profileName: 'Apex', displayName: 'Apex' }));
+  await assertSucceeds(updateDoc(doc(d, 'users', ALICE), { displayName: 'Ada Quill', updatedAt: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(d, 'users', ALICE), { lastOpenAt: serverTimestamp() }, { merge: true }));
+  // the new app joins before a name is chosen
+  await assertSucceeds(setDoc(doc(db(BOB), 'leagues', 'L1', 'members', BOB), { ...joinMember('L1', BOB), displayName: '' }));
+});

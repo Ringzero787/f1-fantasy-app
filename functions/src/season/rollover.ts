@@ -114,7 +114,7 @@ export function leagueArchive(league: Doc, members: MemberDoc[], season: string)
   const standings = ordered.map((m, i) => ({
     memberId: m.id,
     userId: m.userId ?? null,
-    displayName: m.displayName ?? null,
+    displayName: m.displayName || null,
     rank: i + 1,
     totalPoints: num(m.totalPoints),
     raceWins: num(m.raceWins),

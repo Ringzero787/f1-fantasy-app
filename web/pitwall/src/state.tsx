@@ -89,7 +89,7 @@ interface Store {
   toast: (text: string) => void;
   /** switch to another of the user's teams */
   selectTeam: (id: string) => void;
-  /** the signed-in person's display name, as the app shows it; null without an account */
+  /** the signed-in person's profile name; null without an account or before one is chosen */
   displayName: string | null;
   /** rename the current real team through the server (F-100); absent without a real team */
   renameTeam?: (name: string) => Promise<void>;

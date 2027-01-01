@@ -15,6 +15,7 @@
 import { onDocumentWritten, onDocumentUpdated } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import * as admin from 'firebase-admin';
+import { publishMemberName } from '../users/profileNames';
 
 const db = admin.firestore();
 
@@ -55,6 +56,9 @@ export const onLeagueMemberWritten = onDocumentWritten(
   async (event) => {
     const before = event.data?.before.exists ? event.data.before.data() : undefined;
     const after = event.data?.after.exists ? event.data.after.data() : undefined;
+    // F-221: a released app writes its own name here, which can be the account's real one. Runs again
+    // on its own correction, finds nothing to change and stops.
+    if (after && before?.displayName !== after.displayName) await publishMemberName(db, event.params.leagueId, event.params.memberId);
     if (!membershipChanged(before, after)) return;
     await reconcileMemberCount(event.params.leagueId);
   },

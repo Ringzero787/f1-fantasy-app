@@ -48,7 +48,7 @@ export function GridLeagueSearch() {
       { text: 'Ask to join', onPress: async () => {
         setBusyId(l.id);
         try {
-          await joinByCodeAndAttach(l.inviteCode, userId, user?.displayName ?? 'Player', async (id) => {
+          await joinByCodeAndAttach(l.inviteCode, userId, user?.displayName ?? '', async (id) => {
             if (team) { await assignTeamToLeague(team.id, id); await syncToFirebase(); }
           });
           router.replace('/(simple)' as never);

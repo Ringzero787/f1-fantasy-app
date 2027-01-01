@@ -10,7 +10,7 @@
  *   - moonshotTokens   (userId)        - rankUps   (toUid): Rank Ups it received keep their row,
  *   - pw_handoffs      (uid)             with `toUid` cleared (see RANK_UPS_RECEIVED)
  *   - pw_handoff_limits/uid_{uid}       - raceResults (F-210): its row in each past race's table
- *                                         keeps its place and points and loses its id and names
+ *   - profileNames     (uid; F-221)       keeps its place and points and loses its id and names
  *
  *   - messages (F-212, senderId): the chat messages it sent; a message of somebody else that
  *     quotes one keeps its own text and loses the quoted name and words (deleteChatOf)
@@ -48,6 +48,7 @@ export const USER_ROWS: ReadonlyArray<readonly [string, string]> = [
   ['moonshotQuotes', 'uid'],
   ['moonshotTokens', 'userId'],
   ['pw_handoffs', 'uid'],
+  ['profileNames', 'uid'],
 ];
 
 /** [subcollection of a league, field holding the account id] */

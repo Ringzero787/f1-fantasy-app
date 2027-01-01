@@ -20,7 +20,7 @@ test('one warm instance that serves many calls, with a ceiling', () => {
 
 test('every action the app sends is served, and only those', () => {
   const src = (f) => fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'services', f), 'utf8');
-  const sent = [...(src('team.service.ts') + src('moonshot.service.ts')).matchAll(/= playerCallable(?:<[^\n]*>)?\('(\w+)'/g)].map((m) => m[1]);
+  const sent = [...(src('team.service.ts') + src('moonshot.service.ts') + src('auth.service.ts')).matchAll(/= playerCallable(?:<[^\n]*>)?\('(\w+)'/g)].map((m) => m[1]);
   assert.deepEqual([...PLAYER_ACTIONS].sort(), sent.sort());
 });
 

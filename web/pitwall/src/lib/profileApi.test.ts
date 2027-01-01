@@ -8,7 +8,8 @@ describe('portal name edits (F-100)', () => {
     expect(normalizeName('x'.repeat(31))).toBeNull();
   });
   it('turns the server refusals into a sentence', () => {
-    expect(renameErrorText({ code: 'functions/already-exists' })).toBe('That team name is taken.');
+    expect(renameErrorText({ code: 'functions/already-exists' })).toBe('That name is taken.');
+    expect(renameErrorText({ code: 'functions/invalid-argument', message: 'That name cannot be used. Try another. [400]' })).toBe('That name cannot be used. Try another.');
     expect(renameErrorText({ code: 'functions/invalid-argument' })).toMatch(/2 to 30/);
     expect(renameErrorText(new Error('boom'))).toBe('The server refused this step: boom');   // the shared mapper's fallback
   });

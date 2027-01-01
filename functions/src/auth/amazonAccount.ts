@@ -10,7 +10,6 @@ import * as admin from 'firebase-admin';
 export interface AmazonProfile {
   user_id: string;
   email?: string;
-  name?: string;
 }
 
 interface AmazonTokenResponse {
@@ -72,7 +71,6 @@ export async function upsertAmazonUser(profile: AmazonProfile): Promise<string> 
   const uid = `amazon:${profile.user_id}`;
   try {
     await admin.auth().getUser(uid);
-    if (profile.name) await admin.auth().updateUser(uid, { displayName: profile.name });
     return uid;
   } catch (error) {
     if ((error as { code?: string }).code !== 'auth/user-not-found') {
@@ -82,12 +80,12 @@ export async function upsertAmazonUser(profile: AmazonProfile): Promise<string> 
   }
 
   try {
-    await admin.auth().createUser({ uid, email: profile.email, displayName: profile.name, emailVerified: true });
+    await admin.auth().createUser({ uid, email: profile.email, emailVerified: true });
   } catch (createError) {
     if ((createError as { code?: string }).code === 'auth/email-already-exists') {
       // The address belongs to another provider's account. Make the Amazon account without it
       // rather than linking on a match; see the note above.
-      await admin.auth().createUser({ uid, displayName: profile.name, emailVerified: true });
+      await admin.auth().createUser({ uid, emailVerified: true });
     } else {
       console.error('Firebase create user error:', (createError as Error).message);
       throw new Error('user-create-failed');

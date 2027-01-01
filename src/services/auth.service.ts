@@ -3,7 +3,6 @@ import {
   createUserWithEmailAndPassword,
   signOut,
   sendPasswordResetEmail,
-  updateProfile,
   onAuthStateChanged,
   signInWithCredential,
   signInWithCustomToken,
@@ -22,11 +21,21 @@ import {
 } from 'firebase/firestore';
 import { firebaseAuth, db } from '../config/firebase';
 import { NOT_SIGNED_IN } from '../utils/deleteAccountCopy';
+import { playerCallable } from './playerCall';
 import type { User, UserSettings, LoginForm, RegisterForm } from '../types';
 
 const DEFAULT_SETTINGS: UserSettings = {
   notifications: true,
   darkMode: false,
+};
+
+/**
+ * F-221: the stored displayName can be the account's real name (released apps copied it at sign-in),
+ * and the app puts `user.displayName` in front of other players. So it is the chosen name or nothing.
+ */
+const toUser = (id: string, data: Record<string, unknown>): User => {
+  const profileName = typeof data.profileName === 'string' ? data.profileName : null;
+  return { id, ...data, profileName, displayName: profileName ?? '' } as User;
 };
 
 export const authService = {
@@ -46,11 +55,10 @@ export const authService = {
       // Create user profile if it doesn't exist
       return this.createUserProfile(credential.user.uid, {
         email: credential.user.email || email,
-        displayName: credential.user.displayName || email.split('@')[0],
       });
     }
 
-    return { id: userDoc.id, ...userDoc.data() } as User;
+    return toUser(userDoc.id, userDoc.data());
   },
 
   /**
@@ -70,18 +78,17 @@ export const authService = {
       // Create user profile for new Google user
       return this.createUserProfile(result.user.uid, {
         email: result.user.email || '',
-        displayName: result.user.displayName || 'Google User',
         photoURL: result.user.photoURL || undefined,
       });
     }
 
-    return { id: userDoc.id, ...userDoc.data() } as User;
+    return toUser(userDoc.id, userDoc.data());
   },
 
   /**
    * Sign in with Apple
    */
-  async signInWithApple(identityToken: string, nonce: string, displayName?: string): Promise<User> {
+  async signInWithApple(identityToken: string, nonce: string): Promise<User> {
     const provider = new OAuthProvider('apple.com');
     const credential = provider.credential({
       idToken: identityToken,
@@ -97,16 +104,13 @@ export const authService = {
 
     if (!userDoc.exists()) {
       // Create user profile for new Apple user
-      // Apple may or may not provide name/email based on user preferences
+      // Apple may or may not provide the email, based on user preferences
       return this.createUserProfile(result.user.uid, {
         email: result.user.email || '',
-        // Over Apple's web flow (F-091) the name arrives beside the token rather than in the
-        // Firebase user, so the caller passes it in; Apple sends it on first consent only.
-        displayName: result.user.displayName || displayName || 'Apple User',
       });
     }
 
-    return { id: userDoc.id, ...userDoc.data() } as User;
+    return toUser(userDoc.id, userDoc.data());
   },
 
   /**
@@ -114,7 +118,7 @@ export const authService = {
    */
   async signInWithAmazon(
     customToken: string,
-    profile: { email: string; displayName: string }
+    profile: { email: string }
   ): Promise<User> {
     const result = await signInWithCustomToken(firebaseAuth, customToken);
 
@@ -127,11 +131,10 @@ export const authService = {
     if (!userDoc.exists()) {
       return this.createUserProfile(result.user.uid, {
         email: profile.email,
-        displayName: profile.displayName || 'Amazon User',
       });
     }
 
-    return { id: userDoc.id, ...userDoc.data() } as User;
+    return toUser(userDoc.id, userDoc.data());
   },
 
   /**
@@ -144,11 +147,10 @@ export const authService = {
       throw new Error('Registration failed');
     }
 
-    // Update display name
-    await updateProfile(credential.user, { displayName });
-
-    // Create user profile in Firestore
-    return this.createUserProfile(credential.user.uid, { email, displayName });
+    const user = await this.createUserProfile(credential.user.uid, { email });
+    // refused (taken, not allowed) or unreachable: the account stands and the app asks for a name again
+    const profileName = await this.setProfileName(displayName).catch(() => null);
+    return { ...user, profileName, displayName: profileName ?? '' };
   },
 
   /**
@@ -156,12 +158,12 @@ export const authService = {
    */
   async createUserProfile(
     userId: string,
-    data: { email: string; displayName: string; photoURL?: string }
+    data: { email: string; photoURL?: string }
   ): Promise<User> {
     const now = new Date();
     const user: Omit<User, 'id'> = {
       email: data.email,
-      displayName: data.displayName,
+      displayName: '',
       photoURL: data.photoURL,
       createdAt: now,
       updatedAt: now,
@@ -180,7 +182,7 @@ export const authService = {
       updatedAt: serverTimestamp(),
     });
 
-    return { id: userId, ...user };
+    return toUser(userId, { ...user });
   },
 
   /**
@@ -214,7 +216,13 @@ export const authService = {
       return null;
     }
 
-    return { id: userDoc.id, ...userDoc.data() } as User;
+    return toUser(userDoc.id, userDoc.data());
+  },
+
+  /** F-221: choose or change the name other players see. The server checks it and carries it to every league. */
+  async setProfileName(name: string): Promise<string> {
+    const call = playerCallable<{ name: string }, { name: string }>('setProfileName');
+    return (await call({ name })).data.name;
   },
 
   /**
@@ -222,7 +230,7 @@ export const authService = {
    */
   async updateUserProfile(
     userId: string,
-    data: Partial<Pick<User, 'displayName' | 'photoURL' | 'settings'>>
+    data: Partial<Pick<User, 'photoURL' | 'settings'>>
   ): Promise<void> {
     // Strip undefined values — Firestore rejects them
     const cleanData: Record<string, unknown> = {};
