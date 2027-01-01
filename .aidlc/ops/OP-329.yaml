@@ -1,0 +1,55 @@
+id: OP-329
+title: "Pit Wall: pick advice and January fixes"
+kind: pitwall-pages-deploy
+status: applied
+params:
+  pages_project: undercut-pitwall
+created_at: 2027-01-01T16:44:54.688Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2027-01-01T16:47:32.437Z
+    head_sha: 28669d04075fd558ac38fe5808ced5aa29948a4e
+    command: bash scripts/ops/pitwall-pages-deploy.sh dryrun
+    exit: 1
+    log: /mnt/smb/f1-app/aidlc-ops/OP-329/dry-run-2027-01-01T16-47-32-437Z.log
+    log_sha256: 9f3d2bf2e90ecffddaf940873a4c7acef7dd45638bf62380cd97f6c19492404c
+    lines: 57
+  - step: dry-run
+    at: 2027-01-01T16:47:46.236Z
+    head_sha: 28669d04075fd558ac38fe5808ced5aa29948a4e
+    command: bash scripts/ops/pitwall-pages-deploy.sh dryrun
+    exit: 1
+    log: /mnt/smb/f1-app/aidlc-ops/OP-329/dry-run-2027-01-01T16-47-46-236Z.log
+    log_sha256: aacbbb57cf1583e1d3b9b103bc2533c2204db6e903cdb7029e2587490228ffa1
+    lines: 57
+  - step: dry-run
+    at: 2027-01-01T16:48:08.283Z
+    head_sha: 28669d04075fd558ac38fe5808ced5aa29948a4e
+    command: bash scripts/ops/pitwall-pages-deploy.sh dryrun
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-329/dry-run-2027-01-01T16-48-08-283Z.log
+    log_sha256: ef10537ca270a8cde0e5b34719db9c2c320acd00f712d7ee4b79412e613d17ec
+    lines: 99
+  - step: gates
+    at: 2027-01-01T16:53:19.953Z
+    head_sha: 28669d04075fd558ac38fe5808ced5aa29948a4e
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2027-01-01T16:53:19.957Z
+    head_sha: 28669d04075fd558ac38fe5808ced5aa29948a4e
+    command: bash scripts/ops/pitwall-pages-deploy.sh apply 'undercut-pitwall'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-329/apply-2027-01-01T16-53-19-957Z.log
+    log_sha256: 7d4fea1e3584b01049f4c797e053153c101efa98c048837d9bc89ce8fd722a72
+    lines: 110
+  - step: gates
+    at: 2027-01-01T16:54:57.193Z
+    head_sha: 28669d04075fd558ac38fe5808ced5aa29948a4e
+    exit: 0
+    gates:
+      G15: skip
+feature: F-222

@@ -1,0 +1,48 @@
+id: OP-328
+title: Hide real names in league records
+kind: uc-script
+status: applied
+params:
+  script: hideRealNames.js
+  backup: leagues/DTRCQfq9ACp2tuC2a3Ht,leagues/DTRCQfq9ACp2tuC2a3Ht/members
+created_at: 2027-01-01T16:44:54.324Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2027-01-01T16:47:05.125Z
+    head_sha: 28669d04075fd558ac38fe5808ced5aa29948a4e
+    command: node scripts/ops/run-script.js undercut 'hideRealNames.js'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-328/dry-run-2027-01-01T16-47-05-125Z.log
+    log_sha256: b161304bd51c106b8ebc732235180619367b36b919261c9a80d0d3f778d4d669
+    lines: 7
+  - step: backup
+    at: 2027-01-01T16:53:15.832Z
+    head_sha: 28669d04075fd558ac38fe5808ced5aa29948a4e
+    command: node scripts/ops/firestore-backup.js --out=/mnt/smb/f1-app/aidlc-ops/'OP-328'/backup.json 'leagues/DTRCQfq9ACp2tuC2a3Ht,leagues/DTRCQfq9ACp2tuC2a3Ht/members'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-328/backup-2027-01-01T16-53-15-832Z.log
+    log_sha256: 1f017f17980d36feae7216d82bc2f641e4eb0c6d645a387b46527cd72731899d
+    lines: 1
+  - step: gates
+    at: 2027-01-01T16:53:16.830Z
+    head_sha: 28669d04075fd558ac38fe5808ced5aa29948a4e
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2027-01-01T16:53:16.832Z
+    head_sha: 28669d04075fd558ac38fe5808ced5aa29948a4e
+    command: node scripts/ops/run-script.js undercut 'hideRealNames.js' --apply
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-328/apply-2027-01-01T16-53-16-832Z.log
+    log_sha256: f994522eb6284c7131d8d382e86e5715a760bf9e33effb9d0ee8d3cfc9fd70c1
+    lines: 6
+  - step: gates
+    at: 2027-01-01T16:53:18.546Z
+    head_sha: 28669d04075fd558ac38fe5808ced5aa29948a4e
+    exit: 0
+    gates:
+      G15: skip
+feature: F-221
