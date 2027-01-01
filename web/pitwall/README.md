@@ -19,7 +19,7 @@ npm run build:preview && PLAYWRIGHT_PATH=/data/nataliesfarm/node_modules npm run
 
 ## Rules this code keeps
 - **Scroll budget:** no page may exceed three viewport heights at 1440x900 or 390x844, in any click-in state. `tests/scroll-budget.mjs` measures every page, every in-card tab and chip, and both Lineup Lab slot states, in dark and light, and fails on sideways overflow. Depth goes into the slide-over, never into page length.
-- **Per-user views are computed in the browser** (`src/data/logic.ts`) from a page payload plus the user's lineup. Pure and unit-tested.
+- **Per-user views are computed in the browser** (`src/data/logic.ts`) from a page payload plus the user's lineup. Pure and unit-tested. The advice rules themselves (team limit, one plan for the open seats, early-season range) are the app's, in `src/pitwall/strategies.ts` at the root, imported and never copied.
 - **Timing-derived frames are free** and never sit behind the pass (ADR-001). Pace Lab is marked as such.
 - **The web never writes `fantasyTeams`.** Lineup saves will replay the diff through the existing team callables.
 - Colour is never the only encoding: direction uses glyphs and signs, charts have a tooltip and a "Show as table" view, and rows are real buttons for the keyboard.

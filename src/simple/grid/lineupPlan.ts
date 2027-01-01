@@ -60,6 +60,9 @@ function sellOf(kind: Kind, e: RosterEntry, marketPrice?: number): Sell {
   return { kind, id: e.id, name: e.name, marketPrice: q.marketPrice, fee: q.earlyTermFee, saleReturn: q.saleReturn };
 }
 
+/** What dropping a roster pick puts back in the bank, and so what keeping it after all costs. */
+export const saleReturnOf = (e: RosterEntry, marketPrice?: number): number => sellOf('driver', e, marketPrice).saleReturn;
+
 export function planLineup(
   current: CurrentLineup,
   pending: PendingLineup,
