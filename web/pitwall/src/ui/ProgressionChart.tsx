@@ -71,7 +71,7 @@ export default function ProgressionChart({ data }: { data: Progression }) {
         ))}
         {/* hover columns: wider than the marks, one per round */}
         {rounds.map((n, i) => (
-          <rect key={`hit${n}`} x={x(i) - colW / 2} y={T} width={colW} height={H - T - B} fill="transparent" data-tip={tipFor(i)} tabIndex={0} aria-label={tipFor(i).replace(/\n/g, '. ')} />
+          <rect key={`hit${n}`} x={x(i) - colW / 2} y={T} width={colW} height={H - T - B} fill="transparent" data-tip={tipFor(i)} tabIndex={0} role="img" aria-label={tipFor(i).replace(/\n/g, '. ')} />
         ))}
       </svg>
       <div className="srow mut" style={{ fontSize: 11 }}>

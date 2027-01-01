@@ -1,6 +1,6 @@
 import { entity, money, spent } from '../data/logic';
 import { useStore } from '../state';
-import { AsTable, Empty, FitCell, Meter, Row, TeamBar, Tile, Tr } from '../ui/bits';
+import { AsTable, Empty, FitCell, Meter, Row, TeamBar, Tile, Tr, scroller } from '../ui/bits';
 import { NOT_PUBLISHED } from '../data/coverage';
 import { Locked } from '../ui/Locked';
 import { MoonshotSeason } from '../ui/Moonshot';
@@ -21,7 +21,7 @@ export function Season() {
     <div className="page">
       <Tile span="c8" label="Schedule difficulty · next 6 rounds">
         {!has.fit ? <Empty>{NOT_PUBLISHED.fit} Fit comes from each driver's results at circuits of the same class; it needs a few races of the season before it says anything.</Empty> : <>
-        <div className="scroll"><table>
+        <div {...scroller('Table')}><table>
           <thead><tr><th scope="col">Driver</th>{p.rounds.map((r) => <th key={r} scope="col">{r}</th>)}<th scope="col">Avg</th></tr></thead>
           <tbody>{p.drivers.slice(0, 12).map((d) => (
             <Tr key={d.id} onClick={() => open(d.id)} me={ui.lineup.drivers.includes(d.id)} focus={ui.focus === d.id} label={`${d.name} schedule`}>
@@ -49,7 +49,7 @@ export function Season() {
       </Tile>
       <Tile span="c8" label="Reliability · retirements this season">
         {!has.pace ? <Empty>{NOT_PUBLISHED.pace}</Empty> : (
-          <div className="scroll"><table>
+          <div {...scroller('Table')}><table>
             <thead><tr><th scope="col">Driver</th><th scope="col">Starts</th><th scope="col">Retired</th><th scope="col">Points so far</th></tr></thead>
             <tbody>{retired.slice(0, 12).map(({ r, e }) => (
               <Tr key={r.id} onClick={() => open(r.id)} me={ui.lineup.drivers.includes(r.id)} focus={ui.focus === r.id} label={`${e.name}: ${r.dnfs} retirements in ${r.starts} starts`}>

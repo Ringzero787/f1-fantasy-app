@@ -1,7 +1,7 @@
 import { entity } from '../data/logic';
 import { NOT_PUBLISHED } from '../data/coverage';
 import { useStore } from '../state';
-import { AsTable, Empty, Pill, Tabs, TeamBar, Tile, Tr } from '../ui/bits';
+import { AsTable, Empty, Pill, Tabs, TeamBar, Tile, Tr, scroller } from '../ui/bits';
 
 /**
  * The pace lab (F-072 first cut). Every frame is built from the classifications the app keeps:
@@ -20,7 +20,7 @@ export function PaceLab() {
     const X = (v: number) => 60 + ((v - 1) / (maxP - 1)) * (w - 100), Y = (v: number) => 30 + ((v - 1) / (maxP - 1)) * (h - 70);
     body = (
       <>
-        <div className="scroll"><svg viewBox={`0 0 ${w} ${h}`} width="100%" style={{ minWidth: 560 }} role="img" aria-label="Average grid slot against average finish">
+        <div {...scroller('Grid against finish chart')}><svg viewBox={`0 0 ${w} ${h}`} width="100%" style={{ minWidth: 560 }} role="img" aria-label="Average grid slot against average finish">
           <line x1={X(1)} y1={Y(1)} x2={X(maxP)} y2={Y(maxP)} stroke="var(--borderL)" strokeDasharray="4 4" />
           <text x="66" y="22">FINISHES AHEAD OF WHERE IT STARTS ↑</text><text x={w - 44} y={h - 46} textAnchor="end">LOSES PLACES ON SUNDAY ↓</text>
           <text x={w / 2} y={h - 8} textAnchor="middle">AVERAGE GRID SLOT</text>
@@ -41,7 +41,7 @@ export function PaceLab() {
   } else if (ui.paceTab === 'STARTS') {
     body = (
       <>
-        <div className="scroll"><table>
+        <div {...scroller('Table')}><table>
           <thead><tr><th scope="col">Driver</th><th scope="col">Starts</th><th scope="col">Avg grid</th><th scope="col">Avg finish</th><th scope="col">Places gained</th><th scope="col">Finished</th><th scope="col">Retired</th></tr></thead>
           <tbody>{rows.map(({ r, e }) => (
             <Tr key={r.id} onClick={() => open(r.id)} me={ui.lineup.drivers.includes(r.id)} focus={ui.focus === r.id} label={`${e.name} starts and finishes`}>

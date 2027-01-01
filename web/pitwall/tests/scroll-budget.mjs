@@ -2,46 +2,25 @@
 // this script reaches, and nothing may overflow sideways. Run against the PREVIEW build (example data, no sign-in):
 //   npm run build:preview && npm run test:scroll
 // Playwright is not a dependency of this package; it is resolved from PLAYWRIGHT_PATH, NODE_PATH or the repo root.
-import { spawn } from 'node:child_process';
-import { createRequire } from 'node:module';
-import { createServer } from 'node:net';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { loadPlaywright, root, startPreview } from './preview.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const require = createRequire(import.meta.url);
-function loadPlaywright() {
-  const roots = [process.env.PLAYWRIGHT_PATH, ...(process.env.NODE_PATH ?? '').split(path.delimiter), path.join(here, '..', 'node_modules'), path.join(here, '..', '..', '..', 'node_modules')].filter(Boolean);
-  for (const r of roots) { try { return require(path.join(r, 'playwright')); } catch { /* next */ } }
-  throw new Error('playwright not found. Set PLAYWRIGHT_PATH or NODE_PATH to a node_modules folder that has it.');
-}
 const { chromium } = loadPlaywright();
-
-// a free port every run: a fixed one collides with any preview server left running on the box
-const PORT = await new Promise((resolve, reject) => { const srv = createServer(); srv.once('error', reject); srv.listen(0, () => { const { port } = srv.address(); srv.close(() => resolve(port)); }); });
-// 127.0.0.1 on both sides: `localhost` can resolve to IPv6 for the browser and IPv4 for the server, which showed up as a rare refused connection
-const BASE = `http://127.0.0.1:${PORT}`, LIMIT = 3.0;
+const LIMIT = 3.0;
 const PAGES = [['BRIEFING', '/'], ['BOARD', '/board'], ['CIRCUIT', '/circuit'], ['PACE LAB', '/pace-lab'], ['MARKET', '/market'], ['LINEUP LAB', '/lineup-lab'], ['LEAGUE', '/league'], ['LEAGUE 22', '/league?big=1'], ['SEASON', '/season'], ['WIRE', '/wire']];
 const SIZES = [{ name: 'desktop', width: 1440, height: 900 }, { name: 'phone', width: 390, height: 844 }];
-const shots = path.join(here, 'out'); mkdirSync(shots, { recursive: true });
+const shots = path.join(root, 'tests', 'out'); mkdirSync(shots, { recursive: true });
 
-const server = spawn(process.execPath, [path.join(here, '..', 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], { cwd: path.join(here, '..'), stdio: 'ignore' });
-const stop = () => { try { server.kill(); } catch { /* gone */ } };
-process.on('exit', stop);
-
-async function waitForServer() {
-  for (let i = 0; i < 60; i++) { try { const r = await fetch(BASE); if (r.ok) return; } catch { /* not yet */ } await new Promise((r) => setTimeout(r, 250)); }
-  throw new Error('preview server did not start');
-}
+const { base: BASE, stop } = await startPreview();
 const open = async (page, url) => { try { await page.goto(url, { waitUntil: 'networkidle' }); } catch (e) { console.error(`retrying ${url}: ${e.message.split('\n')[0]}`); await new Promise((r) => setTimeout(r, 1000)); await page.goto(url, { waitUntil: 'networkidle' }); } };
 const measure = (page) => page.evaluate(() => ({ ratio: document.documentElement.scrollHeight / window.innerHeight, overflowX: document.documentElement.scrollWidth - window.innerWidth }));
 
 const failures = [], rows = [];
 process.on('unhandledRejection', (e) => { console.error(`scroll-budget crashed: ${e?.message ?? e}`); stop(); process.exit(2); });
-await waitForServer();
 const browser = await chromium.launch();
-for (const size of SIZES) for (const scheme of ['dark', 'light']) {
+// the four size and theme pairs do not depend on each other, so they run side by side
+const check = async (size, scheme) => {
   const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, colorScheme: scheme, hasTouch: size.name === 'phone', isMobile: size.name === 'phone' });
   const page = await ctx.newPage();
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
@@ -117,7 +96,8 @@ for (const size of SIZES) for (const scheme of ['dark', 'light']) {
   if (await page.locator('[role="dialog"]').count()) failures.push(`${size.name} ${scheme}: slide-over did not close on Escape`);
   if (errors.length) failures.push(`${size.name} ${scheme}: page errors: ${errors.slice(0, 3).join(' | ')}`);
   await ctx.close();
-}
+};
+await Promise.all(SIZES.flatMap((size) => ['dark', 'light'].map((scheme) => check(size, scheme))));
 await browser.close(); stop();
 
 const worst = {};

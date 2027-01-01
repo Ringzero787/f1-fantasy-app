@@ -3,7 +3,7 @@ import { MoonshotPanel } from './Moonshot';
 import { briefRecs, entity, money, percentileOf } from '../data/logic';
 import { isCtor, type Driver, type Entity } from '../data/types';
 import { useStore } from '../state';
-import { Arrow, AsTable, Chip, Empty, FitCell, Lbl, Meter, Pill, Range, Row, Tabs, TeamBar } from './bits';
+import { Arrow, AsTable, Chip, Empty, FitCell, Lbl, Meter, Pill, Range, Row, Tabs, TeamBar, scroller } from './bits';
 import { NOT_PUBLISHED } from '../data/coverage';
 import { Compare } from './Compare';
 import { loadOutlook, type Outlook as OutlookDoc } from '../lib/entityApi';
@@ -133,7 +133,7 @@ function TrayCompare() {
   const rows: Array<[string, (e: Entity) => string]> = [['Price', (e) => money(e.price)], ['Projection', (e) => String(e.med)], ['Floor', (e) => String(e.floor)], ['Ceiling', (e) => String(e.ceil)], ['Pts per $100', (e) => String(e.val)],
     ['DNF risk %', (e) => (isCtor(e) ? '—' : String(e.dnf))], ['League owned %', (e) => (isCtor(e) || !has.ownership ? '—' : String(e.own))], ['Next price', (e) => (isCtor(e) ? '—' : String(e.dprice))]];
   return (
-    <div className="scroll"><table>
+    <div {...scroller('Table')}><table>
       <thead><tr><th scope="col">Metric</th>{es.map((e) => <th key={e.id} scope="col">{e.name} <button type="button" className="linkish" onClick={() => togglePin(e.id)} aria-label={`Remove ${e.name} from compare`}>✕</button></th>)}</tr></thead>
       <tbody>{rows.map(([l, f]) => <tr key={l}><td>{l}</td>{es.map((e) => <td key={e.id}>{f(e)}</td>)}</tr>)}</tbody>
     </table></div>

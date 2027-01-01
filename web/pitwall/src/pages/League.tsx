@@ -17,7 +17,7 @@ import { useStore } from '../state';
 import { auth } from '../lib/firebase';
 import { hasFirebaseConfig, PREVIEW } from '../lib/env';
 import { Locked } from '../ui/Locked';
-import { Empty, Lbl, Pill, Tabs, UndercutGlyph } from '../ui/bits';
+import { Empty, Lbl, Pill, Tabs, UndercutGlyph, scroller } from '../ui/bits';
 import { moveLabel, visibleRows, type StandingRow } from '../data/leagueStandings';
 import { leagueOptions, pickLeague, sortStandings, defaultRival, progression, coverageLine, tileSource, type LeagueOption, type StandingsSort } from '../data/leagueTab';
 import type { Feature } from '../data/access';
@@ -377,7 +377,7 @@ function RivalsTile({ ctx, teamId, onTeam: setTeamId }: { ctx: Ctx; teamId: stri
   const roundLineup = snap && snap !== 'loading' ? lineupFromSnapshot(snap, ctx.names) : null;
   const now = team ? currentLineup(team, ctx.names) : [];
   const picks = (title: ReactNode, items: Array<{ id: string; name: string; points: number | null; isConstructor: boolean; isAce: boolean; isReserve: boolean }>, total?: ReactNode) => (
-    <div className="scroll"><table>
+    <div {...scroller('Table')}><table>
       <caption className="visually-hidden">{title}</caption>
       <thead><tr><th scope="col">Pick</th><th scope="col" style={{ textAlign: 'left' }}>Role</th>{items.some((x) => x.points != null) ? <th scope="col">Pts</th> : null}</tr></thead>
       <tbody>
@@ -482,7 +482,7 @@ function UndercutTile({ ctx }: { ctx: Ctx }) {
   const season = useMemo(() => (Array.isArray(activity) ? seasonUndercuts(activity) : null), [activity]);
   const races = season ? (all ? season.races : season.races.slice(0, 1)) : [];
   const table = (caption: string, rows: UndercutRow[]) => (
-    <div className="scroll"><table>
+    <div {...scroller('Table')}><table>
       <caption className="visually-hidden">{caption}</caption>
       <thead><tr><th scope="col">Team</th><th scope="col" style={{ textAlign: 'left' }}>Call</th><th scope="col" className="only-wide">At risk</th><th scope="col">Result</th></tr></thead>
       <tbody>
