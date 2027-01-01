@@ -119,7 +119,11 @@ export function leagueArchive(league: Doc, members: MemberDoc[], season: string)
     totalPoints: num(m.totalPoints),
     raceWins: num(m.raceWins),
     moonshotPoints: num(m.moonshotPoints),
+    // F-219: only once the second half was played
+    ...(typeof m.secondHalfPoints === 'number' ? { secondHalfPoints: num(m.secondHalfPoints) } : {}),
   }));
+  const half = standings.filter((s) => typeof s.secondHalfPoints === 'number');
+  const topHalf = half.length > 0 ? Math.max(...half.map((s) => s.secondHalfPoints as number)) : 0;
   const top = standings.length > 0 ? standings[0].totalPoints : null;
   return {
     season,
@@ -128,6 +132,8 @@ export function leagueArchive(league: Doc, members: MemberDoc[], season: string)
     standings,
     // a tie on points at the top is a shared title, not a coin toss on lastRacePoints or id
     champions: top === null || top <= 0 ? [] : standings.filter((s) => s.totalPoints === top).map((s) => ({ userId: s.userId, displayName: s.displayName })),
+    // F-219: the second-half title, shared on a tie like the season's
+    ...(topHalf > 0 ? { secondHalfChampions: half.filter((s) => s.secondHalfPoints === topHalf).map((s) => ({ userId: s.userId, displayName: s.displayName })) } : {}),
     // lets account deletion find every archive that names a user (onUserDeleted anonymises them)
     memberUserIds: [...new Set(standings.map((s) => s.userId).filter((u): u is string => typeof u === 'string'))],
   };
@@ -144,7 +150,7 @@ export function anonymiseLeagueArchive(archive: Doc, userId: string): Doc | null
   const ids = Array.isArray(archive.memberUserIds) ? archive.memberUserIds : [];
   if (!ids.includes(userId)) return null;
   const strip = (rows: unknown) => (Array.isArray(rows) ? rows.map((r) => (r && typeof r === 'object' && (r as Doc).userId === userId ? { ...(r as Doc), userId: null, displayName: DELETED_PLAYER } : r)) : []);
-  return { standings: strip(archive.standings), champions: strip(archive.champions), memberUserIds: ids.filter((u) => u !== userId) };
+  return { standings: strip(archive.standings), champions: strip(archive.champions), ...(archive.secondHalfChampions ? { secondHalfChampions: strip(archive.secondHalfChampions) } : {}), memberUserIds: ids.filter((u) => u !== userId) };
 }
 
 /** Each member back to zero, ranked 1..n in a stable order (the same order the scorer uses on a tie). */
@@ -157,6 +163,7 @@ export function memberResetPatches(members: MemberDoc[]): Array<{ id: string; pa
       moonshotPoints: 0,
       raceWins: 0,
       rank: data.rank,
+      secondHalfPoints: DELETE,
       lastRacePoints: DELETE,
       lastRaceId: DELETE,
       previousRank: DELETE,

@@ -13,7 +13,7 @@ import { useTheme } from '../hooks/useTheme';
 import { useLayout } from '../hooks/useLayout';
 import { aceMaxPrice } from '../utils/aceLine';
 import { unlockLimit } from '../utils/lineupUnlock';
-import { lockoutBlocks, priceBlocks, type RulesBlock } from '../utils/rulesCopy';
+import { autoAceLines, lockoutBlocks, loyaltyBlocks, priceBlocks, scoringBlocks, type RulesBlock } from '../utils/rulesCopy';
 import { useRemoteConfigStore } from '../store/remoteConfig.store';
 
 interface RulesGuideProps {
@@ -58,97 +58,8 @@ const SECTIONS: RuleSection[] = [
     id: 'scoring',
     icon: 'podium',
     title: 'Race Scoring',
-    content: [
-      {
-        type: 'paragraph',
-        text: 'Drivers earn fantasy points from two sources: standard F1 points (top 10) plus position bonus points (all 22 positions). Every classified finisher scores!',
-      },
-      { type: 'heading', text: 'Race Fantasy Points' },
-      {
-        type: 'table',
-        headers: ['Pos', 'F1', 'Bonus', 'Total'],
-        rows: [
-          ['1st', '25', '+22', '47'],
-          ['2nd', '18', '+21', '39'],
-          ['3rd', '15', '+20', '35'],
-          ['4th', '12', '+19', '31'],
-          ['5th', '10', '+18', '28'],
-          ['6th', '8', '+17', '25'],
-          ['7th', '6', '+16', '22'],
-          ['8th', '4', '+15', '19'],
-          ['9th', '2', '+14', '16'],
-          ['10th', '1', '+13', '14'],
-          ['11th', '0', '+12', '12'],
-          ['12th', '0', '+11', '11'],
-          ['13th', '0', '+10', '10'],
-          ['14th', '0', '+9', '9'],
-          ['15th', '0', '+8', '8'],
-          ['16th', '0', '+7', '7'],
-          ['17th', '0', '+6', '6'],
-          ['18th', '0', '+5', '5'],
-          ['19th', '0', '+4', '4'],
-          ['20th', '0', '+3', '3'],
-          ['21st', '0', '+2', '2'],
-          ['22nd', '0', '+1', '1'],
-        ],
-      },
-      { type: 'heading', text: 'Qualifying Points' },
-      {
-        type: 'paragraph',
-        text: 'After qualifying ends, all drivers earn half-rate position bonus points. Scored on ALL weekends (including sprint weekends).',
-      },
-      {
-        type: 'table',
-        headers: ['Pos', 'Pts', 'Pos', 'Pts'],
-        rows: [
-          ['P1', '5', 'P7', '4'],
-          ['P2', '5', 'P8', '3'],
-          ['P3', '5', 'P9', '3'],
-          ['P4', '4', 'P10', '3'],
-          ['P5', '4', 'P11\u201316', '1\u20132'],
-          ['P6', '4', 'P17+', '0'],
-        ],
-      },
-      { type: 'heading', text: 'Sprint Points (Top 8)' },
-      {
-        type: 'paragraph',
-        text: 'Sprint races are scored independently after the sprint ends on Saturday. A shorter race with smaller rewards.',
-      },
-      {
-        type: 'table',
-        headers: ['Pos', 'Pts', 'Pos', 'Pts'],
-        rows: [
-          ['1st', '5', '5th', '2'],
-          ['2nd', '4', '6th', '2'],
-          ['3rd', '3', '7th', '1'],
-          ['4th', '3', '8th', '1'],
-        ],
-      },
-      {
-        type: 'bullets',
-        items: [
-          'Sprint DNF/DSQ: \u22123 pts (less than race DNF)',
-          'Ace 2\u00D7 applies to sprint points',
-          'Sprint weekends are marked on the calendar',
-        ],
-      },
-      { type: 'heading', text: 'Bonuses & Penalties' },
-      {
-        type: 'table',
-        headers: ['Event', 'Points'],
-        rows: [
-          ['Fastest Lap (top 10 only)', '+1'],
-          ['Per position gained', '+1'],
-          ['Per position lost', '\u22121'],
-          ['DNF (Did Not Finish)', '\u22125'],
-          ['DSQ (Disqualified)', '\u22125'],
-        ],
-      },
-      {
-        type: 'paragraph',
-        text: 'Constructor scoring: sum of both drivers\u2019 race finish points and position bonuses, plus qualifying and sprint points for both drivers.',
-      },
-    ],
+    // F-219: the numbers, held to the scoring code by __tests__/utils/rulesCopy.test.ts
+    content: scoringBlocks(),
   },
   {
     id: 'ace',
@@ -169,6 +80,7 @@ const SECTIONS: RuleSection[] = [
             'Ace doubles qualifying + sprint + race points (not loyalty bonus)',
             `If your Ace\u2019s price rises above $${aceMaxPrice()}, they lose Ace status`,
             'One Ace total per team (driver OR constructor)',
+            ...autoAceLines(useRemoteConfigStore.getState().config),
           ];
         },
       },
@@ -178,31 +90,7 @@ const SECTIONS: RuleSection[] = [
     id: 'loyalty',
     icon: 'heart',
     title: 'Loyalty Bonus',
-    content: [
-      {
-        type: 'paragraph',
-        text: 'Hold drivers longer to earn increasing loyalty bonus points each race. The longer you keep a driver, the bigger the reward.',
-      },
-      {
-        type: 'table',
-        headers: ['Races Held', 'Bonus / Race'],
-        rows: [
-          ['1 \u2013 3', '+1 pt'],
-          ['4 \u2013 6', '+2 pts'],
-          ['7+', '+3 pts'],
-          ['Full season (24)', '+100 pts total'],
-        ],
-      },
-      { type: 'heading', text: 'Example' },
-      {
-        type: 'bullets',
-        items: [
-          'Hold 3 races: 3 \u00D7 1 = 3 bonus pts',
-          'Hold 5 races: (3 \u00D7 1) + (2 \u00D7 2) = 7 bonus pts',
-          'Hold 10 races: (3 \u00D7 1) + (3 \u00D7 2) + (4 \u00D7 3) = 21 bonus pts',
-        ],
-      },
-    ],
+    content: loyaltyBlocks(),
   },
   {
     id: 'contracts',
@@ -300,48 +188,24 @@ const SECTIONS: RuleSection[] = [
           'Co-admins can help manage the league',
           'Invite friends via a shareable code',
           'Leaderboard tracks total points across all races',
+          'From midseason the second half has its own table and its own winner; the season title is unchanged',
         ],
       },
     ],
   },
   {
-    id: 'bonuses',
-    icon: 'star',
-    title: 'Special Bonuses',
+    id: 'stale',
+    icon: 'hourglass',
+    title: 'Stale Roster',
     content: [
-      { type: 'heading', text: 'Hot Hand Bonus' },
       {
         type: 'paragraph',
-        text: 'Newly signed drivers earn bonus points in their first race with you.',
+        text: 'Leave your roster untouched for too long and it starts to cost points.',
       },
       {
         type: 'bullets',
         items: [
-          'Podium finish (P1\u2013P3): +15 pts',
-          '15+ points scored: +10 pts',
-        ],
-      },
-      { type: 'heading', text: 'Value Capture Bonus' },
-      {
-        type: 'paragraph',
-        text: 'Earn points when you sell a driver for profit.',
-      },
-      {
-        type: 'bullets',
-        items: [
-          '+5 pts per $10 of profit',
-          'Example: Sell for $30 profit = +15 pts',
-        ],
-      },
-      { type: 'heading', text: 'Stale Roster Penalty' },
-      {
-        type: 'paragraph',
-        text: 'Make transfers regularly to avoid a points penalty.',
-      },
-      {
-        type: 'bullets',
-        items: [
-          'No transfer for 5+ races: \u22125 pts per additional race',
+          'No transfer for more than 5 races: \u22125 pts for the first race after that, \u221210 for the next, and so on',
           'Resets when you make any transfer',
         ],
       },

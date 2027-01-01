@@ -7,7 +7,7 @@ import { useMoonshotStore } from '../../store/moonshot.store';
 import { track } from '../../services/analytics.service';
 import {
   UNDERCUT_GLYPH,
-  bandLabel, callOpen, chancePct, copyText, currencyWord, multiplierLabel, outcomeLine, predictionLabel, predictionSentence,
+  bandLabel, callOpen, chancePct, chasedMultiplier, copyText, currencyWord, multiplierLabel, outcomeLine, predictionLabel, predictionSentence,
   quoteFresh, sameTerms, settledLine, signed, stakeLimits, stakeOptions, type MoonshotClientConfig, type PredictionType, type StakeCurrency,
 } from './moonshot';
 import { shortRaceName } from './raceLeaderboard';
@@ -98,6 +98,16 @@ export function GridMoonshotSheet({ target, cfg, onClose, onChanged }: Props) {
     <View style={{ borderWidth: 1, borderColor: colors.primary, borderRadius: 14, padding: 12, gap: 4 }}>
       <MonoLabel color={colors.primary}>🔥 {copyText(copy, 'doubleDownTitle')}</MonoLabel>
       {sub(copyText(copy, 'doubleDownBody', { driver: target.driverName }), colors.text.primary)}
+    </View>
+  ) : null;
+
+  // F-219: shown once points are the stake; the boost is the server's and is frozen with the quote
+  const chaser = currency === 'POINTS' ? menu?.chaser ?? null : null;
+  const shownMultiplier = (base: number) => multiplierLabel(chasedMultiplier(base, currency, chaser));
+  const chasing = chaser ? (
+    <View style={{ backgroundColor: colors.card, borderRadius: 14, padding: 12, gap: 4 }}>
+      <MonoLabel color={colors.primary}>{copyText(copy, 'chaserTitle')}</MonoLabel>
+      {sub(copyText(copy, 'chaserBody', { behind: chaser.behind.toLocaleString(), boost: multiplierLabel(chaser.boost) }), colors.text.primary)}
     </View>
   ) : null;
 
@@ -207,14 +217,15 @@ export function GridMoonshotSheet({ target, cfg, onClose, onChanged }: Props) {
         {header}
         {title(copyText(copy, 'predictionTitle'))}
         {sub(copyText(copy, 'predictionSub'))}
+        {chasing}
         {[...menu.predictions].sort((a, b) => b.probability - a.probability).map((p) =>
-          choice(p.type, predictionLabel(p.type), `${predictionSentence(p.type, target.driverName)} · ${copyText(copy, 'modelChance').toLowerCase()} ${chancePct(p.probability)}`, `${bandLabel(p.band)} ${multiplierLabel(p.multiplier)}`, () => { setPrediction(p.type); setStake(null); setStep('stake'); track('moonshot_prediction_selected', { predictionType: p.type, modelProbability: p.probability }); }),
+          choice(p.type, predictionLabel(p.type), `${predictionSentence(p.type, target.driverName)} · ${copyText(copy, 'modelChance').toLowerCase()} ${chancePct(p.probability)}`, `${bandLabel(p.band)} ${shownMultiplier(p.multiplier)}`, () => { setPrediction(p.type); setStake(null); setStep('stake'); track('moonshot_prediction_selected', { predictionType: p.type, modelProbability: p.probability }); }),
         )}
         {menu.exactFinishEnabled && menu.positionsCount ? (
           <View style={{ backgroundColor: colors.card, borderRadius: 14, padding: 14, gap: 10 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <Text style={{ fontFamily: family.ui.black, fontSize: scaled(14), letterSpacing: scaled(14) * 0.04, color: colors.text.primary }}>{predictionLabel('EXACT_FINISH')}</Text>
-              <Text style={[mono(11, 'medium'), { color: colors.text.muted }]}>CHOOSE A POSITION · UP TO {multiplierLabel(menu.maxMultiplier ?? cfg.maxMultiplier)}</Text>
+              <Text style={[mono(11, 'medium'), { color: colors.text.muted }]}>CHOOSE A POSITION · UP TO {shownMultiplier(menu.maxMultiplier ?? cfg.maxMultiplier)}</Text>
             </View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
               {Array.from({ length: menu.positionsCount }, (_, k) => k + 1).map((pos) => (
@@ -242,13 +253,14 @@ export function GridMoonshotSheet({ target, cfg, onClose, onChanged }: Props) {
     );
     const exact = prediction === 'EXACT_FINISH' && target_ != null;
     // F-182: POINTS stakes whose reward passes the single-Moonshot cap are greyed (the server refuses them)
+    // the cap is on the reward before the chaser boost, so the limit uses the menu's own multiplier (F-219)
     const limits = stakeLimits(stakes, currency, exact ? null : chosen?.multiplier, cfg.maxSingleRewardPoints);
-    const capLine = copyText(copy, limits.noneFit ? 'noStakeFits' : 'maxReward', { n: cfg.maxSingleRewardPoints.toLocaleString() });
+    const capLine = copyText(copy, limits.noneFit ? 'noStakeFits' : 'maxReward', { n: Math.round(cfg.maxSingleRewardPoints * (chaser?.boost ?? 1)).toLocaleString() });
     if (step === 'stake' && (chosen || exact)) return (
       <View style={{ gap: 12 }}>
         {header}
         {title(copyText(copy, 'stakeTitle'))}
-        {sub(chosen ? `${target.driverName.toUpperCase()} — ${predictionLabel(chosen.type)} · ${copyText(copy, 'modelChance')} ${chancePct(chosen.probability)} · ${bandLabel(chosen.band)} ${multiplierLabel(chosen.multiplier)}` : `${target.driverName.toUpperCase()} — ${predictionLabel('EXACT_FINISH', target_)} · the quote prices this position`, colors.text.primary)}
+        {sub(chosen ? `${target.driverName.toUpperCase()} — ${predictionLabel(chosen.type)} · ${copyText(copy, 'modelChance')} ${chancePct(chosen.probability)} · ${bandLabel(chosen.band)} ${shownMultiplier(chosen.multiplier)}` : `${target.driverName.toUpperCase()} — ${predictionLabel('EXACT_FINISH', target_)} · the quote prices this position`, colors.text.primary)}
         {limits.noneFit ? sub(capLine, colors.text.primary)
           : limits.stakes.map((s) => choice(String(s.amount), `${s.amount.toLocaleString()} ${currencyWord(currency)}`, s.label, loadingQuote && stake === s.amount ? '…' : null, () => pickStake(s.amount), stake === s.amount, s.disabled))}
         {limits.anyDisabled && !limits.noneFit ? sub(capLine) : null}
@@ -267,6 +279,7 @@ export function GridMoonshotSheet({ target, cfg, onClose, onChanged }: Props) {
             {row('PREDICTION', `${predictionLabel(prediction ?? 'WIN', target_)} · ${shortRaceName(target.raceName).toUpperCase()}`)}
             {row(copyText(copy, 'modelChance'), chancePct(quote.modelProbability))}
             {row(copyText(copy, 'reward'), `${bandLabel(quote.rewardBand)} ${multiplierLabel(quote.multiplier)}`)}
+            {quote.chaser ? row(copyText(copy, 'chaserTitle'), `${multiplierLabel(quote.chaser.boost)} INCLUDED`) : null}
             {row(copyText(copy, 'atRisk'), `${quote.stakeAmount.toLocaleString()} ${currencyWord(currency)}`)}
             {row(copyText(copy, 'hit'), signed(quote.potentialReward), true)}
             {row(copyText(copy, 'miss'), signed(-quote.stakeAmount))}

@@ -165,6 +165,7 @@ export interface LeagueMember {
   previousRank?: number; // Rank before the last race (server-written, F-054)
   lastRacePoints?: number; // Points in the most recent scored race (server-written)
   moonshotPoints?: number; // F-107: the Moonshot share of totalPoints (server-written)
+  secondHalfPoints?: number; // F-219: points since the second half began; absent before its first result (server-written)
   charterUnlockSeen?: boolean; // F-175: the joiner's one-time "PIT WALL IS ON" sheet was shown
 }
 
@@ -225,6 +226,8 @@ export interface FantasyTeam {
   // V3: Ace System - choose one driver OR constructor each race weekend for 2x points
   aceDriverId?: string;
   aceConstructorId?: string;
+  /** F-219 (server-written): the Ace the lock set for a team that had none, and the race it was for */
+  autoAce?: { kind: 'driver' | 'constructor'; id: string; raceId: string } | null;
   // V3: Transfer tracking for stale roster penalty and hot hand bonus
   lastTransferRaceId?: string; // Race ID when last transfer was made
   racesSinceTransfer: number; // Count of races since last transfer

@@ -10,7 +10,7 @@ import { loadRewardCap } from '../lib/moonshotApi';
 import { Locked } from './Locked';
 import { AsTable, Empty, Lbl, Pill, Row, UndercutGlyph } from './bits';
 import {
-  bandLabel, callOpen, chancePct, coveredPositions, currencyWord, declarationLine, distributionBars, liveChip, liveState, moonshotErrorText, multiplierLabel, outcomeLine, predictionLabel,
+  bandLabel, callOpen, chancePct, chasedMultiplier, coveredPositions, currencyWord, declarationLine, distributionBars, liveChip, liveState, moonshotErrorText, multiplierLabel, outcomeLine, predictionLabel,
   predictionSentence, quoteFresh, sameTerms, settledLine, signed, stakeLimits, stakeOptions, statsLines, type MoonshotMenu, type MoonshotQuote, type PredictionType, type StakeCurrency,
 } from '../data/moonshot';
 
@@ -62,6 +62,9 @@ export function MoonshotPanel({ driverId, driverName }: { driverId: string; driv
   if (menu.availability === 'off') return <Empty>The Undercut is not available.</Empty>;
   if (menu.availability === 'locked') return <Empty>The Undercut unlocks at midseason, from round {menu.unlockRound}: call one driver's result, risk points or cash, and a hit earns a multiplier.</Empty>;
 
+  // F-219: the boost shows once points are the stake; the cap is on the reward before it
+  const chaser = currency === 'POINTS' ? menu.chaser ?? null : null;
+  const shown = (base: number) => multiplierLabel(chasedMultiplier(base, currency, chaser));
   const chosen = menu.predictions.find((x) => x.type === prediction) ?? null;
   const exact = prediction === 'EXACT_FINISH' && target != null;
   const quoteFor = async (amount: number) => {
@@ -155,14 +158,15 @@ export function MoonshotPanel({ driverId, driverName }: { driverId: string; driv
     <>
       {head}{doubleDown}
       <div className="th"><Lbl>Pick your challenge</Lbl><span className="mut">Harder predictions earn bigger rewards.</span></div>
+      {chaser ? <p className="est"><b className="gold">Chasing the leader.</b> You are {chaser.behind.toLocaleString()} points behind, so a points hit pays {multiplierLabel(chaser.boost)}. A miss costs no more than usual.</p> : null}
       {[...menu.predictions].sort((a, b) => b.probability - a.probability).map((x) => (
-        <Row key={x.type} cols="1fr auto" onClick={() => { setPrediction(x.type); setTarget(null); setStep('stake'); }} label={`${predictionLabel(x.type)}, model chance ${chancePct(x.probability)}, ${bandLabel(x.band)} ${multiplierLabel(x.multiplier)}`}>
+        <Row key={x.type} cols="1fr auto" onClick={() => { setPrediction(x.type); setTarget(null); setStep('stake'); }} label={`${predictionLabel(x.type)}, model chance ${chancePct(x.probability)}, ${bandLabel(x.band)} ${shown(x.multiplier)}`}>
           <span><b>{predictionLabel(x.type)}</b><br /><span className="mut">{predictionSentence(x.type, driverName)} · model chance {chancePct(x.probability)}</span></span>
-          <span className="num gold">{bandLabel(x.band)} {multiplierLabel(x.multiplier)}</span>
+          <span className="num gold">{bandLabel(x.band)} {shown(x.multiplier)}</span>
         </Row>
       ))}
       {menu.exactFinishEnabled && menu.positionsCount ? (
-        <div><Lbl>Exact finish · up to {multiplierLabel(menu.maxMultiplier)}</Lbl><div className="srow" style={{ flexWrap: 'wrap', marginTop: 6 }}>{Array.from({ length: menu.positionsCount }, (_, k) => k + 1).map((pos) => (
+        <div><Lbl>Exact finish · up to {shown(menu.maxMultiplier)}</Lbl><div className="srow" style={{ flexWrap: 'wrap', marginTop: 6 }}>{Array.from({ length: menu.positionsCount }, (_, k) => k + 1).map((pos) => (
           <button key={pos} type="button" className="chip" onClick={() => { setPrediction('EXACT_FINISH'); setTarget(pos); setStep('stake'); }}>P{pos}</button>
         ))}</div></div>
       ) : null}
@@ -173,20 +177,21 @@ export function MoonshotPanel({ driverId, driverName }: { driverId: string; driv
   if (step === 'stake' && (chosen || exact)) return (
     <>
       {head}{doubleDown}
-      <div className="th"><Lbl>Choose your risk</Lbl><span className="mut">{driverName} — {predictionLabel(prediction!, target)}{chosen ? ` · ${chancePct(chosen.probability)} · ${bandLabel(chosen.band)} ${multiplierLabel(chosen.multiplier)}` : ''}</span></div>
+      <div className="th"><Lbl>Choose your risk</Lbl><span className="mut">{driverName} — {predictionLabel(prediction!, target)}{chosen ? ` · ${chancePct(chosen.probability)} · ${bandLabel(chosen.band)} ${shown(chosen.multiplier)}` : ''}</span></div>
       {(() => {
         // F-182/F-189: a POINTS stake whose reward would pass the cap is greyed, as in the app
         const limits = stakeLimits(stakeOptions(menu.stakes[currency]), currency, exact ? null : chosen?.multiplier, cap);
+        const most = Math.round(cap * (chaser?.boost ?? 1)).toLocaleString();
         return <>
           {limits.stakes.map((s) => s.disabled ? (
-            <Row key={s.amount} cols="1fr auto"><span className="mut" aria-disabled="true"><b>{s.amount.toLocaleString()} {currencyWord(currency)}</b><br />Over the {cap.toLocaleString()}-point reward cap</span><span /></Row>
+            <Row key={s.amount} cols="1fr auto"><span className="mut" aria-disabled="true"><b>{s.amount.toLocaleString()} {currencyWord(currency)}</b><br />Over the {most}-point reward cap</span><span /></Row>
           ) : (
             <Row key={s.amount} cols="1fr auto" onClick={() => pickStake(s.amount)} selected={stake === s.amount} label={`${s.amount} ${currencyWord(currency)}${s.label ? `, ${s.label}` : ''}`}>
               <span><b>{s.amount.toLocaleString()} {currencyWord(currency)}</b>{s.label ? <><br /><span className="mut">{s.label}</span></> : null}</span>
               <span className="num">{quote === 'loading' && stake === s.amount ? '…' : ''}</span>
             </Row>
           ))}
-          {limits.anyDisabled ? <span className="mut">{limits.noneFit ? `No stake fits: one Undercut can win at most ${cap.toLocaleString()} points. Try an easier prediction or cash.` : `One Undercut can win at most ${cap.toLocaleString()} points.`}</span> : null}
+          {limits.anyDisabled ? <span className="mut">{limits.noneFit ? `No stake fits: one Undercut can win at most ${most} points. Try an easier prediction or cash.` : `One Undercut can win at most ${most} points.`}</span> : null}
         </>;
       })()}
       {refusal}
@@ -204,6 +209,7 @@ export function MoonshotPanel({ driverId, driverName }: { driverId: string; driv
         <Row cols="1fr auto"><span>Prediction</span><b>{predictionLabel(prediction!, target)} · {ms.race.name}</b></Row>
         <Row cols="1fr auto"><span>Model chance</span><span className="num">{chancePct(quote.modelProbability)}</span></Row>
         <Row cols="1fr auto"><span>Reward</span><span className="num">{bandLabel(quote.rewardBand)} {multiplierLabel(quote.multiplier)}</span></Row>
+        {quote.chaser ? <Row cols="1fr auto"><span>Chasing the leader</span><span className="num">{multiplierLabel(quote.chaser.boost)} included</span></Row> : null}
         <Row cols="1fr auto"><span>At risk</span><span className="num">{quote.stakeAmount.toLocaleString()} {currencyWord(currency)}</span></Row>
         <Row cols="1fr auto"><span>Hit · Miss</span><span className="num"><span className="gold">{signed(quote.potentialReward)}</span> · {signed(-quote.stakeAmount)}</span></Row>
         <span className={termsChanged ? 'warn' : 'mut'}>{termsChanged ? 'The terms changed · check them and confirm again.' : 'This Undercut locks when race selections lock.'}</span>

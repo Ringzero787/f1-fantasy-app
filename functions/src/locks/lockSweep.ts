@@ -75,6 +75,8 @@ export interface RaceSweepDeps {
   /** Memoised by the caller: loaded at most once per run, and a failure is not retried. */
   getFillContext: () => Promise<FillContext>;
   autoFill: (ref: any, ctx: FillContext, raceId: string) => Promise<AutoFillPlan | null>;
+  /** F-219: set an Ace for a team without one of its own; absent = the rule is off. Resolves true when it set one. */
+  autoAce?: (ref: any) => Promise<boolean>;
   concurrency?: number;
   chunkSize?: number;
   log?: Pick<Console, 'log' | 'warn' | 'error'>;
@@ -84,6 +86,8 @@ export interface RaceSweepResult {
   lockedCount: number;
   stampedCount: number;
   filledCount: number;
+  /** F-219: Aces set; absent when the rule is off */
+  autoAceCount?: number;
   chunksCommitted: number;
   /** Teams that no longer exist when their lock write landed (deleted mid-sweep). */
   missingCount: number;
@@ -154,6 +158,20 @@ export async function sweepRaceTeams(input: RaceSweepInput, deps: RaceSweepDeps)
           }
         } catch (err) {
           log.error('Auto-fill failed for team %s; locking it as-is', teamDoc.id, err);
+        }
+      });
+    }
+
+    // F-219: after the fills, so a seat just filled can hold it, and before the lock, which refuses it.
+    const { autoAce } = deps;
+    if (autoAce) {
+      result.autoAceCount ??= 0;
+      const unlocked = rows.filter((r) => r.lockDeadline === 'qualifying' && !r.alreadyLocked);
+      await mapWithConcurrency(unlocked, deps.concurrency ?? AUTOFILL_CONCURRENCY, async ({ teamDoc }) => {
+        try {
+          if (await autoAce(teamDoc.ref)) result.autoAceCount!++;
+        } catch (err) {
+          log.error('Automatic Ace failed for team %s; locking it without one', teamDoc.id, err);
         }
       });
     }

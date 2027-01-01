@@ -33,6 +33,7 @@ export interface EligibilityInput {
   driverInModel: boolean;
   /** the model's chance for the call, once known */
   probability?: number | null;
+  /** the model's own multiplier, before any chaser boost: the cap is on that (F-219) */
   multiplier?: number;
 }
 

@@ -13,6 +13,8 @@ import {
 import { liveLockState, lockedTeamStatus, LockState } from './lockState';
 import { FillContext, autoFillTeamTx, loadFillContext } from '../teams/autoFill';
 import { sweepRaceTeams } from './lockSweep';
+import { autoAceEnabled, autoAceTeamTx } from '../teams/autoAce';
+import { aceMaxPrice } from '../scoring/scoringCore';
 import { isUsableLeagueId } from '../utils/leagueId';
 import { currentSeason, seasonId } from '../season/current';
 import { unlockOpen, unlockedForWeekend } from './unlockRules';
@@ -227,7 +229,8 @@ export const autoLockTeams = functions
       // sweep carries on from there. See lockSweep.ts for the per-team rules (unchanged). If any
       // team write could not be committed this throws, AFTER writing every other team, so the
       // lockState publish and status flip below do not happen and the next sweep retries.
-      const { lockedCount, stampedCount, filledCount } = await sweepRaceTeams({
+      const autoAceOn = await readAutoAceOn();
+      const { lockedCount, stampedCount, filledCount, autoAceCount } = await sweepRaceTeams({
         raceId: raceDoc.id,
         raceName: race.name,
         lockReason: `Locked for ${race.name} ${lockSessionLabel(race)}`,
@@ -242,10 +245,11 @@ export const autoLockTeams = functions
         batch: () => db.batch(),
         getFillContext,
         autoFill: (ref, ctx, raceId) => autoFillTeamTx(db, ref, ctx, raceId),
+        ...(autoAceOn ? { autoAce: async (ref) => !!(await autoAceTeamTx(db, ref, aceMaxPrice(race.seasonId), raceDoc.id, aceW.aceFreezeFrom.toMillis())) } : {}),
       });
 
       if (stampedCount > 0) {
-        console.log(`Locked ${lockedCount} teams for race ${race.name} (auto-filled ${filledCount}; ace window stamped on ${stampedCount})`);
+        console.log(`Locked ${lockedCount} teams for race ${race.name} (auto-filled ${filledCount}; automatic aces ${autoAceCount ?? 'off'}; ace window stamped on ${stampedCount})`);
       }
 
       // F-118: publish the window at a path firestore.rules can read.
@@ -285,6 +289,16 @@ export const autoLockTeams = functions
     return null;
   });
 
+/** F-219: is the automatic Ace on? A failed read means no: a team must still lock. */
+async function readAutoAceOn(): Promise<boolean> {
+  try {
+    return autoAceEnabled((await db.doc('config/gameRules').get()).data());
+  } catch (err) {
+    console.error('F-219: config/gameRules could not be read; no automatic Aces this run', err);
+    return false;
+  }
+}
+
 /**
  * F-020. Stamp every unlocked team for the live weekend. The main sweep only looks at
  * `upcoming` races, so once the race is `in_progress` an addDoc team would otherwise sit
@@ -322,6 +336,7 @@ async function lockUnsweptTeamsForLiveWeekend(live: LockState): Promise<void> {
   let locked = 0;
   let relocked = 0;
   let fillCtx: Promise<FillContext> | null = null;
+  let autoAceOn: Promise<boolean> | null = null;
   const nowMs = Date.now();
   for (const teamDoc of teamsSnapshot.docs) {
     const team = teamDoc.data();
@@ -337,6 +352,13 @@ async function lockUnsweptTeamsForLiveWeekend(live: LockState): Promise<void> {
           fillCtx = null;
           console.error('F-199: auto-fill failed for team %s; locking it as-is', teamDoc.id, err);
         }
+      }
+      // F-219: an unlock that sold the Ace leaves none. Every earlier session is already scored
+      // (the unlock waits for that), so until the race starts an Ace can only double the race.
+      try {
+        if (await (autoAceOn ??= readAutoAceOn())) await autoAceTeamTx(db, teamDoc.ref, aceMaxPrice(raceSnap.data()?.seasonId), live.raceId, live.aceLockTime.toMillis());
+      } catch (err) {
+        console.error('F-219: automatic Ace failed for team %s; locking it without one', teamDoc.id, err);
       }
       batch.update(teamDoc.ref, {
         isLocked: true,

@@ -2790,3 +2790,15 @@ features:
       - latency
       - cold-start
       - functions
+  - id: F-219
+    name: "UC: 2027 season balance: chaser's Undercut, automatic Ace, starter team, second-half title"
+    summary: "A points Undercut pays up to double the further a player is behind the leader; a team without an Ace gets one at lock; a new team can start from a balanced lineup in one tap; the second half has its own table and winner; the rules guide matches the scoring code"
+    status: implemented
+    spec: .aidlc/specs/F-219.md
+    created_at: 2027-01-01
+    keywords:
+      - undercut
+      - ace
+      - onboarding
+      - standings
+      - balance

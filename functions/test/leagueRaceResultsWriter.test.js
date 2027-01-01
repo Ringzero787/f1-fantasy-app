@@ -13,7 +13,7 @@ function fakeDb(docs, { beforeCommit } = {}) {
   const store = new Map(Object.entries(docs));
   // a snapshot is a copy taken at the read, as in Firestore
   const snap = (p) => { const exists = store.has(p); const data = store.get(p); return { id: p.split('/').pop(), ref: ref(p), exists, data: () => data }; };
-  const ref = (p) => ({ path: p, id: p.split('/').pop(), collection: (c) => col(`${p}/${c}`) });
+  const ref = (p) => ({ path: p, id: p.split('/').pop(), get: async () => snap(p), collection: (c) => col(`${p}/${c}`) });
   const col = (p) => ({
     doc: (id) => ref(`${p}/${id}`),
     get: async () => ({ docs: [...store.keys()].filter((k) => k.startsWith(`${p}/`) && k.split('/').length === p.split('/').length + 1).map(snap) }),
@@ -181,4 +181,14 @@ test('race wins: nothing to change means no transaction; a large league is writt
   assert.equal(await syncRaceWins(big, 'L1', '2027', members), count);
   assert.equal(big.stats.transactions, 2);
   assert.ok(RACE_WINS_PAGE < 500);
+});
+
+test('F-219: second-half points are set with race wins once round 13 has a result', async () => {
+  const db = fakeDb({ ...base(), [`${L}/raceResults/r12`]: { season: '2027', round: 12, winners: ['ada'], entries: [{ userId: 'ada', points: 90, raceTotal: 90 }] } });
+  await syncRaceWins(db, 'L1', '2027', asRead(db).members);
+  assert.ok(!('secondHalfPoints' in db.store.get(`${L}/members/ada`)));
+  db.store.set(`${L}/raceResults/r13`, { season: '2027', round: 13, winners: ['bo'], entries: [{ userId: 'bo', points: 50, raceTotal: 350 }, { userId: 'ada', points: 40, raceTotal: 40 }] });
+  await syncRaceWins(db, 'L1', '2027', asRead(db).members);
+  assert.deepEqual(['ada', 'bo', 'cy'].map((u) => db.store.get(`${L}/members/${u}`).secondHalfPoints), [40, 350, 0]);
+  assert.deepEqual(['ada', 'bo', 'cy'].map((u) => db.store.get(`${L}/members/${u}`).raceWins), [1, 1, 0]);
 });

@@ -201,4 +201,6 @@ test('setMoonshotConfig DESIRED: 300-point single cap, 6x top multiplier and 0.1
   assert.ok(Math.round(50 * cfg.pricing.maxMultiplier) <= cfg.maxSingleRewardPoints);
   assert.equal(cfg.pricing.rounding, DEFAULT_CONFIG.pricing.rounding);
   assert.deepEqual(cfg.pricing.bands, DEFAULT_CONFIG.pricing.bands);
+  // F-219: up to double, at 300 points behind
+  assert.deepEqual([cfg.chaserMaxBoost, cfg.chaserGapPoints], [1, 300]);
 });
