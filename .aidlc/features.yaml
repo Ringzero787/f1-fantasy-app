@@ -2858,3 +2858,22 @@ features:
       - constructor
       - lineup
       - picker
+  - id: F-225
+    name: "UC: Charter nudge and reasons for league founders"
+    summary: "A league's founder is nudged on the League tab to charter it; the nudge opens a page of reasons, which is where the purchase is"
+    status: implemented
+    spec: .aidlc/specs/F-225.md
+    created_at: 2027-01-01
+    keywords:
+      - charter
+      - league
+      - purchase
+  - id: F-226
+    name: "UC: One sign-in button that remembers the account"
+    summary: "The sign-in page shows one button, then the providers; the one last used is offered alone until the player logs out"
+    status: implemented
+    spec: .aidlc/specs/F-226.md
+    created_at: 2027-01-01
+    keywords:
+      - sign-in
+      - login

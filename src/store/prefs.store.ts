@@ -36,6 +36,12 @@ interface PrefsState {
   /** F-221: the account that was asked for a profile name on this phone; it is asked once */
   profileNameAskedFor: string | null;
   markProfileNameAsked: (userId: string) => void;
+  /** F-226: how this phone last signed in, until the player logs out: the sign-in page offers it alone */
+  signInWith: 'google' | 'apple' | 'amazon' | null;
+  setSignInWith: (provider: 'google' | 'apple' | 'amazon' | null) => void;
+  /** F-225: league id → until when NOT NOW keeps the Charter nudge off the LEAGUE tab */
+  charterNudgeHiddenUntil: Record<string, number>;
+  restCharterNudge: (leagueId: string, until: number) => void;
 }
 
 export const usePrefsStore = create<PrefsState>()(
@@ -66,6 +72,10 @@ export const usePrefsStore = create<PrefsState>()(
       markRecapSeen: (raceId: string, teamId?: string | null) => set((s) => ({ lastSeenRecapRaceId: raceId, seenRecaps: teamId ? { ...s.seenRecaps, [teamId]: raceId } : s.seenRecaps })),
       profileNameAskedFor: null,
       markProfileNameAsked: (userId: string) => set({ profileNameAskedFor: userId }),
+      signInWith: null,
+      setSignInWith: (provider) => set({ signInWith: provider }),
+      charterNudgeHiddenUntil: {},
+      restCharterNudge: (leagueId: string, until: number) => set((s) => ({ charterNudgeHiddenUntil: { ...s.charterNudgeHiddenUntil, [leagueId]: until } })),
     }),
     {
       name: 'prefs-storage',

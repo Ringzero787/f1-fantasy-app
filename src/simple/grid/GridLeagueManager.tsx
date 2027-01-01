@@ -23,6 +23,7 @@ import { isAmazonBuild } from '../../utils/storeDetection';
 import { PITWALL_CONTENT_OPEN } from '../../pitwall/gates';
 import { approvalCap, charterFlagOn, charterOfferVisible, charterTester, isChartered } from './charter';
 import { joinByCodeAndAttach } from './joinLeague';
+import { GridCharterPitch } from './GridCharterPitch';
 import { CharterCreateOption, CharterRequestRow, CharterRequestSheet, CharterSquare } from './GridCharter';
 import { approvedCount, leagueSizeValue, managedLeague, shouldDetachTeam } from './ownerLeague';
 
@@ -381,6 +382,7 @@ export function GridLeagueManager({ initialStep = 'none', joinCode, leagueId: ro
                   </View>
                 </Pressable>
               )}
+              <GridCharterPitch key={league.id} league={league} players={memberCount} pending={false} place="manager" />
               {isOwner && expansionCredits > 0 && (
                 <Pressable onPress={confirmExpand} disabled={expanding} accessibilityRole="button" accessibilityLabel={`Apply your slot pack: ${SLOTS_PER_EXPANSION} more member slots`} style={({ pressed }) => [rowStyle, { opacity: pressed || expanding ? 0.7 : 1 }]}>
                   <MonoLabel>SLOT PACK</MonoLabel>

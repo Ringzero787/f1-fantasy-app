@@ -6,11 +6,10 @@ import Constants from 'expo-constants';
 import { useSimpleTheme } from '../hooks/useSimpleTheme';
 import { getGoogleIdToken, getAppleCredential } from '../../components/SocialAuthButtons';
 import { isAmazonBuild } from '../../utils/storeDetection';
-import { useCurrentSeasonId } from '../../hooks/useCurrentSeason';
 import { appleWebSignIn, appleWebSignInAvailable } from '../../utils/appleWebSignIn';
 import { amazonWebSignInAvailable } from '../../utils/amazonSignIn';
 import { googleWebSignIn, googleWebSignInAvailable } from '../../utils/googleWebSignIn';
-import { providerOrder, type Provider } from './signInProviders';
+import { providerOrder, rememberedFirst, type Provider } from './signInProviders';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { MonoLabel } from './GridBits';
 import { fitFontSize, WORDMARK_EM_WIDTH } from './fitText';
@@ -28,7 +27,6 @@ const GOOGLE_BUTTON_FACE = 'GoogleSans_500Medium';
 // ── Shell: surface background, wordmark header, centred content ────────────
 export function AuthShell({ caption, onWordmarkLongPress, children }: { caption?: string; onWordmarkLongPress?: () => void; children: React.ReactNode }) {
   const { colors, family, spacing, scaled, isDark } = useSimpleTheme();
-  const seasonId = useCurrentSeasonId();
   // The long-press demo entry is a testing hook: dev and Expo Go builds, plus
   // verification builds made with EXPO_PUBLIC_ALLOW_DEMO=1 (store builds never set it).
   const demoAllowed = __DEV__ || isExpoGo || process.env.EXPO_PUBLIC_ALLOW_DEMO === '1';
@@ -43,7 +41,7 @@ export function AuthShell({ caption, onWordmarkLongPress, children }: { caption?
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ flexGrow: 1, paddingHorizontal: spacing.xl, paddingTop: 24, paddingBottom: 34 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <MonoLabel>{caption ?? 'FANTASY · SEASON ' + seasonId}</MonoLabel>
+            <MonoLabel>{caption ?? 'FANTASY'}</MonoLabel>
           </View>
           <Pressable onLongPress={longPress} accessibilityRole="header" accessibilityLabel="Undercut">
             <Text numberOfLines={1} ellipsizeMode="clip" style={{ fontFamily: family.ui.black, fontSize: wordmarkSize, lineHeight: wordmarkSize, letterSpacing: -wordmarkSize * 0.05, textTransform: 'uppercase', color: colors.text.primary, marginTop: 10 }}>
@@ -89,9 +87,11 @@ interface SocialProps {
   onAppleSignIn: (identityToken: string, nonce: string) => Promise<void>;
   onAmazonSignIn?: () => Promise<void>;
   disabled?: boolean;
+  /** F-226: show this one alone when the build offers it; null or a provider it cannot run shows them all */
+  only?: Provider | null;
 }
 
-export function GridSocialButtons({ onGoogleSignIn, onAppleSignIn, onAmazonSignIn, disabled }: SocialProps) {
+export function GridSocialButtons({ onGoogleSignIn, onAppleSignIn, onAmazonSignIn, disabled, only }: SocialProps) {
   const { colors, scaled, mono, isDark } = useSimpleTheme();
   const [busy, setBusy] = useState<'google' | 'apple' | 'amazon' | null>(null);
 
@@ -234,7 +234,7 @@ export function GridSocialButtons({ onGoogleSignIn, onAppleSignIn, onAmazonSignI
 
   return (
     <View style={{ gap: 10 }}>
-      {order.map((provider) => pills[provider]())}
+      {rememberedFirst(order, only).map((provider) => pills[provider]())}
       {isExpoGo ? <Text style={[mono(10, 'medium'), { color: colors.text.muted, textAlign: 'center', marginTop: 6 }]}>USE DEMO MODE IN EXPO GO</Text> : null}
     </View>
   );

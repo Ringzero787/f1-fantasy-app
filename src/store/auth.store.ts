@@ -6,6 +6,7 @@ import { authService } from '../services/auth.service';
 import { firebaseAuth } from '../config/firebase';
 import { isUnreachable } from './connection.store';
 import { clearSaved } from '../utils/savedCopy';
+import { usePrefsStore } from './prefs.store';
 
 // Check admin status from Firebase custom claims
 // F-216: null when the server could not be asked; the flag then keeps its value (it only picks screens,
@@ -104,6 +105,7 @@ export const useAuthStore = create<AuthState>()(
           const user = await authService.signInWithGoogle(idToken);
           const isAdmin = (await checkIsAdmin()) === true;
           set({ user, isAuthenticated: true, isAdmin, isLoading: false, linkedProviders: authService.getLinkedProviders() });
+          usePrefsStore.getState().setSignInWith('google');
         } catch (error) {
           const message = error instanceof Error ? error.message : 'Google sign in failed';
           set({ error: message, isLoading: false });
@@ -117,6 +119,7 @@ export const useAuthStore = create<AuthState>()(
           const user = await authService.signInWithApple(identityToken, nonce);
           const isAdmin = (await checkIsAdmin()) === true;
           set({ user, isAuthenticated: true, isAdmin, isLoading: false, linkedProviders: authService.getLinkedProviders() });
+          usePrefsStore.getState().setSignInWith('apple');
         } catch (error) {
           const message = error instanceof Error ? error.message : 'Apple sign in failed';
           set({ error: message, isLoading: false });
@@ -130,6 +133,7 @@ export const useAuthStore = create<AuthState>()(
           const user = await authService.signInWithAmazon(customToken, profile);
           const isAdmin = (await checkIsAdmin()) === true;
           set({ user, isAuthenticated: true, isAdmin, isLoading: false, linkedProviders: authService.getLinkedProviders() });
+          usePrefsStore.getState().setSignInWith('amazon');
         } catch (error) {
           const message = error instanceof Error ? error.message : 'Amazon sign in failed';
           set({ error: message, isLoading: false });
@@ -169,6 +173,7 @@ export const useAuthStore = create<AuthState>()(
             await authService.signOut();
           }
           set({ user: null, isAuthenticated: false, isDemoMode: false, isAdmin: false, isLoading: false, linkedProviders: [] });
+          usePrefsStore.getState().setSignInWith(null); // logged out on purpose: ask again
 
           // the account's data is forgotten by the subscription at the end of this file
         } catch (error) {

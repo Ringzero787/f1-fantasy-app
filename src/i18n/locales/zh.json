@@ -13,6 +13,8 @@
       "title": "欢迎",
       "subtitle": "登录以组建阵容、选择王牌并和好友一较高下。",
       "noPasswords": "无需密码。您的账户即是登录方式。",
+      "start": "登录",
+      "another": "使用其他账户",
       "tester": {
         "caption": "测试人员登录",
         "submit": "登录",

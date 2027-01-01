@@ -13,6 +13,8 @@
       "title": "Willkommen",
       "subtitle": "Melde dich an, um dein Team aufzustellen, ein Ass zu wählen und gegen deine Freunde anzutreten.",
       "noPasswords": "KEINE PASSWÖRTER. DEIN ACCOUNT IST DEIN ANMELDEMITTEL.",
+      "start": "ANMELDEN",
+      "another": "ANDEREN ACCOUNT VERWENDEN",
       "tester": {
         "caption": "TESTER-ANMELDUNG",
         "submit": "ANMELDEN",

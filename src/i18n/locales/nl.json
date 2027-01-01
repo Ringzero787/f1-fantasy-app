@@ -13,6 +13,8 @@
       "title": "Welkom",
       "subtitle": "Log in om je line-up samen te stellen, een ace te kiezen en tegen je vrienden te racen.",
       "noPasswords": "GEEN WACHTWOORDEN. JE ACCOUNT IS JE INLOG.",
+      "start": "INLOGGEN",
+      "another": "EEN ANDER ACCOUNT GEBRUIKEN",
       "tester": {
         "caption": "INLOGGEN VOOR TESTERS",
         "submit": "INLOGGEN",

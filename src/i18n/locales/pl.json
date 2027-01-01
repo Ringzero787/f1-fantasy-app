@@ -13,6 +13,8 @@
       "title": "Witaj",
       "subtitle": "Zaloguj się, aby zbudować skład, wybrać asa i rywalizować ze znajomymi.",
       "noPasswords": "BEZ HASEŁ. TWOJE KONTO JEST TWOIM LOGOWANIEM.",
+      "start": "ZALOGUJ SIĘ",
+      "another": "UŻYJ INNEGO KONTA",
       "tester": {
         "caption": "LOGOWANIE TESTERA",
         "submit": "ZALOGUJ SIĘ",

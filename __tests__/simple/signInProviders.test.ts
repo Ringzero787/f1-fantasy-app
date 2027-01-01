@@ -5,7 +5,7 @@
  * one, and it used to live in a render block as three nested conditionals. A regression that drops
  * the Amazon pill on Play, or reverses Apple and Google on iOS, has no other way of being noticed.
  */
-import { providerOrder } from '../../src/simple/grid/signInProviders';
+import { providerOrder, rememberedFirst } from '../../src/simple/grid/signInProviders';
 
 const ctx = (over: Partial<Parameters<typeof providerOrder>[0]> = {}) =>
   providerOrder({ isAmazonBuild: false, isIOS: false, canApple: true, canAmazon: true, canGoogleWeb: true, ...over });
@@ -80,5 +80,13 @@ describe('providerOrder', () => {
         }
       }
     }
+  });
+});
+
+describe('the remembered provider (F-226)', () => {
+  it('is offered alone, unless this build cannot run it', () => {
+    expect(rememberedFirst(['google', 'apple'], 'google')).toEqual(['google']);
+    expect(rememberedFirst(['google', 'apple'], 'amazon')).toEqual(['google', 'apple']);
+    expect(rememberedFirst(['google', 'apple'], null)).toEqual(['google', 'apple']);
   });
 });

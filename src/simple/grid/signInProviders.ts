@@ -48,3 +48,8 @@ export function providerOrder({ isAmazonBuild, isIOS, canApple, canAmazon, canGo
   if (isIOS) return [...(canApple ? ['apple' as Provider] : []), 'google'];
   return ['google', ...(canApple ? ['apple' as Provider] : []), ...(canAmazon ? ['amazon' as Provider] : [])];
 }
+
+/** F-226: the remembered provider alone, or all of them when it is not one this build can run. */
+export function rememberedFirst(order: Provider[], only: Provider | null | undefined): Provider[] {
+  return only && order.includes(only) ? [only] : order;
+}
