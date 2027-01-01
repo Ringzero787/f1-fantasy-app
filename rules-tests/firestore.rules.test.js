@@ -727,6 +727,27 @@ test('pending members read no league content; approved members do; team and noti
   await assertFails(getDocs(collection(db(ALICE), 'notifications')));
 });
 
+// F-223: the league content that lives outside leagues/{id} had been left on the any-member check
+test('F-223: a pending member reads no round snapshots, locked calls or Pit Wall league document; approval opens them', async () => {
+  await seedLeague(); await seedMember('L1', ALICE); await seedMember('L1', BOB, { status: 'pending' });
+  const past = new Date(Date.now() - 3600e3);
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const a = ctx.firestore();
+    await setDoc(doc(a, 'fantasyTeams', 'tA'), { userId: ALICE, leagueId: 'L1', name: 'Alice Racing', drivers: [] });
+    await setDoc(doc(a, 'fantasyTeams', 'tA', 'raceSnapshots', 'r1'), { teamId: 'tA', userId: ALICE, leagueId: 'L1', raceId: 'r1' });
+    await setDoc(doc(a, 'moonshots', 'm1'), { userId: ALICE, leagueId: 'L1', status: 'CONFIRMED', lockAt: past });
+    await setDoc(doc(a, 'pw_leagues', 'L1_2027_1'), { leagueId: 'L1', ownership: {} });
+  });
+  const reads = (d) => [
+    () => getDoc(doc(d, 'fantasyTeams', 'tA', 'raceSnapshots', 'r1')),
+    () => getDoc(doc(d, 'moonshots', 'm1')),
+    () => getDoc(doc(d, 'pw_leagues', 'L1_2027_1')),
+  ];
+  for (const read of reads(db(BOB))) await assertFails(read());
+  await seedMember('L1', BOB, { status: 'approved' });
+  for (const who of [BOB, OWNER]) for (const read of reads(db(who)).filter((_, i) => who === BOB || i !== 1)) await assertSucceeds(read());
+});
+
 // The admin page (admin.humannpc.com) reads these collections whole, as an account with the admin
 // claim. The team list was refused from F-112 until the admin check moved to the front of its rule.
 test('F-112: an admin reads the whole users and fantasyTeams collections; a player still cannot', async () => {
