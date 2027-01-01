@@ -20,7 +20,7 @@ import { useRemoteConfigStore } from '../../store/remoteConfig.store';
 import { useRaceScoresStore } from '../../store/raceScores.store';
 import { usePrefsStore } from '../../store/prefs.store';
 import { usePitWallStore } from '../../store/pitwall.store';
-import { DEFAULT_STRATEGY, STRATEGIES, earlyShare, planLineupAdvice, type StrategyId } from '../../pitwall/strategies';
+import { DEFAULT_STRATEGY, STRATEGIES, earlyShare, noteTaken, planBlock, planLineupAdvice, type StrategyId } from '../../pitwall/strategies';
 import { contractAdvice } from '../../pitwall/contractAdvice';
 import { projectionsAreForRound } from '../../pitwall/aceAdvice';
 import { teamAccent } from '../theme/simpleTheme';
@@ -39,12 +39,13 @@ import { ColorBar, MonoLabel, PillButton, ScreenHeader, SegmentPill, ValuePill }
 import { formatLockStatus } from './lockStatus';
 import { trendOf, surnameOf as surname } from './tileState';
 import {
-  constructorNext, planLineup, pendingFromCurrent, constructorSwapBudget, saleReturnOf, saveLabel, openSlotsLine,
+  constructorNext, planLineup, pendingFromCurrent, constructorSwapBudget, saveLabel, openSlotsLine,
   type PendingLineup, type CurrentLineup, type MarketEntry, type LineupPlan, type Kind,
 } from './lineupPlan';
 import {
   cheapestCompletion, driverReserve, formatValue, leftoverLine, leftoverTight, pairingHints, rowAvailability, valueOf,
 } from './pickerArithmetic';
+import { NO_PLAN, pickAdviceInput } from './pickAdvice';
 import { starterTeams } from './starterTeam';
 import { useAceMaxPrice } from '../../utils/aceLine';
 import type { Driver, Constructor } from '../../types';
@@ -203,37 +204,17 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
   const [strategyChoice, setStrategyChoice] = useState<StrategyId | null>(null);
   const activeStrategy = strategyChoice ?? DEFAULT_STRATEGY;
   const [advised, setAdvised] = useState<ReadonlySet<string>>(() => new Set());
-  const strategyPlan = useMemo(() => {
-    if (!proj || !pending || !plan || !current || locked || !allDrivers || !allConstructors) return null;
-    // a pick dropped from the roster comes back for what its sale returned
-    const roster = new Map([...current.drivers, ...(current.constructor ? [current.constructor] : [])].map((e) => [e.id, e]));
-    const costOf = (id: string, price: number) => { const e = roster.get(id); return e ? saleReturnOf(e, price) : price; };
-    const ofDriver = (d: Driver) => ({ id: d.id, price: costOf(d.id, d.price), team: d.constructorId });
-    const ofCtor = (c: Constructor) => ({ id: c.id, price: costOf(c.id, c.price), team: c.id });
-    const heldCtor = allConstructors.find((c) => c.id === pending.constructorId);
-    return planLineupAdvice({
-      strategy: activeStrategy,
-      drivers: allDrivers.filter((d) => !pending.driverIds.includes(d.id) && !isDriverLockedOut(team?.driverLockouts, d.id, completedRaceCount)
-        && (roster.has(d.id) || limitFor('driver', d.id).max > 0)).map(ofDriver),
-      constructors: allConstructors.map(ofCtor),
-      held: {
-        drivers: pending.driverIds.map((id) => {
-          const d = allDrivers.find((x) => x.id === id);
-          return { ...(d ? ofDriver(d) : { id, price: 0, team: '' }), advised: advised.has(id) };
-        }),
-        constructor: pending.constructorId ? { ...(heldCtor ? ofCtor(heldCtor) : { id: pending.constructorId, price: 0, team: pending.constructorId }), advised: advised.has(pending.constructorId) } : null,
-      },
-      seats: plan.missingDrivers, bank: plan.budgetAfter, byId: proj.byId,
-      marketPrices: allDrivers.map((d) => d.price), ownRaces: proj.ownRaces,
-    });
-  }, [proj, pending, plan, current, activeStrategy, advised, locked, allDrivers, allConstructors, team?.driverLockouts, completedRaceCount, limitFor]);
+  const adviceInput = useMemo(() => (!proj || !pending || !plan || !current || locked || !allDrivers || !allConstructors ? null : pickAdviceInput({
+    strategy: activeStrategy, current, pending, plan, advised, projections: proj, nextRound,
+    drivers: allDrivers.map((d) => ({ id: d.id, price: d.price, team: d.constructorId })),
+    constructors: allConstructors.map((c) => ({ id: c.id, price: c.price, team: c.id })),
+    canTake: (id) => !isDriverLockedOut(team?.driverLockouts, id, completedRaceCount)
+      && (current.drivers.some((d) => d.id === id) || limitFor('driver', id).max > 0),
+  })), [proj, nextRound, pending, plan, current, activeStrategy, advised, locked, allDrivers, allConstructors, team?.driverLockouts, completedRaceCount, limitFor]);
+  const strategyPlan = useMemo(() => (adviceInput ? planLineupAdvice(adviceInput) : null), [adviceInput]);
   const planned = useMemo(() => new Set(strategyPlan ? [...strategyPlan.ids, ...(strategyPlan.constructorId ? [strategyPlan.constructorId] : [])] : []), [strategyPlan]);
   // whether a row was Pit Wall's at the moment it was taken
-  const noteTaken = useCallback((id: string) => setAdvised((prev) => {
-    const next = new Set(prev);
-    if (planned.has(id)) next.add(id); else next.delete(id);
-    return next;
-  }), [planned]);
+  const onTaken = useCallback((id: string) => setAdvised((prev) => noteTaken(prev, id, strategyPlan)), [strategyPlan]);
   const strategyTracked = useRef(new Set<string>());
   useEffect(() => {
     if (!strategyPlan) return;
@@ -324,16 +305,16 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
         return;
       }
       const onRoster = current.drivers.some((r) => r.id === row.id);
-      if (onRoster) { noteTaken(row.id); setPending({ ...pending, driverIds: [...pending.driverIds, row.id] }); return; }
+      if (onRoster) { onTaken(row.id); setPending({ ...pending, driverIds: [...pending.driverIds, row.id] }); return; }
       setContract(contractAdviceFor('driver', row.id, row.price)?.length ?? contractChoices(limitFor('driver', row.id), PRICING_CONFIG.CONTRACT_LENGTH).initial);
       setSheet({ kind: 'driver', entry: { id: row.id, name: row.fullName, price: row.price } });
     } else {
       if (row.selected) { setPending({ ...pending, constructorId: null }); return; }
-      if (current.constructor?.id === row.id) { noteTaken(row.id); setPending({ ...pending, constructorId: row.id }); return; }
+      if (current.constructor?.id === row.id) { onTaken(row.id); setPending({ ...pending, constructorId: row.id }); return; }
       setContract(contractAdviceFor('constructor', row.id, row.price)?.length ?? contractChoices(limitFor('constructor', row.id), PRICING_CONFIG.CONTRACT_LENGTH).initial);
       setSheet({ kind: 'constructor', entry: { id: row.id, name: row.fullName, price: row.price } });
     }
-  }, [locked, pending, current, openDetail, limitFor, noteTaken, contractAdviceFor]);
+  }, [locked, pending, current, openDetail, limitFor, onTaken, contractAdviceFor]);
 
   // F-219: a new team with six empty seats can start from a balanced one. The picks are ordinary
   // unsaved picks; the offer stays, as another suggestion, until the player changes one of them.
@@ -368,11 +349,11 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
   const confirmSheet = useCallback(() => {
     if (!sheet || !pending) return;
     const contracts = { ...pending.contracts, [sheet.entry.id]: contract };
-    noteTaken(sheet.entry.id);
+    onTaken(sheet.entry.id);
     if (sheet.kind === 'driver') setPending({ ...pending, driverIds: [...pending.driverIds, sheet.entry.id], contracts });
     else setPending({ ...pending, constructorId: sheet.entry.id, contracts });
     setSheet(null);
-  }, [sheet, pending, contract, noteTaken]);
+  }, [sheet, pending, contract, onTaken]);
 
   // Commit: driver sells first (frees budget), then the constructor change (a
   // downgrade's proceeds fund driver buys; an upgrade is covered by the sells),
@@ -457,6 +438,10 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
   const complete = pickedCount >= TEAM_SIZE && ctorCount === 1;
   const budgetAfter = plan?.budgetAfter ?? budget;
   const missingCtor = plan?.missingConstructor ?? false;
+  // F-224: nothing to send the player to when the bank covers no constructor
+  const noCtorFits = missingCtor && !!plan && !(allConstructors ?? []).some((c) => !rowAvailability({
+    kind: 'constructor', price: c.price, bank: ctorSwapBudget, reserve: 0, selected: false, owned: current?.constructor?.id === c.id,
+  }).blocked);
   const driverFillCost = cheapestCompletion(openDriverPrices, missingDrivers);
   const cheapestFill = driverFillCost == null ? null : driverFillCost + ctorReserve;
   const leftover = leftoverLine(budgetAfter, missingDrivers, cheapestFill, missingCtor);
@@ -635,7 +620,7 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
       ) : null}
 
       {/* F-145: Pit Wall's plan for the open seats, and the way it is building */}
-      {tab === 'drivers' && proj && !locked && missingDrivers > 0 ? (
+      {proj && !locked && (missingCtor || (tab === 'drivers' && missingDrivers > 0)) ? (
         <View style={{ marginHorizontal: gutter, marginTop: 12, gap: 8, borderWidth: 1, borderColor: colors.gold, borderRadius: 14, padding: 12 }}>
           <MonoLabel size={10} color={colors.gold} style={{ letterSpacing: scaled(10) * 0.14 }}>
             PIT WALL STRATEGY
@@ -649,8 +634,8 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
           />
           <Text style={[mono(10, 'medium'), { color: colors.text.muted }]}>
             {strategyPlan
-              ? `${STRATEGIES.find((st) => st.id === activeStrategy)?.blurb} · PLAN FOR ${missingDrivers} DRIVER${missingDrivers === 1 ? '' : 'S'}${strategyPlan.constructorId ? ' + CONSTRUCTOR' : ''}: $${strategyPlan.cost} · PROJ ${strategyPlan.med}`
-              : 'NO FULL LINEUP FITS YOUR BANK · DROP A PICK TO GET A PLAN'}
+              ? `${STRATEGIES.find((st) => st.id === activeStrategy)?.blurb} · PLAN FOR ${[...(missingDrivers ? [`${missingDrivers} DRIVER${missingDrivers === 1 ? '' : 'S'}`] : []), ...(strategyPlan.constructorId ? ['CONSTRUCTOR'] : [])].join(' + ')}: $${strategyPlan.cost} · PROJ ${strategyPlan.med}`
+              : adviceInput ? NO_PLAN[planBlock(adviceInput)] : ''}
           </Text>
           {strategyPlan && earlyShare(proj.ownRaces) > 0 ? (
             <Text style={[mono(10, 'medium'), { color: colors.text.muted }]}>EARLY SEASON · PICKED ON THE LOW END OF EACH PROJECTION</Text>
@@ -756,11 +741,13 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
             {openSlots ? <MonoLabel size={10} color={colors.warning}>{openSlots}</MonoLabel> : null}
             {missingCtor ? (
               <>
-                <Text style={{ fontFamily: family.ui.regular, fontSize: scaled(13), color: colors.text.primary }}>You have no constructor. It scores points from both of its cars.</Text>
-                <PillButton label="PICK CONSTRUCTOR" variant="primary" disabled={applying} onPress={() => { setSummaryOpen(false); setLeaving(false); setTab('constructors'); }} style={{ marginTop: 6 }} />
+                <Text style={{ fontFamily: family.ui.regular, fontSize: scaled(13), color: colors.text.primary }}>
+                  {noCtorFits ? 'You have no constructor, and your bank does not cover one. Go back and drop a driver to afford one, or save as it is.' : 'You have no constructor. It scores points from both of its cars.'}
+                </Text>
+                {noCtorFits ? null : <PillButton label="PICK CONSTRUCTOR" variant="primary" disabled={applying} onPress={() => { setSummaryOpen(false); setLeaving(false); setTab('constructors'); }} style={{ marginTop: 6 }} />}
               </>
             ) : null}
-            <PillButton label={applying ? 'SAVING…' : missingCtor ? 'SAVE ANYWAY' : 'CONFIRM'} variant={missingCtor ? 'outline' : 'primary'} disabled={applying} onPress={applyPlan} style={{ marginTop: 6 }} />
+            <PillButton label={applying ? 'SAVING…' : missingCtor ? 'SAVE ANYWAY' : 'CONFIRM'} variant={missingCtor && !noCtorFits ? 'outline' : 'primary'} disabled={applying} onPress={applyPlan} style={{ marginTop: 6 }} />
             {leaving ? (
               <Pressable disabled={applying} onPress={() => { setSummaryOpen(false); setLeaving(false); setDiscarding(true); }} accessibilityRole="button" style={{ alignItems: 'center', paddingVertical: 8 }}><MonoLabel color={colors.primary}>LEAVE WITHOUT SAVING</MonoLabel></Pressable>
             ) : null}

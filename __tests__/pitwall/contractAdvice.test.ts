@@ -15,10 +15,20 @@ describe('contractAdvice', () => {
     expect(ask(P({ dprice: -5, pFall: 70 })).backed).toBe(false);    // under the $6 fee for a race
     expect(ask(P({ dprice: -12, pFall: 50 })).backed).toBe(false);   // a coin flip
   });
-  it('goes longer only for good tracks further out, and stops before a weak one', () => {
-    expect(ask(P({ fit: [3, 4, 3, 3, 5, 2] }))).toMatchObject({ length: 5, reason: 'GOOD TRACKS FOR THEM UP TO RACE 5' });
-    expect(ask(P({ fit: [4, 3, 2, 5, 5, 5] }))).toMatchObject({ length: 2, reason: 'ENDS BEFORE A WEAK TRACK FOR THEM (TRI)' });
-    expect(ask(P({ fit: [4, 3, 3, 3, 3, 3] }))).toMatchObject({ length: 3, backed: true });
+  it('goes longer only when most of the added races are good tracks, and stops before a weak one', () => {
+    expect(ask(P({ fit: [3, 4, 3, 4, 5, 2] }))).toMatchObject({ length: 5, reason: 'GOOD TRACKS FOR THEM UP TO RACE 5' });
+    expect(ask(P({ fit: [4, 3, 3, 4, 3, 3] }))).toMatchObject({ length: 4, backed: true });
+  });
+  it('one good track far off is no reason for a long contract', () => {
+    for (const fit of [[3, 3, 3, 3, 3, 4], [3, 3, 3, 5, 3, 3], [4, 3, 3, 3, 3, 4]]) expect(ask(P({ fit }))).toMatchObject({ length: 3, backed: false });
+  });
+  it('3 may mean unknown, so it is never called a good or a safe track', () => {
+    expect(ask(P({ fit: [4, 3, 3, 3, 3, 3] }))).toEqual({ length: 3, reason: 'NOT ENOUGH DATA TO RECOMMEND A LENGTH', backed: false });
+  });
+  it('goes short for a weak track, and says what a short contract costs', () => {
+    expect(ask(P({ fit: [4, 3, 2, 5, 5, 5] }))).toMatchObject({ length: 2, reason: 'ENDS BEFORE A WEAK TRACK FOR THEM (TRI). THEY SIT THAT RACE OUT' });
+    expect(ask(P({ fit: [4, 2, 5, 3, 3, 3] }))).toMatchObject({ length: 3, backed: false });  // a good track follows
+    expect(ask(P({ dprice: -12, pFall: 70 })).reason).toContain('THEY SIT OUT THE RACE AFTER');
   });
   it('a likely rise holds the usual length even before a weak track', () => {
     expect(ask(P({ dprice: 12, pRise: 70, fit: [4, 2, 3, 3, 3, 3] }))).toMatchObject({ length: 3, backed: true });
@@ -30,10 +40,10 @@ describe('contractAdvice', () => {
     expect(ask(P({ fit: [] }))).toMatchObject({ length: 3, backed: false });
   });
   it('does not read track form early in the season, when it is last season\'s', () => {
-    expect(ask(P({ fit: [3, 4, 3, 3, 5, 2] }), { ownRaces: 2 })).toEqual({ length: 3, reason: 'TOO EARLY IN THE SEASON TO RECOMMEND A LENGTH', backed: false });
+    expect(ask(P({ fit: [3, 4, 3, 4, 5, 2] }), { ownRaces: 2 })).toEqual({ length: 3, reason: 'TOO EARLY IN THE SEASON TO RECOMMEND A LENGTH', backed: false });
   });
   it('never more than the longest contract allowed', () => {
-    expect(ask(P({ fit: [3, 4, 3, 3, 5, 2] }), { max: 4 })).toMatchObject({ length: 4, backed: true });
+    expect(ask(P({ fit: [3, 4, 3, 4, 5, 2] }), { max: 4 })).toMatchObject({ length: 4, backed: true });
     expect(ask(P({ dprice: -12, pFall: 70 }), { max: 1 })).toMatchObject({ length: 1 });
     expect(ask(P(), { max: 2 })).toMatchObject({ length: 2, backed: false });
   });

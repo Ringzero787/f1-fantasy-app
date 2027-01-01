@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { applySwap, rebaseLineup, sameLineup, entity, purseOf, undoApplies, undoOf, type Purse, type Rec } from './data/logic';
+import { advisedAfter, applySwap, rebaseLineup, sameLineup, entity, purseOf, undoApplies, undoOf, type Purse, type Rec } from './data/logic';
 import type { Lineup, Payload } from './data/types';
 import type { MarketPrices, RealTeam } from './data/team';
 import { NO_PASS, type PassState } from './data/access';
 import { coverage, type Coverage } from './data/coverage';
-import { aceMax, CONTRACT_LENGTH, MAX_IN_A_ROW, aceFrozen, planSave, priorStreak, type Plan } from './data/team';
+import { aceMax, bankValues, CONTRACT_LENGTH, MAX_IN_A_ROW, aceFrozen, planSave, priorStreak, type Plan } from './data/team';
 import { EMPTY_PREFS, markRead as markReadPrefs, rate as ratePrefs, type Rating, type WirePrefs } from './data/wire';
 import type { PageName } from './lib/router';
 
@@ -17,6 +17,8 @@ export interface UIState {
   lowerTab: 'TOP 5' | 'RIVALS' | 'MOVERS' | 'WEATHER';
   lineup: Lineup;
   saved: Lineup;
+  /** picks taken from the open-seat plan since the last save or reset (F-222) */
+  advised: ReadonlySet<string>;
   slot: string | null;
   /** entity shown in the slide-over */
   over: string | null;
@@ -99,6 +101,8 @@ interface Store {
   go: (p: PageName) => void;
 }
 
+const NONE: ReadonlySet<string> = new Set<string>();
+
 const Ctx = createContext<Store | null>(null);
 export const useStore = (): Store => {
   const s = useContext(Ctx);
@@ -111,7 +115,7 @@ export function StoreProvider({ noTeam = false, payload, lineup, real, pass = NO
   const [checkout, setCheckout] = useState<string | null>(null);
   const [ui, setUi] = useState<UIState>(() => ({
     boardTab: 'PROJECTIONS', preset: 'VALUE', sort: 'med', paceTab: 'QUALI VS RACE', mktTab: 'PRICE MODEL', lowerTab: 'RIVALS',
-    lineup, saved: lineup, slot: null, over: null, overTab: 'PRESENT', focus: null, thr: 25, win: 'L10', wire: 'ALL', rec: -1, recExpanded: false, recOver: null, tray: [], done: [], toast: null,
+    lineup, saved: lineup, advised: NONE, slot: null, over: null, overTab: 'PRESENT', focus: null, thr: 25, win: 'L10', wire: 'ALL', rec: -1, recExpanded: false, recOver: null, tray: [], done: [], toast: null,
   }));
   const patch = useCallback((fn: (u: UIState) => Partial<UIState>) => setUi((u) => ({ ...u, ...fn(u) })), []);
   // A write from this portal is in flight: the team listener echoes each of its steps, and the
@@ -140,15 +144,16 @@ export function StoreProvider({ noTeam = false, payload, lineup, real, pass = NO
   const purse: Purse = useMemo(() => {
     const before = new Set([...ui.saved.drivers, ui.saved.ctor]);
     const picked = new Set([...[...ui.lineup.drivers, ui.lineup.ctor].filter((id) => id && !before.has(id)), ...ui.done.map((d) => d.in)]);
-    if (!real || !plan) return { ...purseOf(payload, ui.lineup), picked };
+    if (!real || !plan) return { ...purseOf(payload, ui.lineup), picked, advised: ui.advised };
     const unavailable = new Set<string>();
     for (const [id, until] of Object.entries(real.team.driverLockouts ?? {})) if (typeof until === 'number' && until > real.completedRaces) unavailable.add(id);
     // F-169/F-189: sold this window after six in a row — the server refuses the re-buy
     for (const id of Object.keys(real.team.driverStreaks ?? {})) if (priorStreak(real.team.driverStreaks, id, real.completedRaces) >= MAX_IN_A_ROW) unavailable.add(id);
     // A blocked plan stopped partway through its steps, so its running total is not a bank anyone
     // has: fall back to the last one the game agreed with.
-    return { room: plan.blocked ? real.team.budget : plan.bankAfter, unavailable, picked };
-  }, [real, payload, ui.lineup, ui.saved, ui.done, plan]);
+    return { room: plan.blocked ? real.team.budget : plan.bankAfter, unavailable, picked, advised: ui.advised, ...bankValues(real.team, real.market), nextRound: real.market.nextRound };
+  }, [real, payload, ui.lineup, ui.saved, ui.advised, ui.done, plan]);
+  const swapped = useCallback((u: UIState, act: string) => ({ lineup: applySwap(u.lineup, act), advised: advisedAfter(payload, u.lineup, act, { ...purse, advised: u.advised }) }), [payload, purse]);
 
   // The reader's wire history: seeded from the server, changed here, and handed back to be saved.
   // Seeded from the server (and emptied on sign-out, so the next reader never inherits a history).
@@ -193,9 +198,9 @@ export function StoreProvider({ noTeam = false, payload, lineup, real, pass = NO
     open: (id) => { if (id) patch(() => ({ over: id, overTab: 'PRESENT', focus: id, recOver: null })); },
     close: () => patch(() => ({ over: null, recOver: null })),
     toggleSlot: (slot) => patch((u) => ({ slot: u.slot === slot ? null : slot })),
-    swapInSlot: (id) => patch((u) => (u.slot ? { lineup: applySwap(u.lineup, `${u.slot}:${id}`), slot: null, rec: -1, recExpanded: false } : {})),
-    applyAct: (act) => patch((u) => ({ lineup: applySwap(u.lineup, act), rec: -1, recExpanded: false })),
-    tryAct: (act) => { patch((u) => ({ lineup: applySwap(u.lineup, act), rec: -1, recExpanded: false, slot: null, over: null, recOver: null })); go('LINEUP LAB'); toast('Swap applied as a what-if. Save it in the lineup lab.'); },
+    swapInSlot: (id) => patch((u) => (u.slot ? { ...swapped(u, `${u.slot}:${id}`), slot: null, rec: -1, recExpanded: false } : {})),
+    applyAct: (act) => patch((u) => ({ ...swapped(u, act), rec: -1, recExpanded: false })),
+    tryAct: (act) => { patch((u) => ({ ...swapped(u, act), rec: -1, recExpanded: false, slot: null, over: null, recOver: null })); go('LINEUP LAB'); toast('Swap applied as a what-if. Save it in the lineup lab.'); },
     // The ace can be moved from anywhere it is shown. With a real team and nothing else
     // pending it is written at once (the app's own direct ace write); with other edits pending
     // it rides along with the save. The cap is the app's rule, said here rather than at save time.
@@ -262,10 +267,10 @@ export function StoreProvider({ noTeam = false, payload, lineup, real, pass = NO
     },
     dismissCall: (key) => patch((u) => ({ done: u.done.filter((x) => x.key !== key) })),
     save: async () => {
-      if (!saver) { patch((u) => ({ saved: u.lineup })); toast('Example data: nothing to save.'); return true; }
+      if (!saver) { patch((u) => ({ saved: u.lineup, advised: NONE })); toast('Example data: nothing to save.'); return true; }
       try {
         const saved = await saver(ui.lineup, setSaving);
-        patch(() => ({ lineup: saved, saved, slot: null }));
+        patch(() => ({ lineup: saved, saved, advised: NONE, slot: null }));
         toast('Lineup saved to your team.');
         return true;
       } catch (e) {
@@ -273,7 +278,7 @@ export function StoreProvider({ noTeam = false, payload, lineup, real, pass = NO
         return false;
       } finally { setSaving(null); }
     },
-    reset: () => patch((u) => ({ lineup: u.saved, slot: null })),
+    reset: () => patch((u) => ({ lineup: u.saved, advised: NONE, slot: null })),
     togglePin: (id) => patch((u) => {
       if (u.tray.includes(id)) return { tray: u.tray.filter((x) => x !== id) };
       if (u.tray.length >= 3) return { toast: 'The compare tray holds three. Remove one first.' };
@@ -281,7 +286,7 @@ export function StoreProvider({ noTeam = false, payload, lineup, real, pass = NO
     }),
     toast,
     selectTeam: (id: string) => { selectTeam?.(id); patch(() => ({ slot: null })); },
-  }), [noTeam, payload, has, wire, purse, plan, markRead, rateNews, ui, go, patch, toast, real, saver, saving, pass, checkout, checkoutFn, selectTeam, displayName, renameTeam, renameUser]);
+  }), [noTeam, payload, has, wire, purse, plan, swapped, markRead, rateNews, ui, go, patch, toast, real, saver, saving, pass, checkout, checkoutFn, selectTeam, displayName, renameTeam, renameUser]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }
