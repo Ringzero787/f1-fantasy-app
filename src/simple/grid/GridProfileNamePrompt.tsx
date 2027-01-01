@@ -9,6 +9,15 @@ import { needsProfileName, profileNameError } from '../../utils/profileName';
 import { AuthError, GridField } from './GridAuthBits';
 import { MonoLabel, PillButton } from './GridBits';
 
+/** True while the question below covers the screen, so nothing else opens over it. */
+export function useProfileNameAsked(): boolean {
+  const userId = useAuthStore((s) => s.user?.id ?? null);
+  const needed = useAuthStore((s) => needsProfileName(s.user, s.isDemoMode));
+  const hasTeam = useTeamStore((s) => s.userTeams.length > 0);
+  const askedFor = usePrefsStore((s) => s.profileNameAskedFor);
+  return needed && !!userId && hasTeam && askedFor !== userId;
+}
+
 /**
  * F-221: asks a player who already has a team for a profile name, once per phone. A new player is
  * asked beside the team name instead (GridCreateTeam). Until one is chosen others see the team name.
@@ -17,16 +26,14 @@ import { MonoLabel, PillButton } from './GridBits';
 export function GridProfileNamePrompt() {
   const { colors, family, spacing, scaled, title } = useSimpleTheme();
   const userId = useAuthStore((s) => s.user?.id ?? null);
-  const needed = useAuthStore((s) => needsProfileName(s.user, s.isDemoMode));
+  const asked = useProfileNameAsked();
   const setProfileName = useAuthStore((s) => s.setProfileName);
-  const hasTeam = useTeamStore((s) => s.userTeams.length > 0);
-  const askedFor = usePrefsStore((s) => s.profileNameAskedFor);
   const markAsked = usePrefsStore((s) => s.markProfileNameAsked);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (!needed || !userId || !hasTeam || askedFor === userId) return null;
+  if (!asked || !userId) return null;
   const valid = name.trim().length >= 2;
 
   const save = async () => {

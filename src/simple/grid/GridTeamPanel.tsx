@@ -17,6 +17,7 @@ import { maybeRequestReview } from '../../utils/reviewPrompt';
 import { GridCreateTeam } from './GridCreateTeam';
 import { constructorShortName, driverNumber } from './entityNames';
 import { GridAvatar, MonoLabel, ScreenHeader } from './GridBits';
+import { useProfileNameAsked } from './GridProfileNamePrompt';
 import { GridTile } from './GridTile';
 import { GridTileSheet, sheetTargetFor, type SheetTarget, type SheetMoonshot } from './GridTileSheet';
 import { GridMoonshotSheet, type MoonshotTarget } from './GridMoonshotSheet';
@@ -127,12 +128,13 @@ export const GridTeamPanel = React.memo(function GridTeamPanel({ refreshing, onR
   useEffect(() => { if (raceWin === 'live' && currentCall) track('moonshot_live_viewed', { raceId: currentCall.raceId }); }, [raceWin, currentCall?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // coach marks (SPEC §20): once per account when the feature is first available; the sheet's info icon reopens them
   const tutorialSeen = useMoonshotStore((s) => s.tutorialSeen);
+  const nameAsked = useProfileNameAsked(); // F-221: the intro waits for it
   const tutorialOpen = useMoonshotStore((s) => s.tutorialOpen);
   const checkTutorial = useMoonshotStore((s) => s.checkTutorial);
   const openTutorial = useMoonshotStore((s) => s.openTutorial);
   const finishTutorial = useMoonshotStore((s) => s.finishTutorial);
   useEffect(() => { if (moonshotAvail === 'open' && moonshotCfg.tutorialEnabled && user?.id) checkTutorial(user.id); }, [moonshotAvail, moonshotCfg.tutorialEnabled, user?.id, checkTutorial]);
-  useEffect(() => { if (moonshotAvail === 'open' && moonshotCfg.tutorialEnabled && tutorialSeen === false && !tutorialOpen) { openTutorial(); track('moonshot_tutorial_viewed', { from: 'unlock' }); } }, [moonshotAvail, moonshotCfg.tutorialEnabled, tutorialSeen]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (moonshotAvail === 'open' && moonshotCfg.tutorialEnabled && !nameAsked && tutorialSeen === false && !tutorialOpen) { openTutorial(); track('moonshot_tutorial_viewed', { from: 'unlock' }); } }, [moonshotAvail, moonshotCfg.tutorialEnabled, tutorialSeen, nameAsked]); // eslint-disable-line react-hooks/exhaustive-deps
   const driverNameOf = useCallback((id: string) => remoteDrivers.find((d) => d.id === id)?.name ?? id, [remoteDrivers]);
   // F-142: the race-day Moonshot list names teams, like the league feed
   const memberNameOf = useCallback((uid: string) => { const m = leagueMembers.find((x) => x.userId === uid); return m?.teamName || m?.displayName || 'Player'; }, [leagueMembers]);
