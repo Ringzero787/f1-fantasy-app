@@ -5,6 +5,7 @@ import {
   StyleSheet,
   Modal,
   ScrollView,
+  type ScrollViewInstance,
   TouchableOpacity,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -217,7 +218,7 @@ const SECTIONS: RuleSection[] = [
 
 export function RulesGuide({ visible, onClose }: RulesGuideProps) {
   const theme = useTheme();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const [activeSection, setActiveSection] = useState(0);
   const sectionOffsets = useRef<number[]>([]);
 

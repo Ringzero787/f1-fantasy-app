@@ -5,26 +5,7 @@ import { useRemoteConfigStore } from '../store/remoteConfig.store';
 import { COLORS, SPACING, FONTS, BORDER_RADIUS } from '../config/constants';
 import { storeUrlsFor } from '../config/storeLinks';
 import { isAmazonBuild } from '../utils/storeDetection';
-
-/**
- * Compare two dotted version strings (e.g. "2.1.6" vs "2.10.0").
- * Returns -1 if a<b, 0 if equal, 1 if a>b. Non-numeric segments → 0.
- * Returns null if either string can't be parsed (caller should fail open).
- */
-function compareVersions(a: string, b: string): number | null {
-  const pa = a.split('.').map((n) => parseInt(n, 10));
-  const pb = b.split('.').map((n) => parseInt(n, 10));
-  if (pa.some(isNaN) || pb.some(isNaN)) return null;
-  const len = Math.max(pa.length, pb.length);
-  for (let i = 0; i < len; i++) {
-    const x = pa[i] ?? 0;
-    const y = pb[i] ?? 0;
-    if (x < y) return -1;
-    if (x > y) return 1;
-  }
-  return 0;
-}
-
+import { updateGate } from '../utils/updateGate';
 
 /**
  * Launch-time version gate, driven by the config/app remote-config doc.
@@ -33,6 +14,7 @@ function compareVersions(a: string, b: string): number | null {
  *
  *   current < minVersion    → blocking "Update required" (no dismiss)
  *   current < latestVersion → one-time dismissible "Update available" banner
+ *   device below minOs      → nothing: it could not install the update (F-161)
  */
 export function AppUpdateGate() {
   const appConfig = useRemoteConfigStore((s) => s.appConfig);
@@ -40,30 +22,10 @@ export function AppUpdateGate() {
 
   const current = Constants.expoConfig?.version ?? null;
 
-  const { mode, message } = useMemo(() => {
-    if (!current) return { mode: 'none' as const, message: '' };
-    const { minVersion, latestVersion, updateMessage } = appConfig;
-
-    if (minVersion) {
-      const cmp = compareVersions(current, minVersion);
-      if (cmp !== null && cmp < 0) {
-        return {
-          mode: 'force' as const,
-          message: updateMessage || 'A newer version is required to keep playing. Please update to continue.',
-        };
-      }
-    }
-    if (latestVersion) {
-      const cmp = compareVersions(current, latestVersion);
-      if (cmp !== null && cmp < 0) {
-        return {
-          mode: 'soft' as const,
-          message: updateMessage || 'A new version of Undercut is available with the latest features and fixes.',
-        };
-      }
-    }
-    return { mode: 'none' as const, message: '' };
-  }, [current, appConfig]);
+  const { mode, message } = useMemo(
+    () => updateGate(current, appConfig, Platform.OS, Platform.Version),
+    [current, appConfig],
+  );
 
   // F-157: this build's own store (Play, App Store or Amazon), trying each link until one opens
   const openStore = async () => {

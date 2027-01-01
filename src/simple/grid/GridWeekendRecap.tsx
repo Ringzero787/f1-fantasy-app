@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { View, Text, Modal, Pressable, ScrollView } from 'react-native';
+import { View, Text, Modal, Pressable, ScrollView, type ViewInstance } from 'react-native';
 import { useSimpleTheme } from '../hooks/useSimpleTheme';
 import { useWeekendRecap } from '../hooks/useWeekendRecap';
 import { MonoLabel, PillButton } from './GridBits';
@@ -36,7 +36,7 @@ export function GridWeekendRecap() {
   const resultIds = league?.raceResultIds;
   const [reportRaceId, setReportRaceId] = useState<string | null>(null);
   const report = useRoundReport(reportRaceId ? leagueId : null, reportRaceId, resultIds);
-  const cardRef = useRef<View>(null);
+  const cardRef = useRef<ViewInstance>(null);
   // F-127: the team's own Moonshot on the race, named like the round report names them
   const drivers = useRemoteConfigStore((s) => s.drivers);
   const moonshotCfg = useMoonshotConfig();

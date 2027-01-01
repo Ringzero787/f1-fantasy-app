@@ -10,7 +10,7 @@ on:
 
 jobs:
   screenshots:
-    runs-on: macos-15
+    runs-on: macos-26 # Expo SDK 58 needs Xcode 26.4 or later; the macos-15 image stops at 26.3
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -25,10 +25,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.5.app
+          xcodebuild -version
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22 # Expo SDK 58 needs 22.13 or later
           cache: 'npm'
 
       - name: Write .env file
@@ -130,7 +135,10 @@ jobs:
 
       - name: Install Maestro
         run: |
-          curl -Ls "https://get.maestro.mobile.dev" | bash
+          # a fixed release checked against its hash, not a script piped into a shell
+          curl -fsSL -o maestro.zip "https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.14.0/maestro.zip"
+          echo "8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500  maestro.zip" | shasum -a 256 -c -
+          unzip -q maestro.zip && mv maestro "$HOME/.maestro" && rm maestro.zip
           echo "$HOME/.maestro/bin" >> $GITHUB_PATH
 
       - name: Take Screenshots

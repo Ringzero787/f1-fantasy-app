@@ -91,7 +91,7 @@ export function SpoilerFreeOverlay({ team, raceName, onDismiss }: SpoilerFreeOve
 
 const styles = StyleSheet.create({
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 100,
     justifyContent: 'center',
     alignItems: 'center',

@@ -24,7 +24,7 @@ import { GridMoonshotSheet, type MoonshotTarget } from './GridMoonshotSheet';
 import { GridMoonshotCard } from './GridMoonshotCard';
 import { GridMoonshotLive } from './GridMoonshotLive';
 import { useAceCallPrompt, aceCallWorthOpening } from './aceCallPrompt';
-import { useIsFocused } from '@react-navigation/native';
+import { useIsFocused } from 'expo-router';
 import { GridMoonshotCoach } from './GridMoonshotCoach';
 import { GridNoticeBanner } from './GridNoticeBanner';
 import { GridFreshness } from './GridFreshness';

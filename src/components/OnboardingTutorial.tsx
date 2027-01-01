@@ -6,7 +6,7 @@ import {
   Modal,
   FlatList,
   TouchableOpacity,
-  ViewToken,
+  type ListViewToken,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -80,7 +80,7 @@ export function OnboardingTutorial({ visible, onComplete }: OnboardingTutorialPr
   const [currentIndex, setCurrentIndex] = useState(0);
 
   const onViewableItemsChanged = useCallback(
-    ({ viewableItems }: { viewableItems: ViewToken[] }) => {
+    ({ viewableItems }: { viewableItems: ListViewToken[] }) => {
       if (viewableItems.length > 0 && viewableItems[0].index != null) {
         setCurrentIndex(viewableItems[0].index);
       }

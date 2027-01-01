@@ -6,6 +6,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  type ViewInstance,
   type TextStyle,
   type ViewStyle,
   useWindowDimensions,
@@ -39,7 +40,7 @@ export const TooltipText = React.memo(function TooltipText({
   showIcon = false,
 }: TooltipTextProps) {
   const theme = useTheme();
-  const triggerRef = useRef<View>(null);
+  const triggerRef = useRef<ViewInstance>(null);
   const [visible, setVisible] = useState(false);
   const [tipPos, setTipPos] = useState({ x: 0, y: 0, width: 0 });
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();

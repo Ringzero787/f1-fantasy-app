@@ -2,12 +2,11 @@ module.exports = {
   expo: {
     name: "Undercut",
     slug: "f1-fantasy-app",
-    version: "2.11.0",
+    version: "2.13.0",
     orientation: "default",
     icon: "./assets/icon.png",
     scheme: "theundercut",
     userInterfaceStyle: "automatic",
-    newArchEnabled: false,
     updates: {
       url: "https://u.expo.dev/e79dd8e5-5f63-40f9-a153-87c5225a2516"
     },
@@ -22,18 +21,13 @@ module.exports = {
     // stale one can no longer match anything. Bump the version whenever the native layer changes —
     // which is the rule anyway — and an old bundle can never be loaded into a new binary again.
     runtimeVersion: { policy: "appVersion" },
-    splash: {
-      image: "./assets/splash.png",
-      resizeMode: "contain",
-      backgroundColor: "#0E0E0E"
-    },
     assetBundlePatterns: [
       "**/*"
     ],
     ios: {
       supportsTablet: true,
       bundleIdentifier: "com.undercut.app",
-      buildNumber: "69",
+      buildNumber: "75",
       usesAppleSignIn: true,
       googleServicesFile: process.env.GOOGLE_SERVICES_IOS ?? "./GoogleService-Info.plist",
       infoPlist: {
@@ -56,7 +50,8 @@ module.exports = {
       package: "com.undercut.app",
       // 65 went to Play internal testing as 2.4.0 (OP-098), which is why 2.4.1 starts at 66: Play
       // refuses a version code it has already seen, released or not.
-      versionCode: 85,
+      // 86-90 (and iOS builds 70-74) were spent on 2.12.0 test builds, so 2.13.0 is 91 (iOS 75).
+      versionCode: 91,
       googleServicesFile: process.env.GOOGLE_SERVICES_JSON ?? "./google-services.json",
       blockedPermissions: [
         "android.permission.CAMERA",
@@ -104,8 +99,10 @@ module.exports = {
         },
         android: {
           targetSdkVersion: 36,
-          compileSdkVersion: 36,
-          buildToolsVersion: "36.0.0",
+          // SDK 58's own modules refuse to be compiled against anything older (checkAarMetadata).
+          // Needs platforms;android-37.0 and build-tools;37.0.0 on the build box.
+          compileSdkVersion: 37,
+          buildToolsVersion: "37.0.0",
           ndkVersion: "27.1.12297006",
           useLegacyPackaging: false,
           edgeToEdgeEnabled: true,
@@ -148,6 +145,17 @@ module.exports = {
             ] : []),
           ].join("\n"),
         },
+      }],
+      // SDK 56+ ignores the top-level `splash` block: without this plugin the native splash is a blank
+      // white screen. The values reproduce what SDK 55 generated. The launch reveal starts from the
+      // splash's U at 30% of the screen's short side (SPLASH_U_FRACTION), so on iOS the square image
+      // has to span the screen instead of sitting at a fixed width.
+      ["expo-splash-screen", {
+        image: "./assets/splash.png",
+        resizeMode: "contain",
+        backgroundColor: "#0E0E0E",
+        imageWidth: 200,
+        ios: { enableFullScreenImage_legacy: true },
       }],
       "expo-router",
       "expo-asset",

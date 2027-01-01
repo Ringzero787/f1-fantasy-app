@@ -19,14 +19,14 @@ end
 test('adds the raise inside post_install, after react_native_post_install', () => {
   const out = injectPodDeploymentTarget(PODFILE);
   const rn = out.indexOf('react_native_post_install(');
-  const raise = out.indexOf("c.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.1'");
+  const raise = out.indexOf("c.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '16.4'");
   const end = out.indexOf('  end\nend');
   assert.ok(rn > 0 && raise > rn && raise < end, out);
-  assert.equal(MIN_IOS, '15.1');
+  assert.equal(MIN_IOS, '16.4');
 });
 
 test('only raises: a pod already above the minimum keeps its target', () => {
-  assert.match(injectPodDeploymentTarget(PODFILE), /if v\.nil\? \|\| Gem::Version\.new\(v\) < Gem::Version\.new\('15\.1'\)/);
+  assert.match(injectPodDeploymentTarget(PODFILE), /if v\.nil\? \|\| Gem::Version\.new\(v\) < Gem::Version\.new\('16\.4'\)/);
 });
 
 test('idempotent: a second prebuild does not add it twice', () => {

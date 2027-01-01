@@ -78,10 +78,10 @@ const styles = StyleSheet.create({
     opacity: 0.35,
   },
   gradientOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   patternOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     opacity: 0.05,
     // This creates a subtle pattern effect
     backgroundColor: 'transparent',

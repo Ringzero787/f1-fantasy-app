@@ -13,7 +13,7 @@
 
 const { withPodfile } = require('@expo/config-plugins');
 
-const MIN_IOS = '15.1'; // the Podfile's own platform default (podfile_properties['ios.deploymentTarget'] || '15.1')
+const MIN_IOS = '16.4'; // the Podfile's own platform default (podfile_properties['ios.deploymentTarget'] || '16.4'), raised by SDK 56
 const MARKER = '# withPodDeploymentTarget';
 
 /** Pure: the Podfile with the raise added at the end of its post_install block (once). */

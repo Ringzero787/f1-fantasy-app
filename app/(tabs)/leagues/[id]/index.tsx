@@ -468,7 +468,7 @@ export default function LeagueDetailScreen() {
             onPress={handleLeaveLeague}
             variant="outline"
             fullWidth
-            style={StyleSheet.flatten([styles.actionButton, styles.leaveButton])}
+            style={StyleSheet.flatten([styles.actionButton, styles.leaveButton]) ?? undefined}
           />
         )}
       </View>
