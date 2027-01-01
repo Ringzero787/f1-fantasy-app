@@ -127,6 +127,11 @@ export function canAffordConstructor(price: number, swapBudget: number, driverFi
   return price + Math.max(0, driverFill) <= swapBudget;
 }
 
+/** All five drivers picked and no constructor yet: the CONSTRUCTOR tab is where to go next. */
+export function constructorNext(s: { driversFull: boolean; missingConstructor: boolean; locked: boolean }): boolean {
+  return s.driversFull && s.missingConstructor && !s.locked;
+}
+
 /**
  * What the lineup still lacks, for the save summary: a partial lineup saves (the seats fill at
  * lock, F-044), the player is told what is open and what happens to it. Auto-fill only takes what

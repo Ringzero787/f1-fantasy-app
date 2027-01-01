@@ -71,7 +71,8 @@ export function GridAvatar({ name, imageUrl, size = 36, onPress, style }: {
 // ── Segmented pill (tab bar, DARK/LIGHT, PTS/$) ────────────────────────────
 // `card` track, 4px padding, active segment text.primary fill + inverse label.
 export function SegmentPill<T extends string>({ segments, value, onChange, size = 12, padY = 14, style }: {
-  segments: { key: T; label: string; badge?: boolean }[];
+  /** `next` softly outlines the segment the player should go to next. */
+  segments: { key: T; label: string; badge?: boolean; next?: boolean }[];
   value: T;
   onChange: (key: T) => void;
   size?: number;
@@ -84,11 +85,13 @@ export function SegmentPill<T extends string>({ segments, value, onChange, size 
     <View style={[{ flexDirection: 'row', backgroundColor: colors.card, borderRadius: 999, padding: 4 }, style]}>
       {segments.map((seg) => {
         const active = seg.key === value;
+        const next = !!seg.next && !active;
         return (
           <Pressable
             key={seg.key}
             onPress={() => onChange(seg.key)}
             accessibilityRole="tab"
+            accessibilityHint={next ? 'Still to pick' : undefined}
             accessibilityState={{ selected: active }}
             style={({ pressed }) => ({
               flex: 1,
@@ -98,11 +101,13 @@ export function SegmentPill<T extends string>({ segments, value, onChange, size 
               justifyContent: 'center',
               flexDirection: 'row',
               gap: 6,
-              backgroundColor: active ? colors.text.primary : 'transparent',
+              backgroundColor: active ? colors.text.primary : next ? colors.surface : 'transparent',
+              borderWidth: 1,
+              borderColor: next ? colors.text.primary : 'transparent',
               opacity: pressed && !active ? 0.6 : 1,
             })}
           >
-            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ flexShrink: 1, fontFamily: family.ui.black, fontSize, letterSpacing: fontSize * 0.08, color: active ? colors.text.inverse : colors.text.muted }}>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ flexShrink: 1, fontFamily: family.ui.black, fontSize, letterSpacing: fontSize * 0.08, color: active ? colors.text.inverse : next ? colors.text.primary : colors.text.muted }}>
               {seg.label}
             </Text>
             {seg.badge && !active ? <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primary }} /> : null}

@@ -38,7 +38,7 @@ import { ColorBar, MonoLabel, PillButton, ScreenHeader, SegmentPill, ValuePill }
 import { formatLockStatus } from './lockStatus';
 import { trendOf, surnameOf as surname } from './tileState';
 import {
-  planLineup, pendingFromCurrent, constructorSwapBudget, saveLabel, openSlotsLine,
+  constructorNext, planLineup, pendingFromCurrent, constructorSwapBudget, saveLabel, openSlotsLine,
   type PendingLineup, type CurrentLineup, type MarketEntry, type LineupPlan, type Kind,
 } from './lineupPlan';
 import {
@@ -591,7 +591,7 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
           size={10}
           padY={12}
           style={compact ? undefined : { flex: 1 }}
-          segments={[{ key: 'drivers', label: 'DRIVERS' }, { key: 'constructors', label: 'CONSTRUCTOR' }]}
+          segments={[{ key: 'drivers', label: 'DRIVERS' }, { key: 'constructors', label: 'CONSTRUCTOR', next: constructorNext({ driversFull, missingConstructor: missingCtor, locked }) }]}
         />
         <SegmentPill<Sort>
           value={sort}
@@ -736,7 +736,13 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
               <Text style={[mono(16), { color: (plan?.budgetAfter ?? 0) < 0 ? colors.primary : colors.text.primary }]}>${plan?.budgetAfter ?? 0}</Text>
             </View>
             {openSlots ? <MonoLabel size={10} color={colors.warning}>{openSlots}</MonoLabel> : null}
-            <PillButton label={applying ? 'SAVING…' : 'CONFIRM'} variant="primary" disabled={applying} onPress={applyPlan} style={{ marginTop: 6 }} />
+            {missingCtor ? (
+              <>
+                <Text style={{ fontFamily: family.ui.regular, fontSize: scaled(13), color: colors.text.primary }}>You have no constructor. It scores points from both of its cars.</Text>
+                <PillButton label="PICK CONSTRUCTOR" variant="primary" disabled={applying} onPress={() => { setSummaryOpen(false); setLeaving(false); setTab('constructors'); }} style={{ marginTop: 6 }} />
+              </>
+            ) : null}
+            <PillButton label={applying ? 'SAVING…' : missingCtor ? 'SAVE ANYWAY' : 'CONFIRM'} variant={missingCtor ? 'outline' : 'primary'} disabled={applying} onPress={applyPlan} style={{ marginTop: 6 }} />
             {leaving ? (
               <Pressable disabled={applying} onPress={() => { setSummaryOpen(false); setLeaving(false); setDiscarding(true); }} accessibilityRole="button" style={{ alignItems: 'center', paddingVertical: 8 }}><MonoLabel color={colors.primary}>LEAVE WITHOUT SAVING</MonoLabel></Pressable>
             ) : null}
