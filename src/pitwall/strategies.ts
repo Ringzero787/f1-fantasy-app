@@ -110,7 +110,7 @@ export function noteTaken(advised: ReadonlySet<string>, id: string, plan: Strate
   return next;
 }
 
-/** Why there is no plan: old projections, no projection for what fits, the team limit, or the bank. */
+/** Why there is no plan: old projections, missing projections, the team limit, or the bank. */
 export type PlanBlock = 'round' | 'projection' | 'team' | 'bank';
 
 /** The reason `planLineupAdvice` has no plan for a lineup with something open. */
@@ -124,7 +124,9 @@ export function planBlock(i: PlanInput): PlanBlock {
     };
     return cheapest(i.drivers, i.seats) + (i.held.constructor ? 0 : cheapest(i.constructors, 1)) <= i.bank;
   };
-  return fits(projected) ? 'team' : fits(() => true) ? 'projection' : 'bank';
+  if (!fits(() => true)) return 'bank';
+  // with a figure missing, the team limit may not be what stopped the plan
+  return [...i.drivers, ...(i.held.constructor ? [] : i.constructors)].every((e) => e.price <= 0 || projected(e)) ? 'team' : 'projection';
 }
 
 interface Option extends PlanEntry { worth: number; star: boolean; off: number }

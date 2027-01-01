@@ -224,6 +224,12 @@ test('one account holds one name, also after deleting its own users document, an
   assert.deepEqual(await choose('bo', 'Box Of Bo'), { name: 'Box Of Bo' });
 });
 
+test('a name that turns out to be taken is not counted as a change', async () => {
+  await choose('bo', 'Box Of Bo');
+  for (let i = 0; i < 11; i++) await assert.rejects(choose('ada', 'Box Of Bo'), code('already-exists'));
+  assert.deepEqual(await choose('ada', 'First Pick'), { name: 'First Pick' });
+});
+
 test('scoring takes the name from the player, not from a member row a released app just wrote', async () => {
   await choose('bo', 'Box Of Bo');
   const teams = (await db.collection('fantasyTeams').where('leagueId', '==', 'L1').get()).docs;

@@ -18,7 +18,7 @@ import { LeagueTile } from '../ui/LeagueTile';
 
 const NO_PLAN: Record<ReturnType<typeof openPlanBlock>, string> = {
   round: 'These projections are for a race already run, so there are no top picks yet.',
-  projection: 'Some options that fit have no projection, so there are no top picks.',
+  projection: 'Some options have no projection yet, and no full lineup fits without them.',
   team: 'Only a third pick of one team fits, so there are no top picks.',
   bank: 'No full lineup fits your bank, so there are no top picks.',
 };

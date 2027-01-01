@@ -171,6 +171,12 @@ describe('why there is no plan', () => {
     for (const t of TEAMS) delete byId[t];
     expect(none(new Build(1000, { byId }))).toBe('projection');
   });
+  it('the team limit is not blamed while a projection is missing', () => {
+    const five = ['curlew1', 'dunlin1', 'dunlin2', 'plover1', 'plover2'];
+    const spent = five.reduce((n, id) => n + entry(id).price, 0);
+    const byId = { ...BY }; delete byId.kestrel;
+    expect(none(new Build(spent + entry('dunlin').price, { byId }).byHand(...five))).toBe('projection');
+  });
   it('projections for a race already run', () => {
     expect(none(new Build(1000, { round: 4, nextRound: 5 }))).toBe('round');
     for (const over of [{ round: 5, nextRound: 5 }, { round: 0, nextRound: 5 }, { round: 5, nextRound: null }]) expect(new Build(1000, over).plan()).not.toBeNull();
