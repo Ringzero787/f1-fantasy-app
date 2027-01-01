@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import * as Linking from 'expo-linking';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import * as Updates from 'expo-updates';
 import { useFonts } from 'expo-font';
@@ -24,6 +25,7 @@ import { useAuthStore } from '../src/store/auth.store';
 import { useLastOpenAt } from '../src/hooks/useLastOpenAt';
 import { usePrefsStore } from '../src/store/prefs.store';
 import { usePurchaseStore } from '../src/store/purchase.store';
+import { holdInvite } from '../src/utils/inviteLink';
 import '../src/i18n/bootstrap';
 
 const queryClient = new QueryClient({
@@ -110,6 +112,9 @@ export default function RootLayout() {
   }, [isTablet]);
 
   useEffect(() => {
+    // F-227: the router drops the link that started the app when the system is slow to hand it over
+    Linking.getInitialURL().then((url) => { if (url) holdInvite(url, true); }).catch(() => {});
+
     // Check for OTA updates and reload immediately if available
     if (!__DEV__) {
       console.log('[OTA] Checking for updates...');

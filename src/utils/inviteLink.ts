@@ -12,17 +12,35 @@ export function inviteCode(url: string): string | null {
   return m ? m[1].toUpperCase() : null;
 }
 
-/** Where a link that opens the app should land. Anything that is not an invite is left as it is. */
-export function landingFor(url: string): string {
+/**
+ * Where a link that opens the app should go. An invite never names a screen: its code is held below
+ * and the home screen opens the join form, now or after sign-in. So the app starts as it always
+ * does, or ('' is no navigation to the router) stays where it is. Anything else is left alone.
+ */
+export function landingFor(url: string, initial: boolean): string {
   // a provider's sign-in redirect is collected by the browser session that opened it (F-094)
-  if (url.includes('/auth/')) return url;
-  const code = inviteCode(url);
-  if (code) return `/(simple)?join=true&code=${code}`;
-  return ANY_JOIN.test(url) ? '/' : url;
+  if (url.includes('/auth/') || !ANY_JOIN.test(url)) return url;
+  return initial ? '/' : '';
 }
 
-// Signed out, the link lands on the sign-in page; the code waits here for the player to sign in.
 // In memory only: a code is good for this run of the app.
 let waiting: string | null = null;
-export function holdInvite(code: string | null): void { waiting = code; }
-export function takeInvite(): string | null { const c = waiting; waiting = null; return c; }
+let startSeen = false;
+const listeners = new Set<() => void>();
+
+/**
+ * `initial`: the link that started the app. Both the router and the root layout report it, because
+ * the router stops waiting for it after 150 ms; it counts once.
+ */
+export function holdInvite(url: string, initial: boolean): void {
+  if (url.includes('/auth/')) return;
+  if (initial) { if (startSeen) return; startSeen = true; }
+  const code = inviteCode(url);
+  if (!code) return;
+  waiting = code;
+  listeners.forEach((l) => l());
+}
+export function heldInvite(): string | null { return waiting; }
+/** Hands the code over once, so two home screens cannot both open the form. */
+export function takeInvite(): string | null { const c = waiting; waiting = null; if (c) listeners.forEach((l) => l()); return c; }
+export function onInvite(listener: () => void): () => void { listeners.add(listener); return () => { listeners.delete(listener); }; }

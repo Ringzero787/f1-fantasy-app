@@ -1,7 +1,12 @@
-import { holdInvite, inviteCode, landingFor, takeInvite } from '../../src/utils/inviteLink';
-import { redirectSystemPath } from '../../app/+native-intent';
+import type * as Invite from '../../src/utils/inviteLink';
 
-const TO = '/(simple)?join=true&code=ABC123';
+let inv: typeof Invite;
+let intent: { redirectSystemPath: (e: { path: string; initial: boolean }) => string };
+beforeEach(() => {
+  jest.resetModules(); // a fresh run of the app
+  inv = require('../../src/utils/inviteLink');
+  intent = require('../../app/+native-intent');
+});
 
 it.each([
   'theundercut://join/abc123',
@@ -10,29 +15,39 @@ it.each([
   'https://undercut.humannpc.com/join?code=abc123',
   'https://undercut.humannpc.com/join.html?utm=x&code=ABC123#top',
   '/join?code=ABC123',
-])('%s opens the join form', (url) => {
-  expect(inviteCode(url)).toBe('ABC123');
-  expect(landingFor(url)).toBe(TO);
+])('%s is held and names no screen', (url) => {
+  expect(intent.redirectSystemPath({ path: url, initial: true })).toBe('/');
+  expect(inv.takeInvite()).toBe('ABC123');
+  expect(intent.redirectSystemPath({ path: url, initial: false })).toBe('');
+  expect(inv.takeInvite()).toBe('ABC123');
 });
 
 it('a join link without a code opens the app, not a missing page', () => {
-  expect(landingFor('https://undercut.humannpc.com/join')).toBe('/');
-  expect(landingFor('theundercut://join/')).toBe('/');
+  expect(intent.redirectSystemPath({ path: 'https://undercut.humannpc.com/join', initial: true })).toBe('/');
+  expect(intent.redirectSystemPath({ path: 'theundercut://join/', initial: false })).toBe('');
+  expect(inv.heldInvite()).toBeNull();
 });
 
 it.each(['theundercut://auth/google?code=secret', 'theundercut://picker', 'theundercut:///(simple)/profile', '/joined?code=ABC123', ''])('%s is left alone', (url) => {
-  expect(landingFor(url)).toBe(url);
+  expect(intent.redirectSystemPath({ path: url, initial: false })).toBe(url);
+  expect(inv.heldInvite()).toBeNull();
 });
 
-it('the code waits for sign-in and is used once', () => {
-  takeInvite();
-  expect(redirectSystemPath({ path: 'theundercut://join/abc123', initial: true })).toBe(TO);
-  expect(takeInvite()).toBe('ABC123');
-  expect(takeInvite()).toBeNull();
+it('the link that started the app counts once, whoever reports it first', () => {
+  inv.holdInvite('theundercut://join/ABC123', true);
+  expect(inv.takeInvite()).toBe('ABC123');
+  inv.holdInvite('theundercut://join/ABC123', true);
+  expect(inv.takeInvite()).toBeNull();
 });
 
-it('another link does not drop a waiting code', () => {
-  holdInvite('ABC123');
-  redirectSystemPath({ path: 'theundercut://auth/google?code=x', initial: false });
-  expect(takeInvite()).toBe('ABC123');
+it('the same invite tapped again is a new one; each is handed over once', () => {
+  const heard = jest.fn();
+  const off = inv.onInvite(heard);
+  for (let i = 0; i < 2; i++) {
+    inv.holdInvite('theundercut://join/ABC123', false);
+    expect(inv.takeInvite()).toBe('ABC123');
+    expect(inv.takeInvite()).toBeNull();
+  }
+  off();
+  expect(heard).toHaveBeenCalledTimes(4);
 });
