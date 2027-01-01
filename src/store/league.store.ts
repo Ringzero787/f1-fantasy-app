@@ -1055,10 +1055,15 @@ export const useLeagueStore = create<LeagueState>()(
       }
 
       await leagueService.approveMember(leagueId, userId);
-      // Reload pending members and league data
-      await get().loadPendingMembers(leagueId);
-      await get().loadLeague(leagueId);
-      await get().loadLeagueMembers(leagueId);
+      // F-223: the server has said yes, so show it now and read the lists once behind it
+      const grow = <T extends League | null>(l: T): T => (l && l.id === leagueId ? { ...l, memberCount: (l.memberCount || 0) + 1 } : l);
+      set((s) => ({
+        pendingMembers: s.pendingMembers.filter((m) => !(m.leagueId === leagueId && m.userId === userId)),
+        pendingCountsByLeague: { ...s.pendingCountsByLeague, [leagueId]: Math.max(0, (s.pendingCountsByLeague[leagueId] ?? 0) - 1) },
+        currentLeague: grow(s.currentLeague),
+        leagues: s.leagues.map(grow),
+      }));
+      void Promise.all([get().loadPendingMembers(leagueId), get().loadLeagueMembers(leagueId, true)]).catch(() => {});
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to approve member';
       errorLogService.logError('approveMember', error);
