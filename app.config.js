@@ -2,7 +2,7 @@ module.exports = {
   expo: {
     name: "Undercut",
     slug: "f1-fantasy-app",
-    version: "2.11.0",
+    version: "2.13.0",
     orientation: "default",
     icon: "./assets/icon.png",
     scheme: "theundercut",
@@ -27,7 +27,7 @@ module.exports = {
     ios: {
       supportsTablet: true,
       bundleIdentifier: "com.undercut.app",
-      buildNumber: "69",
+      buildNumber: "75",
       usesAppleSignIn: true,
       googleServicesFile: process.env.GOOGLE_SERVICES_IOS ?? "./GoogleService-Info.plist",
       infoPlist: {
@@ -50,7 +50,8 @@ module.exports = {
       package: "com.undercut.app",
       // 65 went to Play internal testing as 2.4.0 (OP-098), which is why 2.4.1 starts at 66: Play
       // refuses a version code it has already seen, released or not.
-      versionCode: 85,
+      // 86-90 (and iOS builds 70-74) were spent on 2.12.0 test builds, so 2.13.0 is 91 (iOS 75).
+      versionCode: 91,
       googleServicesFile: process.env.GOOGLE_SERVICES_JSON ?? "./google-services.json",
       blockedPermissions: [
         "android.permission.CAMERA",

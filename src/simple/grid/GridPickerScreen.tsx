@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, FlatList, Pressable, Modal, Alert, ActivityIndicator, StatusBar } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router, usePreventRemove } from 'expo-router';
+import { router } from 'expo-router';
 import { useSimpleTheme } from '../hooks/useSimpleTheme';
 import { useSimpleTeam } from '../hooks/useSimpleTeam';
 import { useDrivers } from '../../hooks/useDrivers';
@@ -45,6 +45,7 @@ import {
   cheapestCompletion, driverReserve, formatValue, leftoverLine, leftoverTight, pairingHints, rowAvailability, valueOf,
 } from './pickerArithmetic';
 import { NO_PLAN, pickAdviceInput } from './pickAdvice';
+import { useLeaveGuard } from './useLeaveGuard';
 import { starterTeams } from './starterTeam';
 import { useAceMaxPrice } from '../../utils/aceLine';
 import type { Driver, Constructor } from '../../types';
@@ -115,6 +116,7 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
   const [contract, setContract] = useState<number>(PRICING_CONFIG.CONTRACT_LENGTH);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [applying, setApplying] = useState(false);
+  const [closing, setClosing] = useState(false); // saved: the leave guard must be off before the screen pops
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 60 * 1000);
     return () => clearInterval(id);
@@ -410,7 +412,7 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
       router.back();
     } catch (e) {
       setSummaryOpen(false);
-      setLeaving(false);
+      clearLeaving();
       const reason = e instanceof Error ? e.message : 'Something went wrong.';
       const applied = done.length ? `Already applied: ${done.join(', ')}.\n\n` : '';
       Alert.alert(done.length ? 'Lineup partly saved' : 'Lineup not saved', `${applied}${reason}`);
@@ -447,28 +449,10 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
   const leftoverWarn = leftoverTight(budgetAfter, cheapestFill);
   const openSlots = plan ? openSlotsLine(plan, leftoverWarn) : null;
 
-  // Leaving with unsaved picks opens the save summary instead of dropping them: the owner picked
-  // four drivers, could not save, and left with nothing kept. `usePreventRemove` catches every way
-  // off the screen — CANCEL, the hardware back, the iOS swipe, a programmatic pop — and hands us
-  // `repeat`, which replays it once the player chooses LEAVE WITHOUT SAVING. Not armed while a save is
-  // applying (its own `router.back()` must go through) or once the player has chosen to discard.
-  const [leaving, setLeaving] = useState(false);
-  const [discarding, setDiscarding] = useState(false);
-  const [closing, setClosing] = useState(false); // saved: the guard below must be off before the screen pops
-  const blockedPop = useRef<(() => void) | null>(null);
-  const unsaved = changed && !locked;
-  usePreventRemove(unsaved && !applying && !discarding && !closing, ({ repeat }) => {
-    blockedPop.current = repeat;
-    setLeaving(true);
-    setSummaryOpen(true);
+  // Leaving with unsaved picks opens the save summary instead of dropping them (see useLeaveGuard)
+  const { leaving, clearLeaving, discard } = useLeaveGuard({
+    armed: changed && !locked && !applying, saved: closing, onBlocked: () => setSummaryOpen(true), back: () => router.back(),
   });
-  useEffect(() => { if (closing) router.back(); }, [closing]);
-  useEffect(() => {
-    if (!discarding) return;
-    const repeat = blockedPop.current;
-    blockedPop.current = null;
-    if (repeat) repeat(); else router.back();
-  }, [discarding]);
   const gutter = spacing.xl;
   // Large display sizes: fewer scaled columns so names keep their room.
   const compact = displayScale > 1.15;
@@ -657,7 +641,7 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
           label={applying ? 'SAVING…' : save.label}
           variant={save.ready ? 'primary' : 'muted'}
           disabled={!save.ready || applying}
-          onPress={save.ready ? () => { setLeaving(false); setSummaryOpen(true); } : undefined}
+          onPress={save.ready ? () => { clearLeaving(); setSummaryOpen(true); } : undefined}
         />
       </View>
 
@@ -710,8 +694,8 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
       </Modal>
 
       {/* Save summary */}
-      <Modal visible={summaryOpen} transparent animationType="fade" onRequestClose={() => { if (!applying) { setSummaryOpen(false); setLeaving(false); } }}>
-        <Pressable style={{ flex: 1, backgroundColor: colors.scrim, justifyContent: 'flex-end' }} onPress={() => { if (!applying) { setSummaryOpen(false); setLeaving(false); } }}>
+      <Modal visible={summaryOpen} transparent animationType="fade" onRequestClose={() => { if (!applying) { setSummaryOpen(false); clearLeaving(); } }}>
+        <Pressable style={{ flex: 1, backgroundColor: colors.scrim, justifyContent: 'flex-end' }} onPress={() => { if (!applying) { setSummaryOpen(false); clearLeaving(); } }}>
           <Pressable onPress={() => {}} style={{ backgroundColor: colors.surface, borderTopLeftRadius: 18, borderTopRightRadius: 18, borderWidth: 1, borderColor: colors.border, padding: gutter, paddingBottom: Math.max(insets.bottom, 12) + 22, gap: 12 }}>
             <MonoLabel>SAVE LINEUP</MonoLabel>
             {plan?.sells.map((s) => (
@@ -742,14 +726,14 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
                 <Text style={{ fontFamily: family.ui.regular, fontSize: scaled(13), color: colors.text.primary }}>
                   {noCtorFits ? 'You have no constructor, and your bank does not cover one. Go back and drop a driver to afford one, or save as it is.' : 'You have no constructor. It scores points from both of its cars.'}
                 </Text>
-                {noCtorFits ? null : <PillButton label="PICK CONSTRUCTOR" variant="primary" disabled={applying} onPress={() => { setSummaryOpen(false); setLeaving(false); setTab('constructors'); }} style={{ marginTop: 6 }} />}
+                {noCtorFits ? null : <PillButton label="PICK CONSTRUCTOR" variant="primary" disabled={applying} onPress={() => { setSummaryOpen(false); clearLeaving(); setTab('constructors'); }} style={{ marginTop: 6 }} />}
               </>
             ) : null}
             <PillButton label={applying ? 'SAVING…' : missingCtor ? 'SAVE ANYWAY' : 'CONFIRM'} variant={missingCtor && !noCtorFits ? 'outline' : 'primary'} disabled={applying} onPress={applyPlan} style={{ marginTop: 6 }} />
             {leaving ? (
-              <Pressable disabled={applying} onPress={() => { setSummaryOpen(false); setLeaving(false); setDiscarding(true); }} accessibilityRole="button" style={{ alignItems: 'center', paddingVertical: 8 }}><MonoLabel color={colors.primary}>LEAVE WITHOUT SAVING</MonoLabel></Pressable>
+              <Pressable disabled={applying} onPress={() => { setSummaryOpen(false); discard(); }} accessibilityRole="button" style={{ alignItems: 'center', paddingVertical: 8 }}><MonoLabel color={colors.primary}>LEAVE WITHOUT SAVING</MonoLabel></Pressable>
             ) : null}
-            <Pressable disabled={applying} onPress={() => { setSummaryOpen(false); setLeaving(false); }} style={{ alignItems: 'center', paddingVertical: 8 }}><MonoLabel color={colors.text.muted}>{leaving ? 'KEEP EDITING' : 'BACK'}</MonoLabel></Pressable>
+            <Pressable disabled={applying} onPress={() => { setSummaryOpen(false); clearLeaving(); }} style={{ alignItems: 'center', paddingVertical: 8 }}><MonoLabel color={colors.text.muted}>{leaving ? 'KEEP EDITING' : 'BACK'}</MonoLabel></Pressable>
           </Pressable>
         </Pressable>
       </Modal>

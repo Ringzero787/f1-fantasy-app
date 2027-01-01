@@ -99,3 +99,14 @@ test('setAppVersionGate.js: the script itself refuses a banner ahead of a store 
   // a valid banner gets past both refusals and stops only at the missing key
   assert.match(run().err, /SA_KEY must point at/);
 });
+
+test('setAppVersionGate.js: the floor stays at a version iPhones on iOS 15.1 to 16.3 can install', () => {
+  // 2.13.0 (Expo SDK 58) needs iOS 16.4. The gate in every build before it knows nothing about the
+  // system version, so a higher floor shows those phones an "Update Required" they can never satisfy
+  // or dismiss. The App Store still offers them the last version that supports them. Raise this only
+  // if a later SDK 55 build goes live in the App Store, or the owner decides to cut those phones off.
+  const LAST_FOR_OLD_IOS = '2.11.0';
+  const floor = read('functions/scripts/setAppVersionGate.js').match(/minVersion:\s*'(\d+\.\d+\.\d+)'/)[1];
+  assert.ok(lte(semver(floor), semver(LAST_FOR_OLD_IOS)),
+    `floor ${floor} would lock out iOS 15.1 to 16.3, which cannot go past ${LAST_FOR_OLD_IOS} (F-161)`);
+});

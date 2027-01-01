@@ -62,6 +62,12 @@ export interface AppVersionConfig {
   iosUrl: string | null;
   /** F-157: the Amazon Appstore link for the Amazon build's update prompt (absent → src/config/storeLinks.ts) */
   amazonUrl?: string | null;
+  /**
+   * F-161: the oldest system the store's newest build installs on, e.g. `{ ios: "16.4" }`; `android` is an
+   * API level. A device below it gets no update prompt, because it could not install the update. Read only
+   * by 2.13.0 and later; older builds ignore it. Parsed by src/utils/updateGate.ts (absent → no limit).
+   */
+  minOs?: unknown;
   /** F-150/F-169: the season the rollover pinned (server-owned); the server's season source, read first */
   currentSeason?: string | null;
   /** F-108: the Moonshot block, parsed by src/simple/grid/moonshot.ts (absent → off) */
