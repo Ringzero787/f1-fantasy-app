@@ -7,6 +7,7 @@ import { useAuthStore } from '../../store/auth.store';
 import { useLeagueStore } from '../../store/league.store';
 import { GridAvatar, MonoLabel, ScreenHeader } from './GridBits';
 import { GridFreshness } from './GridFreshness';
+import { GridPushCard } from './GridPushCard';
 import { rankStandings, secondHalfStarted, playersCaption, type StandingsRow, type StandingsSort } from './standings';
 import { raceOptions, raceResultRows, teamLineWithWins, type LeagueRaceResultDoc } from './raceLeaderboard';
 import { useMoonshotStore } from '../../store/moonshot.store';
@@ -321,7 +322,7 @@ export const GridLeaguePanel = React.memo(function GridLeaguePanel() {
       ) : null}
       {showUnlock ? <CharterUnlockSheet ownerName={league.ownerName || 'The owner'} leagueName={league.name} onClose={closeUnlock} /> : null}
       <FlatList
-        ListHeaderComponent={requestsBlock}
+        ListHeaderComponent={<>{requestsBlock}<GridPushCard /></>}
         data={rows}
         keyExtractor={(r) => r.userId}
         contentContainerStyle={{ paddingHorizontal: spacing.xl, paddingBottom: 12 }}
