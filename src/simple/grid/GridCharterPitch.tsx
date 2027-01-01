@@ -69,7 +69,7 @@ export function GridCharterPitch({ league, players, pending, place }: { league: 
       ) : (
         <Pressable onPress={show} accessibilityRole="button" accessibilityLabel={`Charter ${league.name}: Pit Wall for everyone in it. See why`}
           style={({ pressed }) => ({ marginTop: 12, paddingVertical: scaled(13), paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: CHARTER_RED, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, opacity: pressed ? 0.7 : 1 })}>
-          <MonoLabel color={colors.text.primary} style={{ flexShrink: 1 }}>GIVE YOUR WHOLE LEAGUE PIT WALL</MonoLabel>
+          <MonoLabel color={colors.text.primary} style={{ flexShrink: 1 }}>PIT WALL FOR YOUR LEAGUE</MonoLabel>
           <MonoLabel color={CHARTER_RED}>SEE WHY ›</MonoLabel>
         </Pressable>
       )}
@@ -91,7 +91,7 @@ export function GridCharterPitch({ league, players, pending, place }: { league: 
           <View style={{ flexDirection: 'row' }}>
             <CharterButton label={mode === 'preview' ? 'NOT ON SALE YET' : busy ? 'OPENING…' : `CHARTER THE LEAGUE · ${price}`} onPress={buy} disabled={mode !== 'buy' || busy} />
           </View>
-          <MonoLabel color={colors.text.muted} style={{ textAlign: 'center' }}>ONE PAYMENT FOR THE SEASON · DOES NOT RENEW</MonoLabel>
+          <MonoLabel color={colors.text.muted} style={{ textAlign: 'center' }}>ONE PAYMENT · DOES NOT RENEW</MonoLabel>
           <Pressable onPress={place === 'tab' ? notNow : close} accessibilityRole="button" style={{ alignItems: 'center', paddingVertical: 6 }}><MonoLabel>NOT NOW</MonoLabel></Pressable>
         </Sheet>
       ) : null}
