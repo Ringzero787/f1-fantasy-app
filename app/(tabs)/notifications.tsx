@@ -34,11 +34,6 @@ const ICON_MAP: Record<NotificationType, { name: keyof typeof Ionicons.glyphMap;
 function navigateToNotification(item: Notification) {
   const data = item.data as Record<string, string> | undefined;
   switch (item.type) {
-    case 'chat_message':
-      if (data?.leagueId) {
-        router.push(`/(tabs)/chat` as any);
-      }
-      break;
     case 'announcement':
     case 'league_invite':
     case 'league_update':

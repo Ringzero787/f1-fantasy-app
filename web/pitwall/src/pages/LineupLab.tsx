@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { OPEN_SEAT, entity, money, projectedLineup, swapPool, swapRecs, topPickRec } from '../data/logic';
+import { OPEN_SEAT, entity, money, openPlan, openPlanBlock, projectedLineup, swapPool, swapRecs, topPickRec } from '../data/logic';
 import { loadHindsight } from '../lib/hindsightApi';
 import type { HindsightRow } from '../data/hindsight';
 import { isCtor, type Entity } from '../data/types';
@@ -15,6 +15,13 @@ import { can } from '../data/access';
 import { PassBar } from '../ui/PassBar';
 import { MoonshotTile, useMoonshotEntry } from '../ui/Moonshot';
 import { LeagueTile } from '../ui/LeagueTile';
+
+const NO_PLAN: Record<ReturnType<typeof openPlanBlock>, string> = {
+  round: 'These projections are for a race already run, so there are no top picks yet.',
+  projection: 'Some options have no projection yet, and no full lineup fits without them.',
+  team: 'Only a third pick of one team fits, so there are no top picks.',
+  bank: 'No full lineup fits your bank, so there are no top picks.',
+};
 
 export function LineupLab() {
   const { payload: p, has, pass, ui, purse, plan, toggleSlot, swapInSlot, applyAct, setAce, save, reset, dirty, real, saving, selectTeam, noTeam: noTeamYet } = useStore();
@@ -55,6 +62,8 @@ export function LineupLab() {
     ? <><td>{money(x.price)}</td><td><b>{x.med}</b></td><td>{x.val}</td></>
     : <><td>{money(x.price)}</td><td><b>{x.med}</b></td><td>{x.val}</td>{has.fit ? <td><FitCell v={x.fit[0]} label={p.rounds[0]} /></td> : null}<td>{x.dnf}%</td><td><Arrow n={x.dprice} /></td></>;
   const top = slot && curated ? topPickRec(p, l, slot, purse) : null;
+  const open = slot && curated && !cur ? openPlan(p, l, purse) : null;
+  const isTop = (id: string) => (cur ? top?.kind === 'TOP PICK' && top.b === id : !!open && (open.ids.includes(id) || open.constructorId === id));
 
   return (
     <div className="page">
@@ -126,7 +135,7 @@ export function LineupLab() {
               </Tile>
             ) : (
               <Tile label={isC ? 'Empty constructor seat' : 'Open driver seat'}>
-                <span className="mut">{pool.length ? `${pool.length} option${pool.length === 1 ? '' : 's'} fit in the ${money(room)} bank. The best projection leads.` : `Nothing fits in the ${money(room)} bank. Sell something first, or wait for prices to move.`}</span>
+                <span className="mut">{pool.length ? `${pool.length} option${pool.length === 1 ? '' : 's'} fit in the ${money(room)} bank. ${open ? 'The top picks fill every open seat within your bank.' : curated ? NO_PLAN[openPlanBlock(p, l, purse)] : 'The best projection leads.'}` : `Nothing fits in the ${money(room)} bank. Sell something first, or wait for prices to move.`}</span>
               </Tile>
             )}
             <Tile label={`All options within ${money(room)} bank · tap to ${cur ? 'swap' : 'fill the seat'}`} right={<span className="mut only-wide">{curated ? 'Best gain first' : 'Highest projection first'}</span>}>
@@ -134,9 +143,9 @@ export function LineupLab() {
                 <thead><tr><th scope="col">{isC ? 'Team' : 'Driver'}</th>{curated ? <th scope="col">Gain</th> : null}<th scope="col">Price</th><th scope="col">Proj</th><th scope="col">Pts/$100</th>{isC ? null : <>{has.fit ? <th scope="col">Fit</th> : null}<th scope="col">DNF</th><th scope="col">Next $</th></>}{!isC && moonshotOn ? <th scope="col"><span className="visually-hidden">The Undercut</span><span aria-hidden="true"><UndercutGlyph /></span></th> : null}</tr></thead>
                 <tbody>
                   {cur ? <tr className="me"><td><TeamBar p={p} team={cur.team} /><b>{cur.name}</b> <span className="mut">now</span></td>{curated ? <td className="mut">—</td> : null}{stat(cur)}{!isC && moonshotOn ? <td /> : null}</tr> : null}
-                  {pool.map(({ e, gain }, n) => (
+                  {pool.map(({ e, gain }) => (
                     <Tr key={e.id} onClick={() => swapInSlot(e.id)} label={`Swap in ${e.name}, ${gain > 0 ? 'plus' : 'minus'} ${Math.abs(gain).toFixed(0)} points`}>
-                      <td><TeamBar p={p} team={e.team} /><b>{e.name}</b>{curated && n === 0 && gain > 0 ? <> <Pill gold>TOP</Pill></> : null}</td>
+                      <td><TeamBar p={p} team={e.team} /><b>{e.name}</b>{isTop(e.id) ? <> <Pill gold>TOP</Pill></> : null}</td>
                       {curated ? <td className={gain > 0 ? 'pos' : 'neg'}><b>{gain > 0 ? '+' : ''}{gain.toFixed(0)}</b></td> : null}{stat(e)}
                       {/* a call on this driver, without swapping him in: the row's own click is the swap, so this stops the event */}
                       {!isC && moonshotOn ? <td><button type="button" className="ghost" style={{ padding: '4px 8px' }} aria-label={`Undercut on ${e.name}`} onClick={(ev) => { ev.stopPropagation(); moonshotOn(e.id); }} onKeyDown={(ev) => ev.stopPropagation()}><span aria-hidden="true"><UndercutGlyph /></span></button></td> : null}
@@ -150,7 +159,7 @@ export function LineupLab() {
         ) : (
           <Tile label="Recommended moves">
            <Locked feature="lineup.topPick">
-            {swapRecs(p, l, purse).length === 0 ? <span className="mut">Your lineup is the best available within budget.</span> : swapRecs(p, l, purse).map((x) => { const o = entity(p, x.out)!, n = entity(p, x.in)!; return (
+            {swapRecs(p, l, purse).length === 0 ? <span className="mut">No swap to suggest for this lineup.</span> : swapRecs(p, l, purse).map((x) => { const o = entity(p, x.out)!, n = entity(p, x.in)!; return (
               <div key={`${x.out}${x.in}`} className="row" style={{ gridTemplateColumns: '1fr auto auto' }}>
                 <span><span className="mut">{o.name} →</span> <b>{n.name}</b><br /><span className="mut">{x.cost >= 0 ? `Costs ${money(x.cost)}` : `Frees ${money(-x.cost)}`}{!isCtor(n) ? `${has.fit ? ` · circuit fit ${n.fit[0]}/5` : ''} · ${n.dprice > 0 ? 'price rising' : 'price flat'}` : ''}</span></span>
                 <span className="pos num">+{x.gain.toFixed(0)}</span><button type="button" className="ghost" onClick={() => applyAct(`${x.out}:${x.in}`)}>Try</button>

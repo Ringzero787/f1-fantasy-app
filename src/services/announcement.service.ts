@@ -1,24 +1,22 @@
 import {
   collection,
   doc,
-  getDoc,
   getDocs,
-  setDoc,
   updateDoc,
-  addDoc,
+  writeBatch,
   query,
   where,
   orderBy,
   limit as firestoreLimit,
   serverTimestamp,
-  increment,
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import type { LeagueAnnouncement, AnnouncementReply } from '../types';
 
 export const announcementService = {
   /**
-   * Post a new announcement. Deactivates any current active announcement first.
+   * Post a new announcement in place of the current one: both writes or neither, so a failure
+   * leaves the old one up.
    */
   async postAnnouncement(
     leagueId: string,
@@ -27,14 +25,12 @@ export const announcementService = {
     authorName: string,
     message: string
   ): Promise<LeagueAnnouncement> {
-    // Deactivate current active announcement
-    const active = await this.getActiveAnnouncement(leagueId);
-    if (active) {
-      await this.deactivateAnnouncement(leagueId, active.id);
-    }
-
     const announcementsRef = collection(db, 'leagues', leagueId, 'announcements');
-    const docRef = await addDoc(announcementsRef, {
+    const active = await this.getActiveAnnouncement(leagueId);
+    const batch = writeBatch(db);
+    if (active) batch.update(doc(announcementsRef, active.id), { isActive: false });
+    const docRef = doc(announcementsRef);
+    batch.set(docRef, {
       leagueId,
       leagueName,
       authorId,
@@ -44,6 +40,7 @@ export const announcementService = {
       replyCount: 0,
       createdAt: serverTimestamp(),
     });
+    await batch.commit();
 
     return {
       id: docRef.id,
@@ -100,38 +97,6 @@ export const announcementService = {
   async deactivateAnnouncement(leagueId: string, announcementId: string): Promise<void> {
     const docRef = doc(db, 'leagues', leagueId, 'announcements', announcementId);
     await updateDoc(docRef, { isActive: false });
-  },
-
-  /**
-   * Submit a reply (upsert — one reply per user per announcement).
-   */
-  async submitReply(
-    leagueId: string,
-    announcementId: string,
-    userId: string,
-    displayName: string,
-    message: string
-  ): Promise<void> {
-    const replyRef = doc(
-      db, 'leagues', leagueId, 'announcements', announcementId, 'replies', userId
-    );
-
-    // Check if this is a new reply (for replyCount increment)
-    const existing = await getDoc(replyRef);
-    const isNew = !existing.exists();
-
-    await setDoc(replyRef, {
-      announcementId,
-      userId,
-      displayName,
-      message,
-      createdAt: serverTimestamp(),
-    });
-
-    if (isNew) {
-      const annRef = doc(db, 'leagues', leagueId, 'announcements', announcementId);
-      await updateDoc(annRef, { replyCount: increment(1) });
-    }
   },
 
   /**

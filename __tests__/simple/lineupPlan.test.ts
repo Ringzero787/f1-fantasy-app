@@ -1,4 +1,4 @@
-import { planLineup, pendingFromCurrent, canAffordAdd, canAffordConstructor, constructorSwapBudget, saveLabel, openSlotsLine } from '../../src/simple/grid/lineupPlan';
+import { planLineup, pendingFromCurrent, canAffordAdd, canAffordConstructor, constructorSwapBudget, saveLabel, openSlotsLine, constructorNext } from '../../src/simple/grid/lineupPlan';
 
 const market = {
   drivers: {
@@ -124,5 +124,12 @@ describe('planLineup', () => {
     const p2 = { driverIds: ['varga', 'lindqvist'], constructorId: 'scarlet', contracts: {} };
     const plan2 = planLineup(current, p2, market, opts);
     expect(constructorSwapBudget(plan2, current, p2, market.constructors)).toBe(plan2.budgetAfter + 150);
+  });
+});
+
+describe('constructorNext (F-224)', () => {
+  const at = (driversFull: boolean, missingConstructor: boolean, locked = false) => constructorNext({ driversFull, missingConstructor, locked });
+  it('points at the constructor only after the fifth driver, and never on a locked lineup', () => {
+    expect([at(true, true), at(false, true), at(true, false), at(true, true, true)]).toEqual([true, false, false, false]);
   });
 });

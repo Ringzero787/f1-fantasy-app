@@ -30,10 +30,6 @@ tags:
 - waitForAnimationToEnd
 - assertVisible: "Australian Grand Prix"
 
-# Chat tab (visible in demo mode)
-- tapOn: "Chat tab"
-- waitForAnimationToEnd
-
 # Profile tab
 - tapOn: "Profile tab"
 - waitForAnimationToEnd

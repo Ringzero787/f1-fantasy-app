@@ -140,7 +140,7 @@ export function GridCharterCeremonyHost() {
   const leagueId = usePurchaseStore((s) => s.charterCeremonyLeagueId);
   const clear = usePurchaseStore((s) => s.clearCharterCeremony);
   const league = useLeagueStore((s) => (leagueId ? s.leagues.find((l) => l.id === leagueId) ?? (s.currentLeague?.id === leagueId ? s.currentLeague : null) : null));
-  const ownerName = useAuthStore((s) => s.user?.displayName ?? 'The owner');
+  const ownerName = useAuthStore((s) => s.user?.displayName || 'The owner');
   const signedIn = useAuthStore((s) => !!s.user);
   // The ceremony belongs to the moment of purchase: drop it on sign-out, and if the league has not
   // loaded within a few seconds, rather than let it pop up later on some other screen.
@@ -211,12 +211,11 @@ export function CharterRequestSheet({ leagueId, leagueName, approved, cap, chart
     try {
       await approveMember(leagueId, current.userId);
       setCount((c) => c + 1);
-      setAdmitted(current.displayName || 'Player');
-      onChanged();
+      setAdmitted(current.displayName || current.teamName || 'Player'); // the store refreshes the lists behind this
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not approve this player. Try again.');
     } finally { setBusy(false); }
-  }, [current, busy, full, approveMember, leagueId, onChanged]);
+  }, [current, busy, full, approveMember, leagueId]);
 
   const decline = useCallback(async () => {
     if (!current || busy) return;
@@ -242,7 +241,7 @@ export function CharterRequestSheet({ leagueId, leagueName, approved, cap, chart
         </>
       ) : current ? (
         <>
-          <SheetTitle>{`${current.displayName || 'A player'} wants in`}</SheetTitle>
+          <SheetTitle>{`${current.displayName || current.teamName || 'A player'} wants in`}</SheetTitle>
           <Text style={[mono(11, 'medium'), { color: colors.text.muted }]}>{requestCaption(leagueName, count, cap).toUpperCase()}</Text>
           {full ? <MonoLabel color={CHARTER_RED}>THE LEAGUE IS FULL</MonoLabel> : null}
           {error ? <Text style={[mono(11), { color: CHARTER_RED }]}>{error.toUpperCase()}</Text> : null}

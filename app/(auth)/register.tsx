@@ -10,7 +10,7 @@ import { validateDisplayName, validatePassword, isValidEmail } from '../../src/u
 
 export default function RegisterScreen() {
   const { t } = useTranslation();
-  const { colors, title } = useSimpleTheme();
+  const { colors, family, scaled, title } = useSimpleTheme();
   const { signUp, signInWithGoogle, signInWithApple, isLoading, error, clearError } = useAuth();
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
@@ -48,7 +48,10 @@ export default function RegisterScreen() {
           disabled={isLoading}
         />
         <MonoLabel style={{ textAlign: 'center', marginVertical: 4 }}>{t('auth.register.orWithEmail')}</MonoLabel>
-        <GridField label={t('auth.register.displayNameLabel')} value={displayName} onChangeText={setDisplayName} placeholder={t('auth.register.displayNamePlaceholder')} autoCapitalize="words" />
+        <View style={{ gap: 6 }}>
+          <GridField label={t('auth.register.displayNameLabel')} value={displayName} onChangeText={setDisplayName} placeholder={t('auth.register.displayNamePlaceholder')} maxLength={30} autoCapitalize="words" autoComplete="off" />
+          <Text style={{ fontFamily: family.ui.regular, fontSize: scaled(12), lineHeight: scaled(18), color: colors.text.muted }}>{t('auth.register.displayNameHint')}</Text>
+        </View>
         <GridField label={t('auth.register.emailLabel')} value={email} onChangeText={setEmail} placeholder={t('auth.register.emailPlaceholder')} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} mono />
         <GridField label={t('auth.register.passwordLabel')} value={password} onChangeText={setPassword} placeholder={t('auth.register.passwordPlaceholder')} secureTextEntry mono />
         <GridField label={t('auth.register.confirmPasswordLabel')} value={confirmPassword} onChangeText={setConfirmPassword} placeholder={t('auth.register.confirmPasswordPlaceholder')} secureTextEntry mono />

@@ -86,7 +86,7 @@ export function GridLeagueSummary({ leagueId, raceId }: { leagueId?: string; rac
     if (league && isOwner && offerVisible) void usePurchaseStore.getState().purchaseCharter(league.id);
   }, [league, isOwner, offerVisible]);
   const onShareCharter = useCallback(async () => {
-    if (league) await shareCharter(league, user?.displayName ?? league.ownerName);
+    if (league) await shareCharter(league, user?.displayName || league.ownerName);
   }, [league, user?.displayName]);
 
   const [refreshing, setRefreshing] = useState(false);

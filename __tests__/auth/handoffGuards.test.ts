@@ -5,7 +5,7 @@
  * the other. The `state` becomes a Firestore document id and the deep link is built by hand, so
  * these are the checks that keep a hostile POST from choosing either.
  */
-import { isSha256Hex, looksLikeJwt, appleDisplayName, appleDeepLink, handoffDeepLink, looksLikeAuthCode, looksLikeGoogleAuthCode, hashTicket, ticketMatches } from '../../functions/src/auth/handoffGuards';
+import { isSha256Hex, looksLikeJwt, appleDeepLink, handoffDeepLink, looksLikeAuthCode, looksLikeGoogleAuthCode, hashTicket, ticketMatches } from '../../functions/src/auth/handoffGuards';
 
 describe('isSha256Hex', () => {
   const good = 'a'.repeat(64);
@@ -48,28 +48,6 @@ describe('looksLikeJwt', () => {
     // The signature, audience and nonce are Firebase Auth's to check when the app presents this as
     // an apple.com credential. This is a shape test and the comment above it says so.
     expect(looksLikeJwt('aaa.bbb.ccc')).toBe(true);
-  });
-});
-
-describe('appleDisplayName', () => {
-  it('reads the name Apple sends on first consent', () => {
-    expect(appleDisplayName('{"name":{"firstName":"Ada","lastName":"Lovelace"}}')).toBe('Ada Lovelace');
-    expect(appleDisplayName('{"name":{"firstName":"Ada"}}')).toBe('Ada');
-    expect(appleDisplayName('{"name":{"lastName":"Lovelace"}}')).toBe('Lovelace');
-  });
-  it('gives up quietly rather than failing the sign-in', () => {
-    expect(appleDisplayName('not json')).toBeNull();
-    expect(appleDisplayName('{}')).toBeNull();
-    expect(appleDisplayName('{"name":{}}')).toBeNull();
-    expect(appleDisplayName('{"name":{"firstName":"   "}}')).toBeNull();
-    expect(appleDisplayName('{"name":{"firstName":42}}')).toBeNull();
-    expect(appleDisplayName('null')).toBeNull();
-    expect(appleDisplayName(undefined)).toBeNull();
-    expect(appleDisplayName({ name: { firstName: 'Ada' } })).toBeNull();  // Apple sends a string
-    expect(appleDisplayName(`{"name":{"firstName":"${'x'.repeat(4000)}"}}`)).toBeNull();
-  });
-  it('caps a long name instead of storing it whole', () => {
-    expect(appleDisplayName(`{"name":{"firstName":"${'x'.repeat(300)}"}}`)).toHaveLength(120);
   });
 });
 

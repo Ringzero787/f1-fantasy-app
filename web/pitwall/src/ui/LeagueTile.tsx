@@ -105,7 +105,7 @@ export function LeagueTile() {
           {rows.map((r) => (
             <tr key={r.userId} className={r.me ? 'me' : ''}>
               <td className="num">{r.rank}{r.move != null ? <span className={r.move > 0 ? 'gold' : 'mut'}> {moveLabel(r.move)}</span> : null}</td>
-              <td style={{ textAlign: 'left' }}><b>{r.team}</b> <span className="mut">{r.manager}{r.wins ? ` · ${r.wins} win${r.wins === 1 ? '' : 's'}` : ''}</span>{r.me ? <span className="visually-hidden"> (you)</span> : null}</td>
+              <td style={{ textAlign: 'left' }}><b>{r.team}</b> <span className="mut">{[r.manager, r.wins ? `${r.wins} win${r.wins === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')}</span>{r.me ? <span className="visually-hidden"> (you)</span> : null}</td>
               <td className="num">{r.points.toLocaleString()}</td>
               <td className="num only-wide">{r.lastRace == null ? '—' : r.lastRace}</td>
               <td className="num">{r.moonshot ? (r.moonshot > 0 ? `+${r.moonshot}` : String(r.moonshot)) : ''}</td>

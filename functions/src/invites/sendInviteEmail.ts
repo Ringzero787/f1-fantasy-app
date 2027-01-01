@@ -1,6 +1,7 @@
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { defineSecret } from 'firebase-functions/params';
 import * as admin from 'firebase-admin';
+import { publicNameOf } from '../users/profileNames';
 import * as nodemailer from 'nodemailer';
 import { inviteMail, cleanText } from '../charter/mail';
 import { charterActive } from '../charter/charter';
@@ -112,7 +113,8 @@ export const sendInviteEmail = onDocumentCreated(
         leagueName = leagueData?.name || 'a league';
         inviteCode = leagueData?.inviteCode || '';
         maxMembers = leagueData?.maxMembers;
-        ownerName = cleanText(leagueData?.ownerName, 'A friend');
+        // F-221: not the league's own copy, which a released app may have just written
+        ownerName = cleanText(await publicNameOf(db, leagueData?.ownerId, leagueId), 'A friend');
         // F-175: a chartered league's invite says so; an ordinary one gets the short version.
         chartered = charterActive(leagueData, Date.now());
       }

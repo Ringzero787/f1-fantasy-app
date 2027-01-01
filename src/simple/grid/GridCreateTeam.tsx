@@ -6,6 +6,7 @@ import { GridField, AuthError } from './GridAuthBits';
 import { MonoLabel, PillButton } from './GridBits';
 import { teamService } from '../../services/team.service';
 import { useAuthStore } from '../../store/auth.store';
+import { needsProfileName, profileNameError } from '../../utils/profileName';
 
 interface Props {
   onCreate: (name: string, joinCode?: string) => Promise<void>;
@@ -22,7 +23,11 @@ export const GridCreateTeam = React.memo(function GridCreateTeam({ onCreate, isS
   const [joinCode, setJoinCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const valid = name.trim().length >= 2;
+  // F-221: a new player picks the name others see here, with the team's
+  const askProfileName = useAuthStore((s) => needsProfileName(s.user, s.isDemoMode)) && !isSecondTeam;
+  const setProfileName = useAuthStore((s) => s.setProfileName);
+  const [profileName, setProfileDraft] = useState('');
+  const valid = name.trim().length >= 2 && (!askProfileName || profileName.trim().length >= 2);
   // F-215: start the server while the player types (signed in, not demo; throttled in the service)
   const warmUid = useAuthStore((s) => (s.isDemoMode ? null : s.user?.id ?? null));
   useEffect(() => { if (warmUid) teamService.warmCreateTeam(); }, [warmUid]);
@@ -30,6 +35,10 @@ export const GridCreateTeam = React.memo(function GridCreateTeam({ onCreate, isS
   const create = async () => {
     if (!valid || busy) return;
     setBusy(true); setError(null);
+    if (askProfileName) {
+      try { await setProfileName(profileName.trim()); }
+      catch (e) { setError(profileNameError(e)); setBusy(false); return; }
+    }
     try { await onCreate(name.trim(), joinCode.trim() || undefined); }
     catch (e) { setError(e instanceof Error ? e.message : 'Could not create the team.'); }
     finally { setBusy(false); }
@@ -46,6 +55,12 @@ export const GridCreateTeam = React.memo(function GridCreateTeam({ onCreate, isS
         Five drivers, one constructor, a $1,000 budget. You can rename it any time from your profile.
       </Text>
       <GridField label="TEAM NAME" value={name} onChangeText={(t) => { setName(t); setError(null); }} placeholder="Apex Predators" maxLength={30} autoCapitalize="words" returnKeyType="done" onSubmitEditing={create} />
+      {askProfileName ? (
+        <View style={{ gap: 6 }}>
+          <GridField label="PROFILE NAME" value={profileName} onChangeText={(t) => { setProfileDraft(t); setError(null); }} placeholder="Late Braker" maxLength={30} autoCapitalize="words" autoComplete="off" />
+          <Text style={{ fontFamily: family.ui.regular, fontSize: scaled(12), lineHeight: scaled(18), color: colors.text.muted }}>Other players see this, never your real name.</Text>
+        </View>
+      ) : null}
       <GridField label="LEAGUE CODE · OPTIONAL" value={joinCode} onChangeText={(t) => setJoinCode(t.toUpperCase())} placeholder="XXX-0000" autoCapitalize="characters" autoCorrect={false} maxLength={12} mono />
       <AuthError messages={error ? [error] : []} />
       <PillButton label={busy ? 'CREATING…' : 'CREATE TEAM'} variant={valid ? 'primary' : 'muted'} disabled={!valid || busy} onPress={create} style={{ marginTop: 8 }} />

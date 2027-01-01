@@ -204,7 +204,7 @@ function StandingsTile({ ctx }: { ctx: Ctx }) {
             {rows.filter((r) => all || wide.has(r.userId)).map((r) => (
               <tr key={r.userId} className={`${r.me ? 'me' : ''} ${all || phone.has(r.userId) ? '' : 'only-wide'}`}>
                 <td className="num">{r.rank}{r.move != null ? <span className={r.move > 0 ? 'gold' : 'mut'}> {moveLabel(r.move)}</span> : null}</td>
-                <td style={{ textAlign: 'left', whiteSpace: 'normal' }}><b>{r.team}</b> <span className="mut">{r.manager}{r.wins ? ` · ${r.wins} win${r.wins === 1 ? '' : 's'}` : ''}</span>{r.me ? <span className="visually-hidden"> (you)</span> : null}</td>
+                <td style={{ textAlign: 'left', whiteSpace: 'normal' }}><b>{r.team}</b> <span className="mut">{[r.manager, r.wins ? `${r.wins} win${r.wins === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')}</span>{r.me ? <span className="visually-hidden"> (you)</span> : null}</td>
                 <td className={`num ${last ? '' : 'only-wide'}`}>{r.lastRace == null ? '—' : r.lastRace.toLocaleString()}</td>
                 {last ? null : <td className="num"><b>{r.points.toLocaleString()}</b></td>}
                 {last ? null : <td className="num">{r.moonshot ? signedPoints(r.moonshot).replace('-', '−') : ''}</td>}

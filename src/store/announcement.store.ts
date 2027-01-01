@@ -13,7 +13,6 @@ interface AnnouncementState {
   isLoading: boolean;
   isPosting: boolean;
   isLoadingReplies: boolean;
-  isSubmittingReply: boolean;
   error: string | null;
 
   loadActiveAnnouncements: (leagueIds: string[]) => Promise<void>;
@@ -27,16 +26,13 @@ interface AnnouncementState {
     message: string
   ) => Promise<void>;
   deactivateAnnouncement: (leagueId: string, announcementId: string) => Promise<void>;
-  submitReply: (
-    leagueId: string,
-    announcementId: string,
-    userId: string,
-    displayName: string,
-    message: string
-  ) => Promise<void>;
   loadReplies: (leagueId: string, announcementId: string) => Promise<void>;
   loadAnnouncementHistory: (leagueId: string) => Promise<void>;
 }
+
+// The newest load of each league. Only its answer counts, and a post or a take-down since then beats it.
+const latestLoad = new Map<string, number>();
+let loadSeq = 0;
 
 export const useAnnouncementStore = create<AnnouncementState>()(
   persist(
@@ -48,14 +44,12 @@ export const useAnnouncementStore = create<AnnouncementState>()(
       isLoading: false,
       isPosting: false,
       isLoadingReplies: false,
-      isSubmittingReply: false,
       error: null,
 
       loadActiveAnnouncements: async (leagueIds) => {
-        const { isLoading } = get();
-        if (isLoading) return;
-
         const isDemoMode = useAuthStore.getState().isDemoMode;
+        const load = ++loadSeq;
+        leagueIds.forEach((id) => latestLoad.set(id, load));
         set({ isLoading: true, error: null });
         try {
           if (isDemoMode) {
@@ -64,10 +58,14 @@ export const useAnnouncementStore = create<AnnouncementState>()(
             return;
           }
           const announcements = await announcementService.getActiveAnnouncementsForLeagues(leagueIds);
-          set({ activeAnnouncements: announcements, isLoading: false });
+          const mine = new Set(leagueIds.filter((id) => latestLoad.get(id) === load));
+          set((s) => ({
+            activeAnnouncements: [...s.activeAnnouncements.filter((a) => !mine.has(a.leagueId)), ...announcements.filter((a) => mine.has(a.leagueId))],
+            isLoading: load !== loadSeq && s.isLoading,
+          }));
         } catch (e) {
           const message = e instanceof Error ? e.message : 'Failed to load announcements';
-          set({ error: message, isLoading: false });
+          set((s) => ({ error: message, isLoading: load !== loadSeq && s.isLoading }));
         }
       },
 
@@ -118,6 +116,7 @@ export const useAnnouncementStore = create<AnnouncementState>()(
           const newAnn = await announcementService.postAnnouncement(
             leagueId, leagueName, authorId, authorName, message
           );
+          latestLoad.delete(leagueId);
           // Refresh active list: replace any old active for this league
           const { activeAnnouncements } = get();
           const filtered = activeAnnouncements.filter(a => a.leagueId !== leagueId);
@@ -146,53 +145,12 @@ export const useAnnouncementStore = create<AnnouncementState>()(
             return;
           }
           await announcementService.deactivateAnnouncement(leagueId, announcementId);
+          latestLoad.delete(leagueId);
           const { activeAnnouncements } = get();
           set({ activeAnnouncements: activeAnnouncements.filter(a => a.id !== announcementId) });
         } catch (e) {
           const message = e instanceof Error ? e.message : 'Failed to deactivate';
           set({ error: message });
-        }
-      },
-
-      submitReply: async (leagueId, announcementId, userId, displayName, message) => {
-        const isDemoMode = useAuthStore.getState().isDemoMode;
-        set({ isSubmittingReply: true, error: null });
-        try {
-          if (isDemoMode) {
-            const reply: AnnouncementReply = {
-              id: userId,
-              announcementId,
-              userId,
-              displayName,
-              message,
-              createdAt: new Date(),
-            };
-            const { replies, activeAnnouncements } = get();
-            // Replace existing reply from same user or add new
-            const filtered = replies.filter(r => !(r.announcementId === announcementId && r.userId === userId));
-            const existedBefore = replies.some(r => r.announcementId === announcementId && r.userId === userId);
-            set({
-              replies: [...filtered, reply],
-              activeAnnouncements: existedBefore ? activeAnnouncements : activeAnnouncements.map(a =>
-                a.id === announcementId ? { ...a, replyCount: a.replyCount + 1 } : a
-              ),
-              isSubmittingReply: false,
-            });
-            return;
-          }
-          await announcementService.submitReply(leagueId, announcementId, userId, displayName, message);
-          // Update local replyCount so admin page reflects the new count
-          const { activeAnnouncements, replies: existingReplies } = get();
-          const existedBefore = existingReplies.some(r => r.announcementId === announcementId && r.userId === userId);
-          set({
-            activeAnnouncements: existedBefore ? activeAnnouncements : activeAnnouncements.map(a =>
-              a.id === announcementId ? { ...a, replyCount: a.replyCount + 1 } : a
-            ),
-            isSubmittingReply: false,
-          });
-        } catch (e) {
-          const msg = e instanceof Error ? e.message : 'Failed to submit reply';
-          set({ error: msg, isSubmittingReply: false });
         }
       },
 

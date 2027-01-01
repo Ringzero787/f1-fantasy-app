@@ -2813,3 +2813,46 @@ features:
       - accessibility
       - browser
       - test
+  - id: F-221
+    name: "UC: Profile names: real names stay private"
+    summary: "Players choose the name others see; until then only the team name shows. A rename reaches every league, past race table and owner name"
+    status: implemented
+    spec: .aidlc/specs/F-221.md
+    created_at: 2027-01-01
+    keywords:
+      - undercut
+      - privacy
+      - profile
+      - leagues
+  - id: F-222
+    name: "UC: Pit Wall pick advice: one plan, two per team, contract lengths"
+    summary: "The picker and Pit Wall share one plan for every open seat, at most two picks per team, balanced by default, with a recommended contract length and the low end of projections early in the season"
+    status: implemented
+    spec: .aidlc/specs/F-222.md
+    created_at: 2027-01-01
+    keywords:
+      - pitwall
+      - picker
+      - contracts
+  - id: F-223
+    name: "UC: League privacy, phone notifications, announcements and one-step join"
+    summary: "Players waiting for approval get no league messages or content; the current app registers for phone notifications; owners post announcements on the League tab and league chat is retired; joining is one server transaction; approvals show at once"
+    status: implemented
+    spec: .aidlc/specs/F-223.md
+    created_at: 2027-01-01
+    keywords:
+      - notifications
+      - announcements
+      - league
+      - join
+      - privacy
+  - id: F-224
+    name: "UC: A missing constructor is hard to overlook"
+    summary: "The constructor tab is outlined once five drivers are picked, and saving without a constructor asks first."
+    status: implemented
+    spec: .aidlc/specs/F-224.md
+    created_at: 2027-01-01
+    keywords:
+      - constructor
+      - lineup
+      - picker

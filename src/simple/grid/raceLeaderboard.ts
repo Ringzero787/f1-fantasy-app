@@ -3,7 +3,7 @@
  * The server writes `leagues/{id}/raceResults/{raceId}` after each race; the
  * panel lists the season's completed races and reads one document per pick.
  */
-import type { StandingsRow } from './standings';
+import { publicPerson, type StandingsRow } from './standings';
 import { moonshotColumn } from './moonshot';
 
 export interface RaceResultEntry {
@@ -71,8 +71,7 @@ export function raceResultRows(result: LeagueRaceResultDoc | null, userId: strin
       userId: e.userId,
       rank: e.rank,
       rankLabel: String(e.rank).padStart(2, '0'),
-      name: e.displayName || 'Player',
-      team: e.teamName || '',
+      ...publicPerson(e.displayName, e.teamName),
       value: e.points,
       shown: `${e.points >= 0 ? '+' : ''}${e.points.toLocaleString()}`,
       delta: won ? 'WINNER' : gap === 0 ? '—' : `-${gap.toLocaleString()}`,

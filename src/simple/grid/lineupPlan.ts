@@ -60,6 +60,9 @@ function sellOf(kind: Kind, e: RosterEntry, marketPrice?: number): Sell {
   return { kind, id: e.id, name: e.name, marketPrice: q.marketPrice, fee: q.earlyTermFee, saleReturn: q.saleReturn };
 }
 
+/** What dropping a roster pick puts back in the bank, and so what keeping it after all costs. */
+export const saleReturnOf = (e: RosterEntry, marketPrice?: number): number => sellOf('driver', e, marketPrice).saleReturn;
+
 export function planLineup(
   current: CurrentLineup,
   pending: PendingLineup,
@@ -125,6 +128,11 @@ export function canAffordAdd(plan: LineupPlan, price: number, reserve = 0): bool
  */
 export function canAffordConstructor(price: number, swapBudget: number, driverFill: number): boolean {
   return price + Math.max(0, driverFill) <= swapBudget;
+}
+
+/** All five drivers picked and no constructor yet: the CONSTRUCTOR tab is where to go next. */
+export function constructorNext(s: { driversFull: boolean; missingConstructor: boolean; locked: boolean }): boolean {
+  return s.driversFull && s.missingConstructor && !s.locked;
 }
 
 /**

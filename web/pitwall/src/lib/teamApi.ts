@@ -90,11 +90,14 @@ export async function loadMarket(): Promise<MarketPrices & { completedRaces: num
 export { pinnedSeason };
 
 /** Pure: the server's getSeasonClock over one season's race documents. No races: no cap. */
-export function seasonClock(races: ReadonlyArray<{ status?: unknown }>): { completedRaces: number; racesLeft: number | null } {
-  if (races.length === 0) return { completedRaces: 0, racesLeft: null };
+export function seasonClock(races: ReadonlyArray<{ status?: unknown; round?: unknown }>): { completedRaces: number; racesLeft: number | null; nextRound: number | null } {
+  if (races.length === 0) return { completedRaces: 0, racesLeft: null, nextRound: null };
+  const open = races.filter((r) => r.status !== 'completed' && r.status !== 'cancelled');
+  const rounds = open.map((r) => Number(r.round)).filter((n) => n > 0);
   return {
     completedRaces: races.filter((r) => r.status === 'completed').length,
-    racesLeft: races.filter((r) => r.status !== 'completed' && r.status !== 'cancelled').length,
+    racesLeft: open.length,
+    nextRound: rounds.length ? Math.min(...rounds) : null,
   };
 }
 

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, TextInput, Pressable, ScrollView, Modal, Alert, ActivityIndicator, Image, StatusBar, Platform } from 'react-native';
+import { View, Text, TextInput, Pressable, ScrollView, Modal, Alert, ActivityIndicator, Image, StatusBar, Platform, Linking } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
@@ -22,8 +22,10 @@ import { useRemoteConfigStore } from '../../store/remoteConfig.store';
 import { useCurrentSeasonId } from '../../hooks/useCurrentSeason';
 import { seasonShape } from '../../utils/season';
 import { authService } from '../../services/auth.service';
+import { profileNameError } from '../../utils/profileName';
 import { deleteAccountMessage, deleteAccountError } from '../../utils/deleteAccountCopy';
 import * as notificationService from '../../services/notification.service';
+import { useNotificationStore } from '../../store/notification.store';
 import { generateAvatar } from '../../services/avatarGeneration.service';
 import { RulesGuide } from '../../components/RulesGuide';
 import { GridAvatar, MonoLabel, PillButton, ScreenHeader, SegmentPill } from './GridBits';
@@ -42,6 +44,7 @@ export function GridProfileScreen() {
   const isDemoMode = useAuthStore((s) => s.isDemoMode);
   const setUser = useAuthStore((s) => s.setUser);
   const signOut = useAuthStore((s) => s.signOut);
+  const setProfileName = useAuthStore((s) => s.setProfileName);
   const { team, updateTeamName } = useSimpleTeam();
   const leagues = useLeagueStore((s) => s.leagues);
   const members = useLeagueStore((s) => s.members);
@@ -92,11 +95,9 @@ export function GridProfileScreen() {
     setEditingName(false);
     const n = name.trim();
     if (!user || n === user.displayName) return;
-    if (n.length < 2) { Alert.alert('Name', 'Use at least 2 characters.'); setName(user.displayName); return; }
-    try {
-      if (!isDemoMode) await authService.updateUserProfile(user.id, { displayName: n });
-      setUser({ ...user, displayName: n });
-    } catch { Alert.alert('Error', 'Could not update your name.'); setName(user.displayName); }
+    if (n.length < 2) { Alert.alert('Profile name', 'Use at least 2 characters.'); setName(user.displayName); return; }
+    try { await setProfileName(n); }
+    catch (e) { Alert.alert('Profile name', profileNameError(e)); setName(user.displayName); }
   };
   const commitTeamName = async () => {
     setEditingTeam(false);
@@ -152,6 +153,16 @@ export function GridProfileScreen() {
     if (!user?.id || isDemoMode) return;
     try { await notificationService.setIncompleteTeamReminderPref(user.id, next); }
     catch { setReminders(!next); Alert.alert('Error', 'Could not update the reminder setting.'); }
+  };
+
+  // F-223: also the way back after NOT NOW. Once the phone will not ask again, only its settings can change it.
+  const pushPermission = useNotificationStore((s) => s.pushPermission);
+  const turnOnPush = useNotificationStore((s) => s.turnOnPush);
+  const openPush = async () => {
+    try {
+      if (pushPermission === 'undetermined' && user?.id) await turnOnPush(user.id);
+      else await Linking.openSettings();
+    } catch { Alert.alert('Notifications', 'Open your phone’s settings to change this.'); }
   };
 
   const deleteAccount = () => {
@@ -266,8 +277,8 @@ export function GridProfileScreen() {
 
         <View style={{ marginHorizontal: gutter, marginTop: 28 }}>
           <View style={row}>
-            <MonoLabel>NAME</MonoLabel>
-            <TextInput value={name} onChangeText={setName} onFocus={() => setEditingName(true)} onBlur={commitName} onSubmitEditing={commitName} maxLength={30} returnKeyType="done" style={[value, { flex: 1, textAlign: 'right', paddingVertical: 0, minWidth: 0 }]} accessibilityLabel="Display name" />
+            <MonoLabel>PROFILE NAME</MonoLabel>
+            <TextInput value={name} onChangeText={setName} onFocus={() => setEditingName(true)} onBlur={commitName} onSubmitEditing={commitName} maxLength={30} returnKeyType="done" style={[value, { flex: 1, textAlign: 'right', paddingVertical: 0, minWidth: 0 }]} placeholder="Choose one" placeholderTextColor={colors.text.muted} accessibilityLabel="Profile name. Other players see it" />
           </View>
           <View style={row}>
             <MonoLabel>TEAM NAME</MonoLabel>
@@ -292,6 +303,9 @@ export function GridProfileScreen() {
               <Text style={{ fontFamily: family.ui.black, fontSize: scaled(10), letterSpacing: scaled(10) * 0.08, color: reminders ? colors.text.inverse : colors.text.muted }}>{reminders ? 'ON' : 'OFF'}</Text>
             </View>
           </Pressable>
+
+          {pushPermission && !isDemoMode && !isAmazonBuild && Platform.OS !== 'web'
+            ? <LinkRow label="PHONE NOTIFICATIONS" valueText={pushPermission === 'granted' ? 'On' : 'Turn on'} accent={pushPermission !== 'granted'} onPress={() => void openPush()} /> : null}
 
           {/* stat cards */}
           <View style={{ flexDirection: 'row', gap: 10, marginTop: 24 }}>

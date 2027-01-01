@@ -28,6 +28,7 @@ import { eligibility, quoteRefusal, OPEN_STATUSES, TOKEN_SPENDING_STATUSES } fro
 import { resolveModel } from './models';
 import { potentialReward, price } from './pricing';
 import { chasedMultiplier, loadChaser } from './chaser';
+import { isApproved } from '../charter/membership';
 import { memberSeasonTotal } from '../scoring/standingsFields';
 import { seatOf, type KnownDriver } from './substitute';
 
@@ -204,18 +205,23 @@ export const moonshotLeagueBoard = functions.https.onCall(async (data, context) 
   const leagueId = str(data?.leagueId), raceId = str(data?.raceId);
   if (!leagueId || !raceId) throw new functions.https.HttpsError('invalid-argument', 'leagueId and raceId are required');
   const [me, members, raceSnap] = await Promise.all([db.doc(`leagues/${leagueId}/members/${uid}`).get(), db.collection(`leagues/${leagueId}/members`).get(), db.doc(`races/${raceId}`).get()]);
-  if (!me.exists) throw new functions.https.HttpsError('permission-denied', 'Not a member of this league');
-  const names = new Map(members.docs.map((d) => [d.id, { displayName: d.data().displayName ?? null, teamName: d.data().teamName ?? null }]));
+  // F-223: a join awaiting approval does not see the league's calls
+  if (!isApproved(me.data())) throw new functions.https.HttpsError('permission-denied', 'Not a member of this league');
+  const names = new Map(members.docs.map((d) => [d.id, (d.data().displayName as string) || null]));
   const snap = await db.collection('moonshots').where('leagueId', '==', leagueId).where('raceId', '==', raceId).get();
   const now = Date.now();
   // a call is public once BOTH its stamped lock and the race's live lock have passed: cancel honours the live
   // lock, so a declaration must not appear while its owner can still withdraw it (a lock moved later)
   const liveLock = raceSnap.exists ? effectiveLockTime(raceSnap.data()!) : null;
   const liveLockMs = liveLock ? liveLock.toMillis() : 0;
-  const calls = snap.docs
+  const visible = snap.docs
     .map((d) => ({ id: d.id, m: d.data() }))
-    .filter(({ m }) => m.status !== 'CANCELLED' && m.lockAt && typeof m.lockAt.toMillis === 'function' && Math.max(m.lockAt.toMillis(), liveLockMs) <= now)
-    .map(({ id, m }) => ({ ...pickCall(id, m), userId: m.userId, ...(names.get(m.userId) ?? { displayName: null, teamName: null }) }))
+    .filter(({ m }) => m.status !== 'CANCELLED' && m.lockAt && typeof m.lockAt.toMillis === 'function' && Math.max(m.lockAt.toMillis(), liveLockMs) <= now);
+  // F-221: a player with no profile name is known by the team that made the call
+  const teamRefs = [...new Set(visible.map(({ m }) => str(m.teamId)).filter((id): id is string => !!id))].map((id) => db.doc(`fantasyTeams/${id}`));
+  const teamNames = new Map((teamRefs.length ? await db.getAll(...teamRefs) : []).map((d) => [d.id, (d.data()?.name as string) || null]));
+  const calls = visible
+    .map(({ id, m }) => ({ ...pickCall(id, m), userId: m.userId, displayName: names.get(m.userId) ?? null, teamName: teamNames.get(m.teamId) ?? null }))
     .sort((a, b) => (b.potentialReward ?? 0) - (a.potentialReward ?? 0));
   return { raceId, calls, lockedCount: calls.length };
 });

@@ -36,10 +36,12 @@ interface AuthState {
   setError: (error: string | null) => void;
   signIn: (email: string, password: string) => Promise<void>;
   signInWithGoogle: (idToken: string) => Promise<void>;
-  signInWithApple: (identityToken: string, nonce: string, displayName?: string) => Promise<void>;
-  signInWithAmazon: (customToken: string, profile: { email: string; displayName: string }) => Promise<void>;
+  signInWithApple: (identityToken: string, nonce: string) => Promise<void>;
+  signInWithAmazon: (customToken: string, profile: { email: string }) => Promise<void>;
   signUp: (email: string, password: string, displayName: string) => Promise<void>;
   signOut: () => Promise<void>;
+  /** F-221: throws the server's refusal, worded for the player */
+  setProfileName: (name: string) => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   enterDemoMode: () => void;
   clearError: () => void;
@@ -109,10 +111,10 @@ export const useAuthStore = create<AuthState>()(
         }
       },
 
-      signInWithApple: async (identityToken, nonce, displayName) => {
+      signInWithApple: async (identityToken, nonce) => {
         set({ isLoading: true, error: null });
         try {
-          const user = await authService.signInWithApple(identityToken, nonce, displayName);
+          const user = await authService.signInWithApple(identityToken, nonce);
           const isAdmin = (await checkIsAdmin()) === true;
           set({ user, isAuthenticated: true, isAdmin, isLoading: false, linkedProviders: authService.getLinkedProviders() });
         } catch (error) {
@@ -158,14 +160,10 @@ export const useAuthStore = create<AuthState>()(
         set({ isLoading: true });
         try {
           // Clean up push token and notifications before signing out
-          if (user && !isDemoMode) {
-            import('./notification.store').then(({ useNotificationStore }) => {
-              useNotificationStore.getState().removeToken(user.id);
-            });
-          }
-          import('./notification.store').then(({ useNotificationStore }) => {
-            useNotificationStore.getState().reset();
-          });
+          // (F-223: awaited; after sign-out the account's own document can no longer be written)
+          const { useNotificationStore } = await import('./notification.store');
+          if (user && !isDemoMode) await useNotificationStore.getState().removeToken(user.id);
+          useNotificationStore.getState().reset();
 
           if (!isDemoMode) {
             await authService.signOut();
@@ -178,6 +176,14 @@ export const useAuthStore = create<AuthState>()(
           set({ error: message, isLoading: false });
           throw error;
         }
+      },
+
+      setProfileName: async (name) => {
+        const { user, isDemoMode } = get();
+        if (!user) return;
+        const saved = isDemoMode ? name : await authService.setProfileName(name);
+        const now = get().user;
+        if (now?.id === user.id) set({ user: { ...now, profileName: saved, displayName: saved } });
       },
 
       resetPassword: async (email) => {
@@ -221,9 +227,6 @@ export const useAuthStore = create<AuthState>()(
         import('./team.store').then(({ useTeamStore }) => {
           useTeamStore.getState().resetTeamState();
         });
-        import('./chat.store').then(({ useChatStore }) => {
-          useChatStore.getState().clearChatState();
-        });
       },
 
       refreshLinkedProviders: () => {
@@ -259,6 +262,8 @@ export const useAuthStore = create<AuthState>()(
       // F-112: a demo session persisted by a verification build must not survive into a store build
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<AuthState>;
+        // F-221: a session saved by an earlier build holds the sign-in provider's name
+        if (p.user && !p.isDemoMode) p.user = { ...p.user, displayName: p.user.profileName ?? '' };
         const demoAllowed = __DEV__ || process.env.EXPO_PUBLIC_ALLOW_DEMO === '1';
         return { ...current, ...p, ...(p.isDemoMode && !demoAllowed ? { isDemoMode: false, user: null, isAuthenticated: false } : {}) };
       },
@@ -283,9 +288,6 @@ function forgetAccountData(): void {
   });
   import('./team.store').then(({ useTeamStore }) => {
     useTeamStore.getState().resetTeamState();
-  });
-  import('./chat.store').then(({ useChatStore }) => {
-    useChatStore.getState().clearChatState();
   });
   // league announcements are kept on the phone too
   import('./announcement.store').then(({ useAnnouncementStore }) => {

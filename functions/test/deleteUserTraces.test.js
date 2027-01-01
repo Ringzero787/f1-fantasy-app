@@ -57,6 +57,8 @@ const world = () => ({
   [`moonshotTokens/t2_2027`]: { userId: O },
   [`pw_handoffs/h1`]: { uid: U },
   [`pw_handoffs/h2`]: { uid: O },
+  [`profileNames/n1`]: { uid: U },
+  [`profileNames/n2`]: { uid: O },
   [`pw_handoff_limits/uid_${U}`]: { n: 2 },
   [`pw_handoff_limits/uid_${O}`]: { n: 1 },
   [`errorLogs/e1`]: { userId: U },
@@ -92,11 +94,11 @@ test('every listed row of the account goes, and nobody else\'s', async () => {
   const before = [...db.store.keys()];
   const r = await deleteUserTraces(db, U, await leagueIdsOf(db, U));
   assert.deepEqual(r.failed, []);
-  assert.deepEqual(r.deleted, { moonshots: 1, moonshotQuotes: 1, moonshotTokens: 1, pw_handoffs: 1, pw_handoff_limits: 1, 'leagues/*/activity': 3, 'leagues/*/rankUps': 1, 'leagues/*/rankUps received (cleared)': 1 });
+  assert.deepEqual(r.deleted, { moonshots: 1, moonshotQuotes: 1, moonshotTokens: 1, pw_handoffs: 1, profileNames: 1, pw_handoff_limits: 1, 'leagues/*/activity': 3, 'leagues/*/rankUps': 1, 'leagues/*/rankUps received (cleared)': 1 });
   // the race tables are a later step of their own (F-210), not this one's
   assert.equal(db.store.get('leagues/L1/raceResults/r1').winners[0], U);
   const gone = before.filter((p) => !db.store.has(p)).sort();
-  assert.deepEqual(gone, ['leagues/L-left/activity/a3', 'leagues/L-team/activity/a4', 'leagues/L1/activity/a1', `leagues/L1/rankUps/w1_${U}`, 'moonshotQuotes/q1', 'moonshotTokens/t1_2027', 'moonshots/m1', 'pw_handoffs/h1', `pw_handoff_limits/uid_${U}`].sort());
+  assert.deepEqual(gone, ['leagues/L-left/activity/a3', 'leagues/L-team/activity/a4', 'leagues/L1/activity/a1', `leagues/L1/rankUps/w1_${U}`, 'moonshotQuotes/q1', 'moonshotTokens/t1_2027', 'moonshots/m1', 'pw_handoffs/h1', 'profileNames/n1', `pw_handoff_limits/uid_${U}`].sort());
   // error reports stay: the privacy policy says they are kept
   assert.ok(db.store.has('errorLogs/e1'));
   // what the trigger's other steps own, and Track Limits data, are not this module's to touch
@@ -242,14 +244,9 @@ test('the fields match what the writers store', () => {
   assert.match(src('charter/memberStore.ts'), /tx\.create\(giftRef, \{ weekId: week, fromUid, toUid, at: now \}\)/); // rankUps
   assert.match(src('pitwall/index.ts'), /takeRateSlot\(db, `uid_\$\{uid\}`, now, CREATE_LIMIT\)/); // pw_handoff_limits
   assert.match(src('charter/memberStore.ts'), /const giftRef = leagueRef\.collection\('rankUps'\)\.doc\(`\$\{week\}_\$\{fromUid\}`\)/); // why a received Rank Up is kept
-  assert.deepEqual(USER_ROWS.map((r) => r.join('.')), ['moonshots.userId', 'moonshotQuotes.uid', 'moonshotTokens.userId', 'pw_handoffs.uid']);
+  assert.deepEqual(USER_ROWS.map((r) => r.join('.')), ['moonshots.userId', 'moonshotQuotes.uid', 'moonshotTokens.userId', 'pw_handoffs.uid', 'profileNames.uid']);
   assert.deepEqual(LEAGUE_ROWS.map((r) => r.join('.')), ['activity.userId', 'rankUps.fromUid']);
-  // F-212: chat messages, the copy a reply carries, announcement replies, and chat photo names
-  const chat = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'services', 'chat.service.ts'), 'utf8');
-  assert.match(chat, /senderId: message\.senderId,\s+senderName: message\.senderName,/);
-  assert.match(chat, /replyTo\?: \{ messageId: string; senderName: string; text: string \}/);
-  assert.match(chat, /const fileName = `\$\{userId\}_\$\{Date\.now\(\)\}\.\$\{extension\}`;\s+const path = `chat\/\$\{leagueId\}\/\$\{fileName\}`;/);
-  assert.match(fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'services', 'announcement.service.ts'), 'utf8'), /db, 'leagues', leagueId, 'announcements', announcementId, 'replies', userId\n/);
+  // F-212's chat and reply shapes are not compared: F-223 removed the code that wrote them, so the stored ones no longer change
   // F-210: the race table's entry shape, and the name the season archives already use (F-150)
   assert.match(src('scoring/leagueRaceResults.ts'), /entries\.push\(\{ userId: e\.userId, displayName: e\.displayName \?\? null, teamName: e\.teamName \?\? null,/);
   assert.match(src('scoring/leagueRaceResults.ts'), /entries\.filter\(\(e\) => e\.points === topPoints\)\.map\(\(e\) => e\.userId\)/);

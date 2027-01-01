@@ -43,7 +43,7 @@ const authUrl = (state: string): string =>
  * The hardened flow. Returns a Firebase custom token; the authorization code never comes near the
  * device.
  */
-export async function amazonWebSignIn(): Promise<{ customToken: string; displayName: string; email: string }> {
+export async function amazonWebSignIn(): Promise<{ customToken: string; email: string }> {
   // Guard here as well as at the pill. Without it an unconfigured build opens Amazon's authorize
   // URL with an empty redirect_uri, which is a broken sign-in at best — and the only return URL
   // Amazon has on file is the old static page, the one that bounces the code onto a scheme any app
@@ -58,8 +58,8 @@ export async function amazonWebSignIn(): Promise<{ customToken: string; displayN
 
   const { ticket } = readAuthRedirect(result.url, state, 'Amazon');
 
-  const claim = httpsCallable<{ verifier: string; ticket: string }, { customToken: string; displayName: string; email: string }>(functions, 'claimAmazonSignIn');
-  const { customToken, displayName, email } = (await claim({ verifier, ticket })).data;
+  const claim = httpsCallable<{ verifier: string; ticket: string }, { customToken: string; email: string }>(functions, 'claimAmazonSignIn');
+  const { customToken, email } = (await claim({ verifier, ticket })).data;
   if (!customToken) throw new Error('Amazon could not complete the sign in. Try again.');
-  return { customToken, displayName, email };
+  return { customToken, email };
 }

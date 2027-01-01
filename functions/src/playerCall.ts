@@ -16,7 +16,9 @@ import {
   removeConstructorSecure, removeDriverSecure, setConstructorSecure,
 } from './teams/teamOperations';
 import { checkTeamNameAvailable } from './teams/teamName';
+import { setProfileName } from './users/profileNameFunctions';
 import { unlockLineupSecure } from './locks/lineupUnlock';
+import { joinLeagueSecure } from './leagues/joinLeague';
 import { moonshotCancel, moonshotConfirm, moonshotLeagueBoard, moonshotMenu, moonshotQuote } from './moonshot/calls';
 
 type Action = { run: (data: unknown, context: functions.https.CallableContext) => unknown };
@@ -24,7 +26,7 @@ type Action = { run: (data: unknown, context: functions.https.CallableContext) =
 const ACTIONS = new Map<string, Action>(Object.entries({
   addDriverSecure, applyLineupSecure, buildTeamSecure, createTeamSecure, quoteSaleSecure,
   removeConstructorSecure, removeDriverSecure, setConstructorSecure,
-  checkTeamNameAvailable, unlockLineupSecure,
+  checkTeamNameAvailable, setProfileName, unlockLineupSecure, joinLeagueSecure,
   moonshotCancel, moonshotConfirm, moonshotLeagueBoard, moonshotMenu, moonshotQuote,
 }));
 

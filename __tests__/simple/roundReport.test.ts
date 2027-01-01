@@ -1,4 +1,4 @@
-import { buildRoundReport, calloutNames, pointsPer100, previousRaceId, reportRaces, signedPoints, PODIUM_MAX_ROWS } from '../../src/simple/grid/roundReport';
+import { buildRoundReport, calloutNames, headlineOf, sublineOf, pointsPer100, previousRaceId, reportRaces, signedPoints, PODIUM_MAX_ROWS } from '../../src/simple/grid/roundReport';
 import type { ActivityEntry } from '../../src/simple/grid/moonshot';
 import type { LeagueRaceResultDoc, RaceResultEntry } from '../../src/simple/grid/raceLeaderboard';
 
@@ -254,4 +254,9 @@ describe('reportRaces', () => {
     expect(reportRaces(races, 'r17').previousId).toBeNull();
     expect(reportRaces(races, 'nope')).toEqual({ round: null, label: null, previousId: null });
   });
+});
+
+it('F-221: a manager with no profile name is named by the team, once', () => {
+  const r = buildRoundReport({ raceId: 'r', entries: [{ userId: 'a', displayName: null, teamName: 'Late Brakers', points: 9, rank: 1 }], winners: ['a'] } as never, null, null)!;
+  expect([r.podium[0].name, headlineOf(r.podium[0]), sublineOf(r.podium[0])]).toEqual(['Late Brakers', 'Late Brakers', null]);
 });

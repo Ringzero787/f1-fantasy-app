@@ -55,13 +55,15 @@ service cloud.firestore {
                     && !('pwTrialUsed' in request.resource.data)
                     && !('testAccount' in request.resource.data)
                     && !('charterAccess' in request.resource.data)
-                    && !('mailToken' in request.resource.data);
+                    && !('mailToken' in request.resource.data)
+                    && !('profileName' in request.resource.data);
       allow update: if isOwner(userId)
                     // F-068: the pass, its trial flag and the revocation record are server-owned
                     // F-164: so is the test-account mark (set only by functions/scripts/markTestAccounts.js)
                     // F-175: so is Charter access, which the `pw` claim is stamped from
                     // F-175 slice 3: the unsubscribe token for the Charter emails is server-written
-                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isAdmin', 'pass', 'pwTrialUsed', 'pwRevoked', 'testAccount', 'charterAccess', 'mailToken']);
+                    // F-221: the name other players see goes through setProfileName (length, words, uniqueness)
+                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isAdmin', 'pass', 'pwTrialUsed', 'pwRevoked', 'testAccount', 'charterAccess', 'mailToken', 'profileName']);
       allow delete: if isOwner(userId);
 
       // F-071: what this person has read and rated on the Pit Wall wire. Private to them: it is
@@ -159,6 +161,8 @@ service cloud.firestore {
           // F-068: League Pro is derived from the owner's pass and stamped by a function;
           // an owner setting it by hand would hand themselves the paid features.
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['pro', 'proUntil'])
+          // F-221: the owner's name follows their profile name, server-side
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerName'])
           // F-175: the charter fields are server-owned, and a chartered league stays public with approval on.
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny(charterKeys())
           && charterKeepsOpen(resource.data, request.resource.data)
@@ -213,6 +217,7 @@ service cloud.firestore {
                       );
         // The owner manages role, approval and rank; a member may only fix
         // their own display name. Nobody on a client touches points.
+        // F-221: a released app's own name is accepted and then replaced by the server's.
         allow update: if isAuthenticated() && (
           (
             isLeagueOwner(leagueId)
@@ -274,36 +279,40 @@ service cloud.firestore {
       // League announcements subcollection
       match /announcements/{announcementId} {
         allow read: if isAuthenticated() && (isApprovedLeagueMember(leagueId) || isLeagueOwner(leagueId));
-        allow create: if isAuthenticated() && isLeagueOwner(leagueId);
-        allow update: if isAuthenticated() && isLeagueOwner(leagueId);
+        // F-223: the fields every released app sends, and nothing else. After that it can only be taken
+        // down: an edit would change what members were notified of.
+        allow create: if isAuthenticated() && isLeagueOwner(leagueId)
+                      && request.resource.data.keys().hasOnly(['leagueId', 'leagueName', 'authorId', 'authorName', 'message', 'isActive', 'replyCount', 'createdAt'])
+                      && request.resource.data.leagueId == leagueId
+                      && request.resource.data.authorId == request.auth.uid
+                      && request.resource.data.leagueName is string && request.resource.data.leagueName.size() <= 200
+                      && request.resource.data.authorName is string && request.resource.data.authorName.size() <= 200
+                      && request.resource.data.message is string
+                      && request.resource.data.message.size() > 0 && request.resource.data.message.size() <= 500
+                      && request.resource.data.isActive == true
+                      && request.resource.data.replyCount == 0
+                      && request.resource.data.createdAt == request.time;
+        allow update: if isAuthenticated() && isLeagueOwner(leagueId)
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isActive'])
+                      && request.resource.data.isActive == false;
         allow delete: if isAuthenticated() && isLeagueOwner(leagueId);
 
         match /replies/{replyId} {
           allow read: if isAuthenticated() && (isApprovedLeagueMember(leagueId) || isLeagueOwner(leagueId));
-          allow create, update: if isAuthenticated() && isApprovedLeagueMember(leagueId);
+          allow create, update: if false; // F-223: announcements take no replies
           allow delete: if false;
         }
       }
 
-      // Chat messages subcollection
+      // Chat messages. F-223: league chat is retired: nothing new is written, what is stored can still be
+      // read, and a sender can still take their own message down (released apps mark it isDeleted).
       match /messages/{messageId} {
         allow read: if isAuthenticated() && (isApprovedLeagueMember(leagueId) || isLeagueOwner(leagueId) || isAdmin());
-        allow create: if isAuthenticated() && (isApprovedLeagueMember(leagueId) || isLeagueOwner(leagueId))
-                      && request.resource.data.senderId == request.auth.uid
-                      && request.resource.data.text is string
-                      && request.resource.data.text.size() <= 4000;
+        allow create: if false;
         allow update: if isAuthenticated() && (isApprovedLeagueMember(leagueId) || isLeagueOwner(leagueId))
-                      && (
-                        (
-                          resource.data.senderId == request.auth.uid
-                          && request.resource.data.senderId == resource.data.senderId
-                          && request.resource.data.diff(resource.data).affectedKeys()
-                               .hasOnly(['text', 'editedAt', 'isDeleted', 'reactions'])
-                          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['text'])
-                              || (request.resource.data.text is string && request.resource.data.text.size() <= 4000))
-                        )
-                        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
-                      );
+                      && resource.data.senderId == request.auth.uid
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isDeleted'])
+                      && request.resource.data.isDeleted == true;
         allow delete: if isAuthenticated()
                       && (resource.data.senderId == request.auth.uid || isLeagueOwner(leagueId) || isAdmin());
       }
@@ -348,6 +357,8 @@ service cloud.firestore {
     // claimAppleSignIn, both Admin SDK. A client that could read this collection could sign in as
     // whoever is mid-sign-in, so the denial is written out rather than left to the default.
     match /auth_handoff/{id} { allow read, write: if false; }
+    // F-221: who holds which profile name
+    match /profileNames/{id} { allow read, write: if false; }
 
     // Pit Wall Pass (F-068). hasPass() stays so charging can resume without a rules rewrite of the
     // claim check. F-124: until 50+ store ratings, authenticated users read the paid collections;
@@ -365,8 +376,8 @@ service cloud.firestore {
     match /pw_entities/{id} { allow read: if isAuthenticated(); allow write: if false; }
     match /pw_projections/{id} { allow read: if isAuthenticated(); allow write: if false; }
     // F-072: ownership and lineups per league per round, for that league's members and owner only —
-    // the same people the app shows those lineups to. Written by the worker.
-    match /pw_leagues/{id} { allow read: if isAuthenticated() && (isLeagueMember(resource.data.leagueId) || isLeagueOwner(resource.data.leagueId)); allow write: if false; }
+    // the same people the app shows those lineups to. Written by the worker. F-223: approved members only.
+    match /pw_leagues/{id} { allow read: if isAuthenticated() && (isApprovedLeagueMember(resource.data.leagueId) || isLeagueOwner(resource.data.leagueId)); allow write: if false; }
 
     // F-095/F-098: the ace doubles a pick's points, and three sessions score with it
     // applied — qualifying, the sprint, and the race. Each is scored by its own job
@@ -515,12 +526,12 @@ service cloud.firestore {
 
     match /fantasyTeams/{teamId} {
       // F-029: roster and points per race weekend, written by scoring only. Readable by
-      // the team's owner and by the team's league (the same people who can see the team).
+      // the team's owner and by the team's league. F-223: not while a join awaits approval.
       match /raceSnapshots/{raceId} {
         allow read: if isAuthenticated() && (
           resource.data.userId == request.auth.uid ||
           isAdmin() ||
-          (resource.data.leagueId != null && (isLeagueMember(resource.data.leagueId) || isLeagueOwner(resource.data.leagueId)))
+          (resource.data.leagueId != null && (isApprovedLeagueMember(resource.data.leagueId) || isLeagueOwner(resource.data.leagueId)))
         );
         allow write: if false;
       }
@@ -693,7 +704,7 @@ service cloud.firestore {
     match /moonshots/{moonshotId} {
       allow get, list: if isAuthenticated() && (
         isOwner(resource.data.userId) || isAdmin()
-        || (resource.data.leagueId != null && isLeagueMember(resource.data.leagueId)
+        || (resource.data.leagueId != null && isApprovedLeagueMember(resource.data.leagueId)
             && resource.data.status != 'CANCELLED'
             && resource.data.lockAt != null && resource.data.lockAt <= request.time)
       );

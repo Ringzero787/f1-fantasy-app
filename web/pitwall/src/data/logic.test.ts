@@ -8,6 +8,11 @@ const payload = (drivers: Driver[], ctors: Constructor[], budget: number): Paylo
 
 const p = payload([D('a', 100, 30), D('b', 100, 20, { dnf: 18 }), D('c', 120, 28), D('d', 300, 60), D('e', 90, 10)], [C('x', 200, 40), C('y', 210, 55), C('z', 900, 99)], 500);
 const mine: Lineup = { drivers: ['a', 'b'], ctor: 'x', ace: 'b' };
+// the same two with their other three seats filled and the same $100 bank: advice is for a lineup
+// that stays complete, so it says nothing about `mine`, which cannot fill its open seats
+const rest = ['h1', 'h2', 'h3'].map((id) => D(id, 250, 90, { team: id }));
+const pf = payload([...p.drivers, ...rest], p.constructors, 1250);
+const full: Lineup = { ...mine, drivers: ['a', 'b', 'h1', 'h2', 'h3'] };
 
 describe('pit wall lineup logic', () => {
   it('totals the lineup with the Ace doubled, and derives bank and rating', () => {
@@ -22,19 +27,19 @@ describe('pit wall lineup logic', () => {
   it('recommends only affordable swaps, doubles gains on the Ace slot, best first', () => {
     // d costs 200 more than either driver: outside the 100 bank. c is +20 over a/b.
     // `edge` rides along now: the gain discounted by how reliably the incoming pick delivers it.
-    expect(swapRecs(p, mine)).toMatchObject([{ out: 'b', in: 'c', gain: 16, cost: 20 }]);
-    expect(swapRecs(payload(p.drivers, p.constructors, 700), mine)[0]).toMatchObject({ out: 'b', in: 'd', gain: 80, cost: 200 });
-    expect(swapRecs(p, mine)[0].edge).toBeGreaterThan(0);
-    expect(swapRecs(p, mine)[0].edge).toBeLessThanOrEqual(16);   // never flatters a gain
+    expect(swapRecs(pf, full)).toMatchObject([{ out: 'b', in: 'c', gain: 16, cost: 20 }]);
+    expect(swapRecs(payload(pf.drivers, p.constructors, 1450), full)[0]).toMatchObject({ out: 'b', in: 'd', gain: 80, cost: 200 });
+    expect(swapRecs(pf, full)[0].edge).toBeGreaterThan(0);
+    expect(swapRecs(pf, full)[0].edge).toBeLessThanOrEqual(16);   // never flatters a gain
   });
 
   it('builds the briefing list: swap, Ace move, best-value hold, biggest risk, constructor', () => {
-    const recs = briefRecs(p, mine);
+    const recs = briefRecs(pf, full);
     expect(recs.map((r) => r.kind)).toEqual(['SWAP', 'ACE', 'HOLD', 'RISK', 'TEAM']);
     expect(recs[1]).toMatchObject({ title: 'Move ace to A', ace: 'a', good: true });
     expect(recs[3]).toMatchObject({ a: 'b', bad: true, tag: '18% DNF' });
     expect(recs[4]).toMatchObject({ act: 'CTOR:y', tag: '+15 PTS' });
-    const held = briefRecs(p, { ...mine, ace: 'a', ctor: 'y' });
+    const held = briefRecs(pf, { ...full, ace: 'a', ctor: 'y' });
     expect(held.find((r) => r.kind === 'ACE')?.tag).toBe('HOLD');
     expect(held.find((r) => r.kind === 'TEAM')?.title).toBe('Keep Y');
   });
@@ -81,8 +86,8 @@ describe('pit wall lineup logic', () => {
     expect(applySwap(mine, 'b:c')).toEqual({ drivers: ['a', 'c'], ctor: 'x', ace: 'c' });
     expect(applySwap(mine, 'CTOR:y').ctor).toBe('y');
     expect(applySwap(mine, 'garbage')).toBe(mine);
-    expect(topPickRec(p, mine, 'b')).toMatchObject({ kind: 'TOP PICK', act: 'b:c', good: true });
-    expect(topPickRec(p, { ...mine, drivers: ['a', 'c'], ace: 'c' }, 'c')).toMatchObject({ kind: 'BEST ALTERNATIVE', tag: 'HOLD' });
+    expect(topPickRec(pf, full, 'b')).toMatchObject({ kind: 'TOP PICK', act: 'b:c', good: true });
+    expect(topPickRec(pf, { ...full, drivers: ['a', 'c', 'h1', 'h2', 'h3'], ace: 'c' }, 'c')).toMatchObject({ kind: 'BEST ALTERNATIVE', tag: 'HOLD' });
   });
 });
 
@@ -182,25 +187,25 @@ describe('the purse: a real bank, and drivers the game will not sell back', () =
   it('offers what the real bank can buy, not what the payload budget implies', () => {
     expect(swapPool(p, mine, 'a').map((o) => o.e.id)).toEqual(['c', 'e']);              // ≤ 100 over a's price
     expect(swapPool(p, mine, 'a', real).map((o) => o.e.id)).toEqual(['d', 'c', 'e']);   // d at 300 now fits
-    expect(swapRecs(p, mine, real).some((x) => x.in === 'd')).toBe(true);
-    expect(swapRecs(p, mine).some((x) => x.in === 'd')).toBe(false);
+    expect(swapRecs(pf, full, real).some((x) => x.in === 'd')).toBe(true);
+    expect(swapRecs(pf, full).some((x) => x.in === 'd')).toBe(false);
   });
 
   it('never suggests buying back a held driver, not even as the alternative on a risk warning', () => {
     // b is the risky pick (dnf 18); the nearest alternative by price is c, which is held back
     const locked = { room: 433, unavailable: new Set(['c', 'd']) };
-    const risk = briefRecs(p, mine, locked).find((r) => r.kind === 'RISK');
+    const risk = briefRecs(pf, full, locked).find((r) => r.kind === 'RISK');
     expect(risk).toBeDefined();
     expect(locked.unavailable.has(risk!.b)).toBe(false);
-    expect(briefRecs(p, mine, locked).every((r) => !locked.unavailable.has(r.b))).toBe(true);
+    expect(briefRecs(pf, full, locked).every((r) => !locked.unavailable.has(r.b))).toBe(true);
   });
 
   it('never offers a driver the game is holding back, however affordable', () => {
     const locked = { room: 433, unavailable: new Set(['d']) };
     expect(swapPool(p, mine, 'a', locked).map((o) => o.e.id)).toEqual(['c', 'e']);
-    expect(swapRecs(p, mine, locked).some((x) => x.in === 'd')).toBe(false);
-    expect(briefRecs(p, mine, locked).some((r) => r.b === 'd')).toBe(false);
-    expect(topPickRec(p, mine, 'a', locked)?.b).not.toBe('d');
+    expect(swapRecs(pf, full, locked).some((x) => x.in === 'd')).toBe(false);
+    expect(briefRecs(pf, full, locked).some((r) => r.b === 'd')).toBe(false);
+    expect(topPickRec(pf, full, 'a', locked)?.b).not.toBe('d');
   });
 
   it('falls back to the payload budget when there is no real team', () => {

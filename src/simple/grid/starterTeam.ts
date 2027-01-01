@@ -7,8 +7,11 @@
  * (F-195), so the best team is the one that puts the bank to work, with no seat thrown away and no
  * star eating the rest. A constructor is priced at the average of its two drivers and scores the
  * sum of both, so it counts double, and the best pick the Ace line allows counts twice.
+ * Like all advice it puts at most two picks on one team (F-222).
  */
-export interface StarterEntry { id: string; price: number }
+import { teamHasRoom } from '../../pitwall/strategies';
+
+export interface StarterEntry { id: string; price: number; team: string }
 export interface StarterTeam { driverIds: string[]; constructorId: string; cost: number }
 
 /** A pick's price, driver or constructor, must sit within these shares of an even split of the bank. */
@@ -37,10 +40,11 @@ export function starterTeams(drivers: StarterEntry[], constructors: StarterEntry
   const cheapestCtor = ctors[ctors.length - 1].price;
   const walk = (from: number, cost: number, ace: number) => {
     if (cost + cheapestCtor > bank) return;
+    const teams = pick.map((p) => p.team);
     if (pick.length === seats) {
       let best: { c: StarterEntry; worth: number } | null = null;
       for (const c of ctors) {
-        if (cost + c.price > bank) continue;
+        if (cost + c.price > bank || !teamHasRoom(teams, c.team)) continue;
         const worth = cost + c.price * 2 + Math.max(ace, c.price <= aceLine ? c.price * 2 : 0);
         if (!best || worth > best.worth) best = { c, worth };
       }
@@ -49,6 +53,7 @@ export function starterTeams(drivers: StarterEntry[], constructors: StarterEntry
     }
     for (let i = from; i <= pool.length - (seats - pick.length); i++) {
       const d = pool[i];
+      if (!teamHasRoom(teams, d.team)) continue;
       pick.push(d);
       walk(i + 1, cost + d.price, d.price <= aceLine ? Math.max(ace, d.price) : ace);
       pick.pop();

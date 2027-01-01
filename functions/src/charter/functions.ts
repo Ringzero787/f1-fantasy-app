@@ -25,6 +25,7 @@ import { isApproved, wantsRankUpReminder } from './membership';
 import { approve, giveRankUp as giveRankUpTx, recomputeSearchPoints, Refused, syncCharterMember } from './memberStore';
 import { approvedMail, charteredMail, cleanText, recipient, rankUpMail, requestMail, scoredMail, sendOnce, takeDailySlot, type Transport } from './mail';
 import { isUsableLeagueId } from '../utils/leagueId';
+import { publicNameOf } from '../users/profileNames';
 
 /** Join-request emails one owner can receive per league per day; requests past it still show in the app. */
 const REQUEST_MAIL_DAILY_CAP = 25;
@@ -66,7 +67,7 @@ export const onMemberWritten = onDocumentWritten(
       && !(await db.collection('mail_log').doc(requestKey).get()).exists
       && await takeDailySlot(db, `request_${leagueId}`, REQUEST_MAIL_DAILY_CAP)) {
       const owner = await recipient(db, league.ownerId);
-      await sendOnce(db, t, requestKey, owner.email, requestMail(cleanText(after?.displayName, 'A player'), name, code));
+      await sendOnce(db, t, requestKey, owner.email, requestMail(cleanText(await publicNameOf(db, memberId, leagueId), 'A player'), name, code));
     }
     if (welcome) {
       const player = await recipient(db, memberId);

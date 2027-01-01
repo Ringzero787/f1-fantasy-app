@@ -5,8 +5,6 @@ import { usePathname, router } from 'expo-router';
 import { COLORS, SPACING } from '../config/constants';
 import { useTheme } from '../hooks/useTheme';
 import { useAuthStore } from '../store/auth.store';
-import { useLeagueStore } from '../store/league.store';
-import { useChatStore } from '../store/chat.store';
 import { SIDE_RAIL_WIDTH } from '../hooks/useLayout';
 
 interface NavItem {
@@ -21,9 +19,6 @@ export function SideRail() {
   const pathname = usePathname();
   const isDemoMode = useAuthStore((s) => s.isDemoMode);
   const isAdmin = useAuthStore((s) => s.isAdmin);
-  const leagues = useLeagueStore((s) => s.leagues);
-  const hasLeagues = leagues.length > 0;
-  const totalUnread = useChatStore((s) => s.totalUnread);
 
   const items: NavItem[] = [
     { route: '/(tabs)', icon: 'home', matchPrefix: '/(tabs)' },
@@ -32,16 +27,6 @@ export function SideRail() {
     { route: '/(tabs)/leagues', icon: 'trophy', matchPrefix: '/leagues' },
     { route: '/(tabs)/calendar', icon: 'calendar', matchPrefix: '/calendar' },
   ];
-
-  // Chat: show when user has leagues (non-admins, or demo mode where both admin + chat show)
-  if ((!isAdmin || isDemoMode) && hasLeagues) {
-    items.push({
-      route: '/(tabs)/chat',
-      icon: 'chatbubbles',
-      matchPrefix: '/chat',
-      badge: totalUnread > 0 ? totalUnread : undefined,
-    });
-  }
 
   // Admin: only for admins or demo mode
   if (isAdmin || isDemoMode) {

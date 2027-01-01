@@ -1,4 +1,5 @@
 import * as admin from 'firebase-admin';
+import { isApproved } from '../charter/membership';
 
 const db = admin.firestore();
 
@@ -102,8 +103,16 @@ export async function sendPushToUsers(
   }
 }
 
+/** F-223: who gets a league's messages. A member awaiting approval is not in the league yet and gets none. */
+export function leagueRecipients(members: Array<{ userId?: unknown; status?: unknown }>, excludeUserId?: string): string[] {
+  return members
+    .filter((m) => isApproved(m) && m.userId !== excludeUserId)
+    .map((m) => m.userId)
+    .filter((id): id is string => typeof id === 'string' && id.length > 0);
+}
+
 /**
- * Send push to all members of a league
+ * Send push to the approved members of a league, with the in-app copy
  */
 export async function sendPushToLeague(
   leagueId: string,
@@ -118,9 +127,7 @@ export async function sendPushToLeague(
     .collection('members')
     .get();
 
-  const userIds = membersSnap.docs
-    .map((doc) => doc.data().userId as string)
-    .filter((id) => id !== excludeUserId);
+  const userIds = leagueRecipients(membersSnap.docs.map((doc) => doc.data()), excludeUserId);
 
   await sendPushToUsers(userIds, title, body, data);
 }

@@ -45,7 +45,7 @@ export function GridLeagueManager({ initialStep = 'none', joinCode, leagueId: ro
   const user = useAuthStore((s) => s.user);
   const isDemoMode = useAuthStore((s) => s.isDemoMode);
   const userId = user?.id ?? '';
-  const userName = user?.displayName ?? 'Player';
+  const userName = user?.displayName ?? '';
   const { team, assignTeamToLeague, syncToFirebase } = useSimpleTeam();
   const leagues = useLeagueStore((s) => s.leagues);
   const members = useLeagueStore((s) => s.members);
@@ -103,12 +103,12 @@ export function GridLeagueManager({ initialStep = 'none', joinCode, leagueId: ro
     if (c.length < MIN_CODE) return;
     setBusy(true); setError(null);
     try {
-      await joinByCodeAndAttach(c, userId, userName, attachTeam);
+      await joinByCodeAndAttach(c, userId, userName, team?.id, attachTeam);
       setCode('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not join that league.');
     } finally { setBusy(false); }
-  }, [code, userId, userName, attachTeam]);
+  }, [code, userId, userName, team?.id, attachTeam]);
 
   const doCreate = useCallback(async () => {
     const n = name.trim();

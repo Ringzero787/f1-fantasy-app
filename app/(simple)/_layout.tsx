@@ -6,6 +6,8 @@ import { Loading } from '../../src/components/Loading';
 import { SHOWCASE_ENABLED } from '../../src/simple/grid/showcaseData';
 import { applyShowcase } from '../../src/simple/grid/showcase';
 import { GridCharterCeremonyHost } from '../../src/simple/grid/GridCharter';
+import { GridProfileNamePrompt } from '../../src/simple/grid/GridProfileNamePrompt';
+import { usePushNotifications } from '../../src/simple/hooks/usePushNotifications';
 
 // Grid navigation: two tabs live in `index`; Picker, Profile, League Manager
 // and member team views are real pushed screens with native transitions.
@@ -14,6 +16,7 @@ import { GridCharterCeremonyHost } from '../../src/simple/grid/GridCharter';
 export default function SimpleLayout() {
   const { colors } = useSimpleTheme();
   const { isAuthenticated, authReady, isDemoMode } = useAuth();
+  usePushNotifications();
 
   // Store-screenshot builds only (never a release build): fill demo mode once its stores have reset.
   React.useEffect(() => {
@@ -48,6 +51,7 @@ export default function SimpleLayout() {
     </Stack>
     {/* F-175: the owner's "{LEAGUE} IS CHARTERED" ceremony, wherever the purchase finished */}
     <GridCharterCeremonyHost />
+    <GridProfileNamePrompt />
     </>
   );
 }

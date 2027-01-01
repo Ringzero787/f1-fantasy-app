@@ -175,10 +175,9 @@ test('a pending member reads (so released clients can detect pending) but has no
   await assertFails(addDoc(collection(d, 'leagues', 'L1', 'invites'), { email: 'x@example.com', status: 'pending', sentBy: ALICE, createdAt: 'now' }));
 });
 
-test('approved members chat and invite (both invite shapes released clients send); count cannot pass capacity', async () => {
+test('approved members invite (both invite shapes released clients send); count cannot pass capacity', async () => {
   await seedLeague('L1', { maxMembers: 2, memberCount: 2 }); await seedMember('L1', ALICE);
   const d = db(ALICE);
-  await assertSucceeds(addDoc(collection(d, 'leagues', 'L1', 'messages'), { senderId: ALICE, text: 'hi' }));
   await assertSucceeds(addDoc(collection(d, 'leagues', 'L1', 'invites'), { email: 'x@example.com', status: 'pending', sentBy: ALICE, createdAt: 'now' }));
   await assertSucceeds(addDoc(collection(d, 'leagues', 'L1', 'invites'), { email: 'y@example.com', status: 'pending', createdAt: serverTimestamp(), expiresAt: new Date() }));
   // one slot of slack for a released client racing the server recount at the last free slot, no more
@@ -727,6 +726,71 @@ test('pending members read no league content; approved members do; team and noti
   await assertFails(getDocs(collection(db(ALICE), 'notifications')));
 });
 
+// F-223: league chat is retired and announcements take no replies. What is stored stays readable, and
+// a sender can still take their own message down; released apps show a refusal and carry on.
+test('F-223: nobody writes chat or replies; stored chat stays readable; only the owner announces', async () => {
+  await seedLeague(); await seedMember('L1', ALICE); await seedMember('L1', BOB);
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'leagues', 'L1', 'messages', 'm1'), { senderId: ALICE, text: 'hi', reactions: {} });
+  });
+  const msg = (uid) => doc(db(uid), 'leagues', 'L1', 'messages', 'm1');
+  for (const uid of [ALICE, OWNER]) await assertFails(addDoc(collection(db(uid), 'leagues', 'L1', 'messages'), { senderId: uid, text: 'hi' }));
+  await assertSucceeds(getDoc(msg(BOB)));
+  await assertFails(updateDoc(msg(ALICE), { text: 'edited', editedAt: serverTimestamp() }));
+  await assertFails(updateDoc(msg(BOB), { reactions: { a: [BOB] } }));
+  await assertFails(updateDoc(msg(BOB), { isDeleted: true }));
+  await assertSucceeds(updateDoc(msg(ALICE), { isDeleted: true }));
+  await assertSucceeds(setDoc(doc(db(ALICE), 'leagues', 'L1', 'chatReadReceipts', ALICE), { lastReadAt: serverTimestamp() })); // released apps still send it
+
+  const post = (uid) => setDoc(doc(db(uid), 'leagues', 'L1', 'announcements', `by-${uid}`), { leagueId: 'L1', leagueName: 'Paddock Pals', authorId: uid, authorName: 'Olive', message: 'Lineups by Friday', isActive: true, replyCount: 0, createdAt: serverTimestamp() });
+  await assertSucceeds(post(OWNER));
+  await assertFails(post(ALICE));
+  await assertSucceeds(getDoc(doc(db(ALICE), 'leagues', 'L1', 'announcements', `by-${OWNER}`)));
+  for (const uid of [ALICE, OWNER]) await assertFails(setDoc(doc(db(uid), 'leagues', 'L1', 'announcements', `by-${OWNER}`, 'replies', uid), { userId: uid, message: 'ok' }));
+});
+
+test('F-223: an announcement has the fields released apps send, at most 500 characters, and can then only be taken down', async () => {
+  await seedLeague();
+  const d = db(OWNER);
+  const ref = (id) => doc(d, 'leagues', 'L1', 'announcements', id);
+  const good = { leagueId: 'L1', leagueName: 'Paddock Pals', authorId: OWNER, authorName: 'Olive', message: 'x'.repeat(500), isActive: true, replyCount: 0, createdAt: serverTimestamp() };
+  const { message, ...noMessage } = good;
+  const bad = [noMessage, ...[{ message: 'x'.repeat(501) }, { message: '' }, { message: { a: 1 } }, { leagueName: 7 }, { leagueName: 'x'.repeat(201) }, { authorName: null }, { authorId: ALICE }, { leagueId: 'L2' },
+    { isActive: 'yes' }, { replyCount: 9 }, { createdAt: new Date(0) }, { link: 'https://example.com' }].map((c) => ({ ...good, ...c }))];
+  for (const [i, b] of bad.entries()) await assertFails(setDoc(ref(`bad${i}`), b));
+  await assertSucceeds(setDoc(ref('a1'), good));
+  await assertFails(updateDoc(ref('a1'), { message: 'something else' }));
+  await assertFails(updateDoc(ref('a1'), { isActive: false, message: 'something else' }));
+  // the app replaces one with the next in a single batch; a refused new one leaves the old one up
+  const swap = (next) => { const b = writeBatch(d); b.update(ref('a1'), { isActive: false }); b.set(ref('a2'), next); return b.commit(); };
+  await assertFails(swap({ ...good, message: '' }));
+  assert.equal((await getDoc(ref('a1'))).data().isActive, true);
+  await assertSucceeds(swap(good));
+  await assertFails(updateDoc(ref('a1'), { isActive: true }));
+  await assertSucceeds(updateDoc(ref('a2'), { isActive: false })); // released apps take down on its own
+});
+
+// F-223: the league content that lives outside leagues/{id} had been left on the any-member check
+test('F-223: a pending member reads no round snapshots, locked calls or Pit Wall league document; approval opens them', async () => {
+  await seedLeague(); await seedMember('L1', ALICE); await seedMember('L1', BOB, { status: 'pending' });
+  const past = new Date(Date.now() - 3600e3);
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const a = ctx.firestore();
+    await setDoc(doc(a, 'fantasyTeams', 'tA'), { userId: ALICE, leagueId: 'L1', name: 'Alice Racing', drivers: [] });
+    await setDoc(doc(a, 'fantasyTeams', 'tA', 'raceSnapshots', 'r1'), { teamId: 'tA', userId: ALICE, leagueId: 'L1', raceId: 'r1' });
+    await setDoc(doc(a, 'moonshots', 'm1'), { userId: ALICE, leagueId: 'L1', status: 'CONFIRMED', lockAt: past });
+    await setDoc(doc(a, 'pw_leagues', 'L1_2027_1'), { leagueId: 'L1', ownership: {} });
+  });
+  const reads = (d) => [
+    () => getDoc(doc(d, 'fantasyTeams', 'tA', 'raceSnapshots', 'r1')),
+    () => getDoc(doc(d, 'moonshots', 'm1')),
+    () => getDoc(doc(d, 'pw_leagues', 'L1_2027_1')),
+  ];
+  for (const read of reads(db(BOB))) await assertFails(read());
+  await seedMember('L1', BOB, { status: 'approved' });
+  for (const who of [BOB, OWNER]) for (const read of reads(db(who)).filter((_, i) => who === BOB || i !== 1)) await assertSucceeds(read());
+});
+
 // The admin page (admin.humannpc.com) reads these collections whole, as an account with the admin
 // claim. The team list was refused from F-112 until the admin check moved to the front of its rule.
 test('F-112: an admin reads the whole users and fantasyTeams collections; a player still cannot', async () => {
@@ -1082,15 +1146,6 @@ test('F-118 create: a client cannot create a team carrying an ace window', async
   }));
 });
 
-test('chat: a 4001-char message is refused; the sender cannot rewrite senderId', async () => {
-  await seedLeague(); await seedMember('L1', ALICE);
-  const d = db(ALICE);
-  await assertFails(addDoc(collection(d, 'leagues', 'L1', 'messages'), { senderId: ALICE, text: 'x'.repeat(4001) }));
-  await assertSucceeds(setDoc(doc(d, 'leagues', 'L1', 'messages', 'm1'), { senderId: ALICE, text: 'hi', reactions: {} }));
-  await assertFails(updateDoc(doc(d, 'leagues', 'L1', 'messages', 'm1'), { senderId: BOB }));
-  await assertSucceeds(updateDoc(doc(d, 'leagues', 'L1', 'messages', 'm1'), { isDeleted: true }));
-});
-
 test('errorLogs: a 2001-char message is refused; a normal report still writes', async () => {
   await assertSucceeds(addDoc(collection(db(ALICE), 'errorLogs'), { message: 'boom', severity: 'error' }));
   await assertFails(addDoc(collection(db(ALICE), 'errorLogs'), { message: 'x'.repeat(2001) }));
@@ -1315,4 +1370,34 @@ test('F-175: joining a chartered league is always a pending request, even with a
   // after expiry the league's own setting rules again
   await seedLeague('J2', { isPublic: true, charter: LIVE_CHARTER(Date.now() - 1000) });
   await assertSucceeds(setDoc(doc(db(BOB), 'leagues', 'J2', 'members', BOB), joinMember('J2', BOB, 'approved')));
+});
+
+// ── F-221: profile names ───────────────────────────────────────────────────
+test('F-221: a client cannot set or remove a profile name, rename a league owner, or read who holds a name', async () => {
+  await seedLeague();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'users', ALICE), { displayName: 'Apex', profileName: 'Apex' });
+    await setDoc(doc(ctx.firestore(), 'profileNames', 'k1'), { uid: ALICE, name: 'Apex' });
+  });
+  const a = db(ALICE);
+  await assertFails(updateDoc(doc(a, 'users', ALICE), { profileName: 'Somebody Else' }));
+  await assertFails(updateDoc(doc(a, 'users', ALICE), { profileName: deleteField() }));
+  await assertFails(setDoc(doc(db(BOB), 'users', BOB), { displayName: 'Bob', profileName: 'Bob' }));
+  await assertFails(getDoc(doc(a, 'profileNames', 'k1')));
+  await assertFails(setDoc(doc(a, 'profileNames', 'k2'), { uid: ALICE, name: 'Two' }));
+  await assertFails(deleteDoc(doc(a, 'profileNames', 'k1')));
+  await assertFails(updateDoc(doc(db(OWNER), 'leagues', 'L1'), { ownerName: 'Real Name' }));
+  await assertFails(getDoc(doc(db(BOB), 'users', ALICE)));   // the private name stays the player's own
+});
+
+test('F-221: a released app still signs in, renames itself, creates and joins with its own displayName', async () => {
+  await seedLeague();
+  const d = db(ALICE);
+  await assertSucceeds(setDoc(doc(d, 'users', ALICE), { email: 'a@example.com', displayName: 'Ada Quill', createdAt: serverTimestamp(), updatedAt: serverTimestamp(), settings: { notifications: true, darkMode: false } }));
+  await assertSucceeds(setDoc(doc(d, 'leagues', 'L1', 'members', ALICE), { ...joinMember('L1', ALICE), displayName: 'Ada Quill' }));
+  await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'users', ALICE), { profileName: 'Apex', displayName: 'Apex' }));
+  await assertSucceeds(updateDoc(doc(d, 'users', ALICE), { displayName: 'Ada Quill', updatedAt: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(d, 'users', ALICE), { lastOpenAt: serverTimestamp() }, { merge: true }));
+  // the new app joins before a name is chosen
+  await assertSucceeds(setDoc(doc(db(BOB), 'leagues', 'L1', 'members', BOB), { ...joinMember('L1', BOB), displayName: '' }));
 });

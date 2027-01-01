@@ -15,7 +15,7 @@
  * and defeat the point of the feature.
  */
 import { onRequest, onCall, HttpsError } from 'firebase-functions/v2/https';
-import { isSha256Hex, looksLikeJwt, appleDisplayName, appleDeepLink } from './handoffGuards';
+import { isSha256Hex, looksLikeJwt, appleDeepLink } from './handoffGuards';
 import { CLAIM_LIMIT, FILE_LIMIT, claimHandoff, fileHandoff, takeAuthRateSlot, underGlobalCeiling } from './handoffStore';
 import { ipKey } from '../pitwall/handoffCore';
 import { callerIp } from './callerIp';
@@ -81,8 +81,6 @@ export const appleAuthRedirect = onRequest({ cors: false, maxInstances: 10 }, as
     ticket = await fileHandoff(state, {
       provider: 'apple',
       credential: src.id_token,
-      // Apple sends the chosen name once, on the very first consent, and never again.
-      displayName: appleDisplayName(src.user),
     }, now);
     if (!ticket) {
       bounce(res, appleDeepLink(state, 'replayed'));
@@ -125,5 +123,5 @@ export const claimAppleSignIn = onCall({ maxInstances: 10 }, async (request) => 
     throw new HttpsError('internal', 'Sign-in could not be completed.');
   }
 
-  return { idToken: claimed.record.credential, displayName: claimed.record.displayName ?? null };
+  return { idToken: claimed.record.credential, displayName: null };
 });
