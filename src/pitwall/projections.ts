@@ -66,6 +66,8 @@ export interface ProjectionSet {
   byId: Record<string, Projection>;
   /** the rounds `fit` lines up with, so a fit score can be labelled */
   rounds: string[];
+  /** F-222: scored races of the season being projected; null when the document does not say */
+  ownRaces?: number | null;
 }
 
 const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -120,5 +122,6 @@ export function toProjectionSet(raw: Record<string, unknown> | null | undefined)
   const rounds = Array.isArray(raw.rounds)
     ? raw.rounds.map((r) => (r && typeof r === 'object' ? String((r as Record<string, unknown>).name ?? '') : String(r ?? ''))).filter(Boolean)
     : [];
-  return { round, asOf: typeof raw.asOf === 'string' ? raw.asOf : '', byId, rounds };
+  const own = raw.basis && typeof raw.basis === 'object' ? (raw.basis as Record<string, unknown>).races : null;
+  return { round, asOf: typeof raw.asOf === 'string' ? raw.asOf : '', byId, rounds, ownRaces: typeof own === 'number' && Number.isFinite(own) ? own : null };
 }

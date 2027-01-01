@@ -138,15 +138,17 @@ export function StoreProvider({ noTeam = false, payload, lineup, real, pass = NO
    */
   const plan = useMemo(() => (real ? planSave(real.team, ui.lineup, real.market, CONTRACT_LENGTH, real.completedRaces) : null), [real, ui.lineup]);
   const purse: Purse = useMemo(() => {
-    if (!real || !plan) return purseOf(payload, ui.lineup);
+    const before = new Set([...ui.saved.drivers, ui.saved.ctor]);
+    const picked = new Set([...[...ui.lineup.drivers, ui.lineup.ctor].filter((id) => id && !before.has(id)), ...ui.done.map((d) => d.in)]);
+    if (!real || !plan) return { ...purseOf(payload, ui.lineup), picked };
     const unavailable = new Set<string>();
     for (const [id, until] of Object.entries(real.team.driverLockouts ?? {})) if (typeof until === 'number' && until > real.completedRaces) unavailable.add(id);
     // F-169/F-189: sold this window after six in a row — the server refuses the re-buy
     for (const id of Object.keys(real.team.driverStreaks ?? {})) if (priorStreak(real.team.driverStreaks, id, real.completedRaces) >= MAX_IN_A_ROW) unavailable.add(id);
     // A blocked plan stopped partway through its steps, so its running total is not a bank anyone
     // has: fall back to the last one the game agreed with.
-    return { room: plan.blocked ? real.team.budget : plan.bankAfter, unavailable };
-  }, [real, payload, ui.lineup, plan]);
+    return { room: plan.blocked ? real.team.budget : plan.bankAfter, unavailable, picked };
+  }, [real, payload, ui.lineup, ui.saved, ui.done, plan]);
 
   // The reader's wire history: seeded from the server, changed here, and handed back to be saved.
   // Seeded from the server (and emptied on sign-out, so the next reader never inherits a history).

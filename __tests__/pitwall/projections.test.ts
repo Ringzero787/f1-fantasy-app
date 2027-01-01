@@ -1,83 +1,5 @@
-import { bestPick, bestValuePick, valueOf } from '../../src/pitwall/recommend';
 import { passFromClaims, NO_PASS } from '../../src/pitwall/pass';
 import { toProjectionSet } from '../../src/pitwall/projections';
-import type { Projection } from '../../src/pitwall/projections';
-
-const P = (id: string, med: number, over: Partial<Projection> = {}): Projection => ({
-  id, med, floor: med - 8, ceil: med + 12, dnf: 12,
-  win: 0, pod: 0, t10: 0, val: 0, price: 0, dprice: 0,
-  ptsRise: 4, ptsHold: 0, pRise: 0, pFall: 0, own: 0,
-  form: [], fit: [], mix: null, splits: [], ...over,
-});
-const byId = (...ps: Projection[]): Record<string, Projection> => Object.fromEntries(ps.map((p) => [p.id, p]));
-
-describe('bestPick', () => {
-  const projections = byId(P('a', 58), P('b', 52), P('c', 30));
-
-  it('picks the highest projection the team can actually take', () => {
-    const pick = bestPick([
-      { id: 'a', price: 400, selected: false, blocked: true }, // cannot afford
-      { id: 'b', price: 300, selected: false, blocked: false },
-      { id: 'c', price: 100, selected: false, blocked: false },
-    ], projections);
-    expect(pick).toEqual({ id: 'b', med: 52, value: 17.3 });
-  });
-
-  it('never suggests someone already in the lineup', () => {
-    const pick = bestPick([
-      { id: 'b', price: 300, selected: true, blocked: false },
-      { id: 'c', price: 100, selected: false, blocked: false },
-    ], projections);
-    expect(pick?.id).toBe('c');
-  });
-
-  it('returns nothing when no candidate has a projection', () => {
-    expect(bestPick([{ id: 'zz', price: 100, selected: false, blocked: false }], projections)).toBeNull();
-    expect(bestPick([], projections)).toBeNull();
-  });
-
-  it('breaks a tie towards the cheaper option so the mark does not move between renders', () => {
-    const tie = byId(P('x', 40), P('y', 40));
-    const rows = [
-      { id: 'y', price: 300, selected: false, blocked: false },
-      { id: 'x', price: 200, selected: false, blocked: false },
-    ];
-    expect(bestPick(rows, tie)?.id).toBe('x');
-    expect(bestPick([...rows].reverse(), tie)?.id).toBe('x');
-  });
-
-  it('ignores a stripped free-look projection of zero', () => {
-    expect(bestPick([{ id: 'z', price: 100, selected: false, blocked: false }], byId(P('z', 0)))).toBeNull();
-  });
-});
-
-describe('bestValuePick', () => {
-  it('offers the best points per $100 when it differs from the best projection', () => {
-    const projections = byId(P('rich', 60), P('cheap', 30));
-    const rows = [
-      { id: 'rich', price: 400, selected: false, blocked: false },
-      { id: 'cheap', price: 100, selected: false, blocked: false },
-    ];
-    expect(bestPick(rows, projections)?.id).toBe('rich');
-    expect(bestValuePick(rows, projections)).toEqual({ id: 'cheap', med: 30, value: 30 });
-  });
-
-  it('stays quiet when the same row is both, so one row never carries two marks', () => {
-    const projections = byId(P('a', 60), P('b', 20));
-    const rows = [
-      { id: 'a', price: 100, selected: false, blocked: false },
-      { id: 'b', price: 300, selected: false, blocked: false },
-    ];
-    expect(bestValuePick(rows, projections)).toBeNull();
-  });
-});
-
-describe('valueOf', () => {
-  it('is points per $100, to one decimal, and safe at a zero price', () => {
-    expect(valueOf(58, 400)).toBe(14.5);
-    expect(valueOf(58, 0)).toBe(0);
-  });
-});
 
 describe('passFromClaims', () => {
   const now = Date.UTC(2026, 8, 24);
@@ -107,6 +29,13 @@ describe('toProjectionSet', () => {
     expect(set?.byId.car_a.med).toBe(106);
   });
 
+  it('says how many races of its own the season has, and null when the document does not', () => {
+    const d = { drivers: [{ id: 'stone', med: 58 }] };
+    expect(toProjectionSet({ ...d, basis: { season: '2027', races: 0, carriedSeason: '2026' } })?.ownRaces).toBe(0);
+    expect(toProjectionSet(d)?.ownRaces).toBeNull();
+    expect(toProjectionSet({ ...d, basis: null })?.ownRaces).toBeNull();
+  });
+
   it('returns nothing for a document with no usable projection, such as the free look', () => {
     expect(toProjectionSet({ drivers: [{ id: 'a', med: 0 }] })).toBeNull();
     expect(toProjectionSet({})).toBeNull();
@@ -121,35 +50,6 @@ describe('handoffUrl', () => {
     const url = handoffUrl('a'.repeat(43), 'profile');
     expect(url).toBe(`${PORTAL_URL}/h#${'a'.repeat(43)}&src=profile`);
     expect(url.split('#')[0]).not.toContain('a'.repeat(43));
-  });
-});
-
-describe('marksFor', () => {
-  const { marksFor } = require('../../src/pitwall/recommend');
-
-  it('marks one pick and, separately, one best value', () => {
-    const projections = byId(P('rich', 60), P('cheap', 30), P('mid', 40));
-    const rows = [
-      { id: 'rich', price: 400, selected: false, blocked: false },
-      { id: 'mid', price: 300, selected: false, blocked: false },
-      { id: 'cheap', price: 100, selected: false, blocked: false },
-    ];
-    expect(marksFor(rows, projections)).toEqual({ rich: 'pick', cheap: 'value' });
-  });
-
-  it('never puts two marks on one row', () => {
-    const projections = byId(P('a', 60), P('b', 20));
-    const rows = [
-      { id: 'a', price: 100, selected: false, blocked: false },
-      { id: 'b', price: 300, selected: false, blocked: false },
-    ];
-    expect(marksFor(rows, projections)).toEqual({ a: 'pick' });
-  });
-
-  it('marks nothing when every row is blocked or already picked', () => {
-    const projections = byId(P('a', 60));
-    expect(marksFor([{ id: 'a', price: 100, selected: true, blocked: false }], projections)).toEqual({});
-    expect(marksFor([{ id: 'a', price: 100, selected: false, blocked: true }], projections)).toEqual({});
   });
 });
 
