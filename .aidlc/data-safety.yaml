@@ -7,7 +7,7 @@ data_types:
   - { type: email, category: personal_info, purpose: account, shared: false, optional: false, notes: "Google, Apple or Login with Amazon sign-in; Amazon is on the Android and Amazon builds only, not iOS (F-091). Demo and tester accounts sign in with an email address and password through a hidden form (F-205)" }
   - { type: name, category: personal_info, purpose: account, shared: false, optional: true, notes: "display name / call sign" }
   - { type: user_ids, category: personal_info, purpose: account, shared: false, optional: false }
-  - { type: user_generated_content, category: app_activity, purpose: app_functionality, shared: false, optional: true, notes: "teams, picks, league chat (Undercut)" }
+  - { type: user_generated_content, category: app_activity, purpose: app_functionality, shared: false, optional: true, notes: "teams, picks, league announcements; older stored league chat (Undercut)" }
   - { type: device_or_push_token, category: device_ids, purpose: push_notifications, shared: false, optional: true }
   - { type: crash_logs, category: app_info_performance, purpose: reliability, shared: false, optional: false }
   - { type: diagnostics, category: app_info_performance, purpose: analytics, shared: false, optional: false, notes: "Undercut (F-183): app version and platform on each lineup save, in server logs only, to see which builds are saving; already listed in public/privacy.html" }

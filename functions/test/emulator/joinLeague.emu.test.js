@@ -109,3 +109,35 @@ test('a second team of the player already in that league keeps its place', async
   assert.equal((await join('ann', { teamId: 'T' })).teamLinked, false);
   assert.equal((await get('fantasyTeams/T')).leagueId, null);
 });
+
+test('a team in a league its player is still in is not moved, waiting there or approved', async () => {
+  await league({ settings: { requireApproval: true } });
+  await db.doc('leagues/LA').set({ name: 'Apex Club', ownerId: 'zed' });
+  await team('T', 'ann', 'LA');
+  for (const status of ['approved', 'pending']) {
+    await db.doc('leagues/LA/members/ann').set({ userId: 'ann', status });
+    await refused(join('ann', { teamId: 'T' }), 'failed-precondition', 'Your team is in another league. Leave that league first.');
+  }
+  assert.equal((await get('fantasyTeams/T')).leagueId, 'LA');
+  assert.deepEqual(await memberIds(), ['owner']);
+});
+
+test('a league id left over from a removal, a deleted league or a bad write does not hold the team', async () => {
+  await league({ maxMembers: 10 });
+  await db.doc('leagues/LA').set({ name: 'Apex Club' });                 // ann was removed from it
+  await db.doc('leagues/GONE/members/ben').set({ userId: 'ben' });       // the league itself is deleted
+  for (const [uid, from] of [['ann', 'LA'], ['ben', 'GONE'], ['cat', 'a/b'], ['dan', '__x__']]) {
+    await team(`T-${uid}`, uid, from);
+    assert.equal((await join(uid, { teamId: `T-${uid}` })).teamLinked, true, from);
+    assert.equal((await get(`fantasyTeams/T-${uid}`)).leagueId, 'L1');
+  }
+});
+
+test('a member with one team in the league is told so when asking with another, or with none, even just after joining', async () => {
+  await team('T', 'ann'); await team('T2', 'ann');
+  const first = await join('ann', { teamId: 'T' });
+  await refused(join('ann', { teamId: 'T2' }), 'already-exists', 'Already a member of this league');
+  await refused(join('ann'), 'already-exists', 'Already a member of this league');
+  assert.equal((await get('fantasyTeams/T2')).leagueId, null);
+  assert.deepEqual(await join('ann', { teamId: 'T' }), first); // the lost-answer repeat still works
+});

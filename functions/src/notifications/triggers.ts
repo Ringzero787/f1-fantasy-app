@@ -69,7 +69,7 @@ export const onAnnouncementCreated = onDocumentCreated(
     const leagueId = event.params.leagueId;
     await stampName(event.data!, 'authorName', data.authorId, leagueId);
     if (!data.isActive) return;
-    const leagueName = data.leagueName || 'Your league';
+    const leagueName = (await db.doc(`leagues/${leagueId}`).get()).data()?.name || 'Your league'; // F-223: not the name the phone sent
     const message = (data.message as string) || '';
     const preview = message.length > 80 ? message.slice(0, 80) + '...' : message;
 

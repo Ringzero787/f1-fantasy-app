@@ -3,7 +3,7 @@ import {
   doc,
   getDocs,
   updateDoc,
-  addDoc,
+  writeBatch,
   query,
   where,
   orderBy,
@@ -15,7 +15,8 @@ import type { LeagueAnnouncement, AnnouncementReply } from '../types';
 
 export const announcementService = {
   /**
-   * Post a new announcement. Deactivates any current active announcement first.
+   * Post a new announcement in place of the current one: both writes or neither, so a failure
+   * leaves the old one up.
    */
   async postAnnouncement(
     leagueId: string,
@@ -24,14 +25,12 @@ export const announcementService = {
     authorName: string,
     message: string
   ): Promise<LeagueAnnouncement> {
-    // Deactivate current active announcement
-    const active = await this.getActiveAnnouncement(leagueId);
-    if (active) {
-      await this.deactivateAnnouncement(leagueId, active.id);
-    }
-
     const announcementsRef = collection(db, 'leagues', leagueId, 'announcements');
-    const docRef = await addDoc(announcementsRef, {
+    const active = await this.getActiveAnnouncement(leagueId);
+    const batch = writeBatch(db);
+    if (active) batch.update(doc(announcementsRef, active.id), { isActive: false });
+    const docRef = doc(announcementsRef);
+    batch.set(docRef, {
       leagueId,
       leagueName,
       authorId,
@@ -41,6 +40,7 @@ export const announcementService = {
       replyCount: 0,
       createdAt: serverTimestamp(),
     });
+    await batch.commit();
 
     return {
       id: docRef.id,

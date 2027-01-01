@@ -30,3 +30,16 @@ test('a pending member gets neither the push nor the in-app copy; approved and o
   const copies = (await db.collection('notifications').get()).docs.map((d) => d.data().userId);
   assert.deepEqual(copies.sort(), ['ann', 'old']);
 });
+
+test('the push is titled with the league\'s own name, not the one in the announcement', async (t) => {
+  await db.doc('leagues/L2').set({ name: 'Paddock Pals', ownerId: 'owner' });
+  await db.doc('leagues/L2/members/ann').set({ userId: 'ann', status: 'approved' });
+  await db.doc('users/ann').set({ pushToken: 'ExponentPushToken[ann]' });
+  const ref = db.doc('leagues/L2/announcements/a1');
+  await ref.set({ leagueId: 'L2', leagueName: 'You have won a prize', authorId: 'owner', authorName: 'Olive', message: 'Lineups by Friday', isActive: true });
+  const titles = [];
+  t.mock.method(global, 'fetch', async (_url, init) => { titles.push(JSON.parse(init.body).title); return { ok: true }; });
+  const { onAnnouncementCreated } = require('../../lib/notifications/triggers.js');
+  await onAnnouncementCreated.run({ data: await ref.get(), params: { leagueId: 'L2', announcementId: 'a1' } });
+  assert.deepEqual(titles, ['Paddock Pals']);
+});

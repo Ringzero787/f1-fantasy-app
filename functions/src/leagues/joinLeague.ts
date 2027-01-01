@@ -12,6 +12,7 @@ import * as admin from 'firebase-admin';
 import { warnIfNoAppCheck } from '../utils/appCheck';
 import { charterActive } from '../charter/charter';
 import { isApproved, memberLimit } from '../charter/membership';
+import { isUsableLeagueId } from '../utils/leagueId';
 import { chosenName } from '../users/profileNames';
 
 const db = admin.firestore();
@@ -45,20 +46,30 @@ export const joinLeagueSecure = functions.https.onCall(async (data, context): Pr
     // the whole list, so two players cannot both take the last place
     const members = await tx.get(leagueRef.collection('members'));
     const me = members.docs.find((d) => d.id === uid)?.data();
+    const teamHere = team?.data().leagueId === leagueRef.id;
     // one team per player per league
-    const hasTeamThere = mine.docs.some((d) => d.data().leagueId === leagueRef.id);
+    const otherTeamHere = mine.docs.some((d) => d.id !== teamId && d.data().leagueId === leagueRef.id);
+    // Moving a team out of a league its player is still in would leave that league a member with no
+    // team. An id left over from a league that is gone, or that removed the player, holds nothing.
+    const from = team?.data().leagueId;
+    let teamTaken = false;
+    if (from && !teamHere && isUsableLeagueId(from)) {
+      const [old, row] = await tx.getAll(db.doc(`leagues/${from}`), db.doc(`leagues/${from}/members/${uid}`));
+      teamTaken = old.exists && row.exists;
+    }
     const link = () => {
-      if (team && !hasTeamThere) tx.update(team.ref, { leagueId: leagueRef.id, updatedAt: admin.firestore.FieldValue.serverTimestamp() });
-      return !!team && (!hasTeamThere || team.data().leagueId === leagueRef.id);
+      if (team && !teamHere && !otherTeamHere) tx.update(team.ref, { leagueId: leagueRef.id, updatedAt: admin.firestore.FieldValue.serverTimestamp() });
+      return !!team && (teamHere || !otherTeamHere);
     };
 
     if (me) {
       // A repeat, or a join that stopped half-way in an older app, is finished rather than refused.
-      const teamFree = !!team && (!team.data().leagueId || team.data().leagueId === leagueRef.id);
       const joinedAt = typeof me.joinedAt?.toMillis === 'function' ? me.joinedAt.toMillis() : 0;
-      if (!teamFree && now - joinedAt > REPEAT_MS) throw new HttpsError('already-exists', 'Already a member of this league');
-      return { leagueId: leagueRef.id, status: isApproved(me) ? 'approved' : 'pending', teamLinked: teamFree && link() };
+      const unfinished = team ? teamHere || (!teamTaken && !otherTeamHere) : !otherTeamHere && now - joinedAt <= REPEAT_MS;
+      if (!unfinished) throw new HttpsError('already-exists', 'Already a member of this league');
+      return { leagueId: leagueRef.id, status: isApproved(me) ? 'approved' : 'pending', teamLinked: link() };
     }
+    if (teamTaken) throw new HttpsError('failed-precondition', 'Your team is in another league. Leave that league first.');
 
     const approved = members.docs.filter((d) => isApproved(d.data())).length;
     if (approved >= memberLimit(league, charterActive(league, now))) throw new HttpsError('failed-precondition', 'League is full');

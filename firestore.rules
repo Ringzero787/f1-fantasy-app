@@ -279,8 +279,22 @@ service cloud.firestore {
       // League announcements subcollection
       match /announcements/{announcementId} {
         allow read: if isAuthenticated() && (isApprovedLeagueMember(leagueId) || isLeagueOwner(leagueId));
-        allow create: if isAuthenticated() && isLeagueOwner(leagueId);
-        allow update: if isAuthenticated() && isLeagueOwner(leagueId);
+        // F-223: the fields every released app sends, and nothing else. After that it can only be taken
+        // down: an edit would change what members were notified of.
+        allow create: if isAuthenticated() && isLeagueOwner(leagueId)
+                      && request.resource.data.keys().hasOnly(['leagueId', 'leagueName', 'authorId', 'authorName', 'message', 'isActive', 'replyCount', 'createdAt'])
+                      && request.resource.data.leagueId == leagueId
+                      && request.resource.data.authorId == request.auth.uid
+                      && request.resource.data.leagueName is string && request.resource.data.leagueName.size() <= 200
+                      && request.resource.data.authorName is string && request.resource.data.authorName.size() <= 200
+                      && request.resource.data.message is string
+                      && request.resource.data.message.size() > 0 && request.resource.data.message.size() <= 500
+                      && request.resource.data.isActive == true
+                      && request.resource.data.replyCount == 0
+                      && request.resource.data.createdAt == request.time;
+        allow update: if isAuthenticated() && isLeagueOwner(leagueId)
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isActive'])
+                      && request.resource.data.isActive == false;
         allow delete: if isAuthenticated() && isLeagueOwner(leagueId);
 
         match /replies/{replyId} {

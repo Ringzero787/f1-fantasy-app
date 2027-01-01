@@ -742,11 +742,32 @@ test('F-223: nobody writes chat or replies; stored chat stays readable; only the
   await assertSucceeds(updateDoc(msg(ALICE), { isDeleted: true }));
   await assertSucceeds(setDoc(doc(db(ALICE), 'leagues', 'L1', 'chatReadReceipts', ALICE), { lastReadAt: serverTimestamp() })); // released apps still send it
 
-  const post = (uid) => setDoc(doc(db(uid), 'leagues', 'L1', 'announcements', `by-${uid}`), { leagueId: 'L1', authorId: uid, message: 'Lineups by Friday', isActive: true, replyCount: 0, createdAt: serverTimestamp() });
+  const post = (uid) => setDoc(doc(db(uid), 'leagues', 'L1', 'announcements', `by-${uid}`), { leagueId: 'L1', leagueName: 'Paddock Pals', authorId: uid, authorName: 'Olive', message: 'Lineups by Friday', isActive: true, replyCount: 0, createdAt: serverTimestamp() });
   await assertSucceeds(post(OWNER));
   await assertFails(post(ALICE));
   await assertSucceeds(getDoc(doc(db(ALICE), 'leagues', 'L1', 'announcements', `by-${OWNER}`)));
   for (const uid of [ALICE, OWNER]) await assertFails(setDoc(doc(db(uid), 'leagues', 'L1', 'announcements', `by-${OWNER}`, 'replies', uid), { userId: uid, message: 'ok' }));
+});
+
+test('F-223: an announcement has the fields released apps send, at most 500 characters, and can then only be taken down', async () => {
+  await seedLeague();
+  const d = db(OWNER);
+  const ref = (id) => doc(d, 'leagues', 'L1', 'announcements', id);
+  const good = { leagueId: 'L1', leagueName: 'Paddock Pals', authorId: OWNER, authorName: 'Olive', message: 'x'.repeat(500), isActive: true, replyCount: 0, createdAt: serverTimestamp() };
+  const { message, ...noMessage } = good;
+  const bad = [noMessage, ...[{ message: 'x'.repeat(501) }, { message: '' }, { message: { a: 1 } }, { leagueName: 7 }, { leagueName: 'x'.repeat(201) }, { authorName: null }, { authorId: ALICE }, { leagueId: 'L2' },
+    { isActive: 'yes' }, { replyCount: 9 }, { createdAt: new Date(0) }, { link: 'https://example.com' }].map((c) => ({ ...good, ...c }))];
+  for (const [i, b] of bad.entries()) await assertFails(setDoc(ref(`bad${i}`), b));
+  await assertSucceeds(setDoc(ref('a1'), good));
+  await assertFails(updateDoc(ref('a1'), { message: 'something else' }));
+  await assertFails(updateDoc(ref('a1'), { isActive: false, message: 'something else' }));
+  // the app replaces one with the next in a single batch; a refused new one leaves the old one up
+  const swap = (next) => { const b = writeBatch(d); b.update(ref('a1'), { isActive: false }); b.set(ref('a2'), next); return b.commit(); };
+  await assertFails(swap({ ...good, message: '' }));
+  assert.equal((await getDoc(ref('a1'))).data().isActive, true);
+  await assertSucceeds(swap(good));
+  await assertFails(updateDoc(ref('a1'), { isActive: true }));
+  await assertSucceeds(updateDoc(ref('a2'), { isActive: false })); // released apps take down on its own
 });
 
 // F-223: the league content that lives outside leagues/{id} had been left on the any-member check

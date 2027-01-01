@@ -30,6 +30,10 @@ interface AnnouncementState {
   loadAnnouncementHistory: (leagueId: string) => Promise<void>;
 }
 
+// The newest load of each league. Only its answer counts, and a post or a take-down since then beats it.
+const latestLoad = new Map<string, number>();
+let loadSeq = 0;
+
 export const useAnnouncementStore = create<AnnouncementState>()(
   persist(
     (set, get) => ({
@@ -43,10 +47,9 @@ export const useAnnouncementStore = create<AnnouncementState>()(
       error: null,
 
       loadActiveAnnouncements: async (leagueIds) => {
-        const { isLoading } = get();
-        if (isLoading) return;
-
         const isDemoMode = useAuthStore.getState().isDemoMode;
+        const load = ++loadSeq;
+        leagueIds.forEach((id) => latestLoad.set(id, load));
         set({ isLoading: true, error: null });
         try {
           if (isDemoMode) {
@@ -55,10 +58,14 @@ export const useAnnouncementStore = create<AnnouncementState>()(
             return;
           }
           const announcements = await announcementService.getActiveAnnouncementsForLeagues(leagueIds);
-          set({ activeAnnouncements: announcements, isLoading: false });
+          const mine = new Set(leagueIds.filter((id) => latestLoad.get(id) === load));
+          set((s) => ({
+            activeAnnouncements: [...s.activeAnnouncements.filter((a) => !mine.has(a.leagueId)), ...announcements.filter((a) => mine.has(a.leagueId))],
+            isLoading: load !== loadSeq && s.isLoading,
+          }));
         } catch (e) {
           const message = e instanceof Error ? e.message : 'Failed to load announcements';
-          set({ error: message, isLoading: false });
+          set((s) => ({ error: message, isLoading: load !== loadSeq && s.isLoading }));
         }
       },
 
@@ -109,6 +116,7 @@ export const useAnnouncementStore = create<AnnouncementState>()(
           const newAnn = await announcementService.postAnnouncement(
             leagueId, leagueName, authorId, authorName, message
           );
+          latestLoad.delete(leagueId);
           // Refresh active list: replace any old active for this league
           const { activeAnnouncements } = get();
           const filtered = activeAnnouncements.filter(a => a.leagueId !== leagueId);
@@ -137,6 +145,7 @@ export const useAnnouncementStore = create<AnnouncementState>()(
             return;
           }
           await announcementService.deactivateAnnouncement(leagueId, announcementId);
+          latestLoad.delete(leagueId);
           const { activeAnnouncements } = get();
           set({ activeAnnouncements: activeAnnouncements.filter(a => a.id !== announcementId) });
         } catch (e) {
