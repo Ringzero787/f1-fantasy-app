@@ -38,26 +38,22 @@ export function validatePassword(password: string): {
 }
 
 /**
- * Validate display name
+ * The public profile name (F-221). The server has the last word: characters, reserved words, uniqueness.
  */
 export function validateDisplayName(name: string): {
   isValid: boolean;
   error?: string;
 } {
   if (!name || name.trim().length === 0) {
-    return { isValid: false, error: 'Display name is required' };
+    return { isValid: false, error: 'Profile name is required' };
   }
 
   if (name.trim().length < 2) {
-    return { isValid: false, error: 'Display name must be at least 2 characters' };
+    return { isValid: false, error: 'Profile name must be at least 2 characters' };
   }
 
   if (name.trim().length > 30) {
-    return { isValid: false, error: 'Display name must be at most 30 characters' };
-  }
-
-  if (!/^[a-zA-Z0-9\s_-]+$/.test(name)) {
-    return { isValid: false, error: 'Display name can only contain letters, numbers, spaces, hyphens, and underscores' };
+    return { isValid: false, error: 'Profile name must be at most 30 characters' };
   }
 
   return { isValid: true };

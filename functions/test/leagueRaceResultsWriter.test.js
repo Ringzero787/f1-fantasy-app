@@ -49,6 +49,10 @@ function fakeDb(docs, { beforeCommit } = {}) {
 
 const L = 'leagues/L1';
 const base = () => ({
+  // F-221: the table's names come from here, never from the member row
+  'users/ada': { displayName: 'Ada Quill', profileName: 'Ada' },
+  'users/bo': { profileName: 'Bo' },
+  'users/cy': { profileName: 'Cy' },
   [L]: { name: 'Fixture league' },
   [`${L}/members/ada`]: { userId: 'ada', displayName: 'Ada', status: 'approved' },
   [`${L}/members/bo`]: { userId: 'bo', displayName: 'Bo', status: 'approved' },
@@ -102,10 +106,11 @@ test('a member deleted while the table is being written: the write runs again wi
   assert.ok(db.stats.attempts > db.stats.transactions, 'the first attempt was thrown away');
 });
 
-test('the row carries the name the member has now, not the one scoring read', async () => {
+test('the row carries the name the player has chosen now, not the one on the member row', async () => {
   const db = fakeDb(base());
   const { teams, members } = asRead(db);
-  db.store.set(`${L}/members/ada`, { userId: 'ada', displayName: 'Ada L', status: 'approved' });
+  db.store.set('users/ada', { displayName: 'Ada Quill', profileName: 'Ada L' });
+  db.store.set(`${L}/members/ada`, { userId: 'ada', displayName: 'Ada Quill', status: 'approved' });
   await writeLeagueRaceResult(db, 'L1', RACE, teams, members, POINTS);
   assert.equal(table(db).entries.find((e) => e.userId === 'ada').displayName, 'Ada L');
 });
