@@ -1,0 +1,54 @@
+id: OP-319
+title: Deploy playerCall, the always-awake function for player calls (F-218)
+kind: functions-deploy
+status: applied
+params:
+  only: functions:playerCall
+created_at: 2026-12-31T23:36:11.500Z
+by: nathan
+steps:
+  - step: dry-run
+    at: 2026-12-31T23:36:11.858Z
+    head_sha: 7c480a32e9fd52c12079980d318daeebdbffe7e0
+    command: git --no-pager diff --stat '4b825dc642cb6eb9a060e54bf8d69288fbee4904' HEAD -- functions/src functions/package.json firebase.json && npm --prefix functions run build
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-319/dry-run-2026-12-31T23-36-11-858Z.log
+    log_sha256: cccc63d1cb4470f5f40aa4947864663e72698b31c06c579e9ba4a0b62a56f738
+    lines: 119
+  - step: dry-run
+    at: 2027-01-01T15:42:37.511Z
+    head_sha: 56b6d241bf43d3bdd940e67cb12b9f872feb126b
+    command: git --no-pager diff --stat '4b825dc642cb6eb9a060e54bf8d69288fbee4904' HEAD -- functions/src functions/package.json firebase.json && npm --prefix functions run build
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-319/dry-run-2027-01-01T15-42-37-511Z.log
+    log_sha256: 4f13445eb8641269dbbb50fa18f7d283e4e5d998e810bf936dd43c635de6f05f
+    lines: 121
+  - step: dry-run
+    at: 2027-01-01T16:00:31.348Z
+    head_sha: 2c986f0e1740706f333e0d27c53f31d9bff1c065
+    command: git --no-pager diff --stat '4b825dc642cb6eb9a060e54bf8d69288fbee4904' HEAD -- functions/src functions/package.json firebase.json && npm --prefix functions run build
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-319/dry-run-2027-01-01T16-00-31-348Z.log
+    log_sha256: 4f13445eb8641269dbbb50fa18f7d283e4e5d998e810bf936dd43c635de6f05f
+    lines: 121
+  - step: gates
+    at: 2027-01-01T16:00:45.029Z
+    head_sha: 2c986f0e1740706f333e0d27c53f31d9bff1c065
+    exit: 0
+    gates:
+      G14: pass
+      G15: skip
+  - step: apply
+    at: 2027-01-01T16:00:45.034Z
+    head_sha: 2c986f0e1740706f333e0d27c53f31d9bff1c065
+    command: bash scripts/ops/firebase-deploy.sh --only 'functions:playerCall' --project 'f1-app-18077'
+    exit: 0
+    log: /mnt/smb/f1-app/aidlc-ops/OP-319/apply-2027-01-01T16-00-45-034Z.log
+    log_sha256: 5eb4a61a4ae5e6e025e4bb42f9adbf87ace61af3201d7956ee913cb9a5753ab0
+    lines: 31
+  - step: gates
+    at: 2027-01-01T16:01:51.678Z
+    head_sha: 2c986f0e1740706f333e0d27c53f31d9bff1c065
+    exit: 0
+    gates:
+      G15: skip
