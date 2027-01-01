@@ -10,6 +10,7 @@ import { useSimpleTheme } from '../hooks/useSimpleTheme';
 import { useSimpleTeam } from '../hooks/useSimpleTeam';
 import { useAuthStore } from '../../store/auth.store';
 import { useLeagueStore } from '../../store/league.store';
+import { useSecondTeamStore } from '../../store/secondTeam.store';
 import { usePrefsStore, type ThemeMode } from '../../store/prefs.store';
 import { usePitWallStore } from '../../store/pitwall.store';
 import { usePurchaseStore } from '../../store/purchase.store';
@@ -45,7 +46,7 @@ export function GridProfileScreen() {
   const setUser = useAuthStore((s) => s.setUser);
   const signOut = useAuthStore((s) => s.signOut);
   const setProfileName = useAuthStore((s) => s.setProfileName);
-  const { team, updateTeamName } = useSimpleTeam();
+  const { team, updateTeamName, canCreateSecondTeam } = useSimpleTeam();
   const leagues = useLeagueStore((s) => s.leagues);
   const members = useLeagueStore((s) => s.members);
   const themeMode = usePrefsStore((s) => s.themeMode);
@@ -163,6 +164,12 @@ export function GridProfileScreen() {
       if (pushPermission === 'undetermined' && user?.id) await turnOnPush(user.id);
       else await Linking.openSettings();
     } catch { Alert.alert('Notifications', 'Open your phone’s settings to change this.'); }
+  };
+
+  // F-228: the Team tab shows the form; nothing about a second team takes room there until then
+  const startSecondTeam = () => {
+    useSecondTeamStore.getState().setCreating(true);
+    if (router.canGoBack()) router.back(); else router.replace('/(simple)' as never);
   };
 
   const deleteAccount = () => {
@@ -284,6 +291,7 @@ export function GridProfileScreen() {
             <MonoLabel>TEAM NAME</MonoLabel>
             <TextInput value={teamName} onChangeText={setTeamName} onFocus={() => setEditingTeam(true)} onBlur={commitTeamName} onSubmitEditing={commitTeamName} maxLength={30} returnKeyType="done" editable={!!team} style={[value, { flex: 1, textAlign: 'right', paddingVertical: 0, minWidth: 0 }]} accessibilityLabel="Team name" />
           </View>
+          {team && canCreateSecondTeam ? <LinkRow label="SECOND TEAM" valueText="Create" onPress={startSecondTeam} /> : null}
           <LinkRow label="AVATAR" valueText={user?.photoURL ? 'Change' : 'Add'} onPress={() => setAvatarOpen(true)} />
           <LinkRow label="LEAGUE" valueText={league ? league.name : 'Join or create'} accent={!league} onPress={() => router.push('/(simple)/league-manager' as never)} />
           {pwSurface ? <LinkRow label={pwSurface.label} valueText={passValue} accent={pwPass.active} accentColor={colors.gold} onPress={openPitWall} /> : null}

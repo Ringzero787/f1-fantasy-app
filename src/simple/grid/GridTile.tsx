@@ -103,12 +103,13 @@ export const GridTile = React.memo(function GridTile({ tile, locked, aceLocked, 
     >
       {/* top row: number / TEAM · AUTO · ACE — season pts */}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
-          {/* the car number in the team's colour, a step up from the label size, so it reads at a glance */}
+        {/* a pill that does not fit beside the number goes under it */}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6, rowGap: 2, flexShrink: 1 }}>
+          {/* the car number in the team's colour, large enough to read at a glance (F-228) */}
           <MonoLabel
             color={isCtor ? colors.primary : accent}
-            size={isCtor ? undefined : 13}
-            style={isCtor ? { letterSpacing: scaled(11) * 0.14 } : { letterSpacing: scaled(13) * 0.1, fontFamily: family.mono.bold }}
+            size={isCtor ? undefined : 22}
+            style={isCtor ? { letterSpacing: scaled(11) * 0.14 } : { letterSpacing: 0, lineHeight: scaled(24), fontFamily: family.mono.bold }}
           >
             {isCtor ? 'TEAM' : tile.tag}
           </MonoLabel>

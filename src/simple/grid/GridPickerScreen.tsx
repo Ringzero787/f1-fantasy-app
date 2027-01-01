@@ -489,7 +489,8 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
           ...(pick ? { backgroundColor: colors.goldFaint, marginHorizontal: -gutter, paddingHorizontal: gutter, paddingLeft: gutter - 3, borderLeftWidth: 3, borderLeftColor: colors.gold } : null),
         })}
       >
-        <Text style={[mono(13, 'bold'), { width: compact ? 34 : scaled(36), color: item.constructorId ? teamAccent(item.constructorId) : colors.text.muted }]}>{item.num}</Text>
+        {/* F-228: a car number is read at a glance; a constructor's three letters keep the label size */}
+        <Text style={[mono(item.kind === 'driver' ? (compact ? 18 : 20) : 13, 'bold'), { width: compact ? 34 : scaled(36), color: item.constructorId ? teamAccent(item.constructorId) : colors.text.muted }]}>{item.num}</Text>
         <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
           {/* Pit Wall's pick is the whole row (tint + edge bar) with its label on a line of its own; the
               badges used to sit beside the team name and ran under the stats column. Nothing is inline

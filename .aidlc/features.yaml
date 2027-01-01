@@ -2887,3 +2887,13 @@ features:
       - invite
       - deep link
       - join
+  - id: F-228
+    name: "UC: Larger car numbers, and a second team starts on the profile page"
+    summary: "Car numbers are larger on tiles, in the picker and on the detail sheet; the Team tab has no new-team button, and a second team is started from the profile page"
+    status: implemented
+    spec: .aidlc/specs/F-228.md
+    created_at: 2027-01-01
+    keywords:
+      - team
+      - profile
+      - car number
