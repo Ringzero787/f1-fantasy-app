@@ -3,7 +3,7 @@ import { showcaseMembers } from '../simple/grid/showcaseData';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { League, LeagueMember, CreateLeagueForm, LeagueSettings } from '../types';
-import { leagueService } from '../services/league.service';
+import { leagueService, type JoinedLeague } from '../services/league.service';
 import { isUnreachable, useConnectionStore } from './connection.store';
 import { useAuthStore } from './auth.store';
 import { accountGuard } from './accountGuard';
@@ -88,7 +88,8 @@ interface LeagueState {
   lookupLeagueByCode: (code: string) => Promise<League | null>;
   createLeague: (userId: string, userName: string, data: CreateLeagueForm, seasonId: string) => Promise<League>;
   joinLeague: (leagueId: string, userId: string, userName: string) => Promise<void>;
-  joinLeagueByCode: (code: string, userId: string, userName: string) => Promise<void>;
+  /** The server's answer, with the team in the league too; null when only the member row was written here. */
+  joinLeagueByCode: (code: string, userId: string, userName: string, teamId?: string) => Promise<JoinedLeague | null>;
   leaveLeague: (leagueId: string, userId: string) => Promise<void>;
   deleteLeague: (leagueId: string, userId: string) => Promise<void>;
 
@@ -608,7 +609,7 @@ export const useLeagueStore = create<LeagueState>()(
     }
   },
 
-  joinLeagueByCode: async (code, userId, userName) => {
+  joinLeagueByCode: async (code, userId, userName, teamId) => {
     const isDemoMode = useAuthStore.getState().isDemoMode;
 
     set({ isLoading: true, error: null });
@@ -625,7 +626,7 @@ export const useLeagueStore = create<LeagueState>()(
             currentLeague: existingLeague,
             isLoading: false
           });
-          return;
+          return null;
         }
 
         // In demo mode, create a simulated league for any valid code format
@@ -656,7 +657,7 @@ export const useLeagueStore = create<LeagueState>()(
             isLoading: false
           });
           // Signal pending to caller by setting a flag on currentLeague
-          return;
+          return null;
         }
 
         set({
@@ -664,7 +665,21 @@ export const useLeagueStore = create<LeagueState>()(
           currentLeague: newLeague,
           isLoading: false
         });
-        return;
+        return null;
+      }
+
+      const joined = await leagueService.joinByCode(code, userName, teamId);
+      if (joined) {
+        // joined: a failed read from here on is not a failed join, and the list refreshes behind it
+        const league = await leagueService.getLeagueById(joined.leagueId).catch(() => null);
+        const { leagues, pendingLeagueIds } = get();
+        set({
+          ...(league ? { currentLeague: league, leagues: [...leagues.filter((l) => l.id !== league.id), league] } : {}),
+          ...(joined.status === 'pending' ? { pendingLeagueIds: [...new Set([...pendingLeagueIds, joined.leagueId])] } : {}),
+          isLoading: false,
+        });
+        void get().loadUserLeagues(userId);
+        return joined;
       }
 
       const league = await leagueService.getLeagueByCode(code);
@@ -688,6 +703,7 @@ export const useLeagueStore = create<LeagueState>()(
         await get().loadUserLeagues(userId);
         set({ currentLeague: league, isLoading: false });
       }
+      return null;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to join league';
       errorLogService.logError('joinLeagueByCode', error);

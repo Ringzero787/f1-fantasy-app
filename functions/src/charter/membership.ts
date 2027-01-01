@@ -57,6 +57,13 @@ export function searchPoints(members: Member[]): number {
   return sum;
 }
 
+/** How many approved players a league holds: its `maxMembers`, and while chartered no more than the charter covers. */
+export function memberLimit(league: { maxMembers?: unknown; paidSlots?: unknown }, chartered: boolean): number {
+  const max = league.maxMembers;
+  const size = typeof max === 'number' && Number.isFinite(max) && max > 0 ? max : FREE_LEAGUE_SIZE;
+  return chartered ? Math.min(size, charterCap({ paidSlots: league.paidSlots })) : size;
+}
+
 export type ApproveRefusal = 'not-owner' | 'not-pending' | 'full';
 
 /**
@@ -75,9 +82,7 @@ export function approveDecision(i: {
 }): { ok: true } | { ok: false; reason: ApproveRefusal } {
   if (typeof i.ownerId !== 'string' || i.ownerId !== i.callerId) return { ok: false, reason: 'not-owner' };
   if (!i.member || i.member.status !== 'pending') return { ok: false, reason: 'not-pending' };
-  const size = typeof i.maxMembers === 'number' && Number.isFinite(i.maxMembers) && i.maxMembers > 0 ? i.maxMembers : FREE_LEAGUE_SIZE;
-  const cap = i.chartered ? Math.min(size, charterCap({ paidSlots: i.paidSlots })) : size;
-  if (i.approvedCount >= cap) return { ok: false, reason: 'full' };
+  if (i.approvedCount >= memberLimit(i, i.chartered)) return { ok: false, reason: 'full' };
   return { ok: true };
 }
 
