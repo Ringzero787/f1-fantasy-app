@@ -41,7 +41,8 @@ const failures = [], rows = [];
 process.on('unhandledRejection', (e) => { console.error(`scroll-budget crashed: ${e?.message ?? e}`); stop(); process.exit(2); });
 await waitForServer();
 const browser = await chromium.launch();
-for (const size of SIZES) for (const scheme of ['dark', 'light']) {
+// the four size and theme pairs do not depend on each other, so they run side by side
+const check = async (size, scheme) => {
   const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, colorScheme: scheme, hasTouch: size.name === 'phone', isMobile: size.name === 'phone' });
   const page = await ctx.newPage();
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
@@ -117,7 +118,8 @@ for (const size of SIZES) for (const scheme of ['dark', 'light']) {
   if (await page.locator('[role="dialog"]').count()) failures.push(`${size.name} ${scheme}: slide-over did not close on Escape`);
   if (errors.length) failures.push(`${size.name} ${scheme}: page errors: ${errors.slice(0, 3).join(' | ')}`);
   await ctx.close();
-}
+};
+await Promise.all(SIZES.flatMap((size) => ['dark', 'light'].map((scheme) => check(size, scheme))));
 await browser.close(); stop();
 
 const worst = {};

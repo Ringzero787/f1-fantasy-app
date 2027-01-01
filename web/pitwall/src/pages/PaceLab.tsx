@@ -20,7 +20,7 @@ export function PaceLab() {
     const X = (v: number) => 60 + ((v - 1) / (maxP - 1)) * (w - 100), Y = (v: number) => 30 + ((v - 1) / (maxP - 1)) * (h - 70);
     body = (
       <>
-        <div className="scroll"><svg viewBox={`0 0 ${w} ${h}`} width="100%" style={{ minWidth: 560 }} role="img" aria-label="Average grid slot against average finish">
+        <div className="scroll" role="region" aria-label="Grid against finish chart, scrolls sideways" tabIndex={0}><svg viewBox={`0 0 ${w} ${h}`} width="100%" style={{ minWidth: 560 }} role="img" aria-label="Average grid slot against average finish">
           <line x1={X(1)} y1={Y(1)} x2={X(maxP)} y2={Y(maxP)} stroke="var(--borderL)" strokeDasharray="4 4" />
           <text x="66" y="22">FINISHES AHEAD OF WHERE IT STARTS ↑</text><text x={w - 44} y={h - 46} textAnchor="end">LOSES PLACES ON SUNDAY ↓</text>
           <text x={w / 2} y={h - 8} textAnchor="middle">AVERAGE GRID SLOT</text>

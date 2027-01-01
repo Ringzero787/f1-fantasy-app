@@ -37,7 +37,8 @@ import { CompareTray, SlideOver } from './ui/SlideOver';
 import { Boundary } from './ui/Boundary';
 
 // F-191: the League page is its own chunk, outside the first-load budget
-const League = lazy(() => import('./pages/League').then((m) => ({ default: m.League })));
+const loadLeague = () => import('./pages/League');
+const League = lazy(() => loadLeague().then((m) => ({ default: m.League })));
 const PAGE: Record<PageName, ComponentType> = { BRIEFING: Briefing, BOARD: Board, CIRCUIT: Circuit, 'PACE LAB': PaceLab, MARKET: Market, 'LINEUP LAB': LineupLab, LEAGUE: League, SEASON: Season, WIRE: Wire };
 
 function Portal({ noTeam = false, account, real, pass, published, league, reloadReal, reloadAccount, selectTeam, checkoutFn, wire, onWire, onSignOut, displayName, onDisplayName }: { noTeam?: boolean; account: Account | null; reloadAccount?: () => Promise<void>; displayName?: string | null; onDisplayName?: (name: string) => void; real: RealContext | null; pass?: PassState; published?: Payload | null; league?: LeagueDoc | null; reloadReal?: () => Promise<RealContext | null>; selectTeam?: (id: string) => void; checkoutFn?: () => Promise<string>; wire?: WirePrefs; onWire?: (prefs: WirePrefs) => void; onSignOut?: () => void }) {
@@ -48,6 +49,12 @@ function Portal({ noTeam = false, account, real, pass, published, league, reload
   // it only to that league's members, so a reader outside the league gets the payload as published.
   const payload = useMemo(() => withLeague(published ?? examplePayload(), league ?? null, real?.team.id ?? null), [published, league, real?.team.id]);
   const Page = PAGE[page];
+  // F-220: fetched once the first page has settled, so the tab opens without a wait. A failure here
+  // is silent: opening the tab asks again.
+  useEffect(() => {
+    const id = window.setTimeout(() => { void loadLeague().catch(() => {}); }, 2000);
+    return () => window.clearTimeout(id);
+  }, []);
   // With a real team the lineup starts from it (ids the example payload may not know are kept as-is);
   // without one the example lineup stands in.
   const lineup = useMemo(() => (real ? teamLineup(real.team) : EXAMPLE_LINEUP), [real]);
