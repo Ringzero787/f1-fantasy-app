@@ -2,7 +2,7 @@
 import fs from 'fs';
 import path from 'path';
 import {
-  DEFAULT_STRATEGY, EARLY_RACES, MAX_PER_TEAM, PRICE_BAND, earlyShare, planLineupAdvice, priceTier, teamHasRoom, worthOf,
+  DEFAULT_STRATEGY, EARLY_RACES, MAX_PER_TEAM, PRICE_BAND, earlyShare, noteTaken, planBlock, planLineupAdvice, priceTier, teamHasRoom, worthOf,
   type HeldEntry, type PlanEntry, type PlanInput, type StrategyId,
 } from '../../src/pitwall/strategies';
 
@@ -140,6 +140,11 @@ describe('N12: early in the season the low end of the range counts', () => {
     expect(worthOf({ med: 40, floor: 0, ceil: 0 }, 0)).toBe(40);   // no range published
     expect(earlyShare(30)).toBe(0);
   });
+  it('takes the chance of retiring off the low end: the published floor is of finishing weekends', () => {
+    expect(worthOf({ med: 25, floor: 20, ceil: 40, dnf: 35 }, 0)).toBe(13);
+    expect(worthOf({ med: 26, floor: 19, ceil: 40, dnf: 5 }, 0)).toBeCloseTo(18.05);
+    expect(worthOf({ med: 25, floor: 20, ceil: 40, dnf: 35 }, EARLY_RACES)).toBe(25);   // the middle already carries it
+  });
   it('prefers the surer of two equal picks at round 1, and the higher middle later', () => {
     const byId = { ...BY, merlin1: { med: 34, floor: 8, ceil: 60 }, merlin2: { med: 31, floor: 27, ceil: 35 } };
     const two: Partial<PlanInput> = { byId, drivers: [entry('merlin1'), { ...entry('merlin2'), price: entry('merlin1').price }] };
@@ -151,6 +156,33 @@ describe('N12: early in the season the low end of the range counts', () => {
     const carry = fs.readFileSync(path.join(__dirname, '../../workers/pitwall/src/model/carry.ts'), 'utf8');
     expect(carry).toContain(`export const CARRY_UNTIL = ${EARLY_RACES};`);
   });
+});
+
+describe('why there is no plan', () => {
+  const none = (b: Build) => { expect(b.plan()).toBeNull(); return planBlock(b.input()); };
+  it('the bank', () => expect(none(new Build(420).byHand('kestrel1'))).toBe('bank'));
+  it('the team limit, with five drivers held and only their team\'s constructor in reach', () => {
+    const five = ['curlew1', 'dunlin1', 'dunlin2', 'plover1', 'plover2'];
+    const spent = five.reduce((s, id) => s + entry(id).price, 0);
+    expect(none(new Build(spent + entry('dunlin').price).byHand(...five))).toBe('team');
+  });
+  it('a missing projection', () => {
+    const byId = { ...BY };
+    for (const t of TEAMS) delete byId[t];
+    expect(none(new Build(1000, { byId }))).toBe('projection');
+  });
+  it('projections for a race already run', () => {
+    expect(none(new Build(1000, { round: 4, nextRound: 5 }))).toBe('round');
+    for (const over of [{ round: 5, nextRound: 5 }, { round: 0, nextRound: 5 }, { round: 5, nextRound: null }]) expect(new Build(1000, over).plan()).not.toBeNull();
+  });
+});
+
+it('only a pick the plan held counts as taken on advice', () => {
+  const p = new Build().plan()!;
+  const own = DRIVERS.find((d) => !p.ids.includes(d.id))!.id;
+  const taken = noteTaken(noteTaken(noteTaken(new Set(), p.ids[0], p), p.constructorId!, p), own, p);
+  expect([...taken].sort()).toEqual([p.ids[0], p.constructorId!].sort());
+  expect([...noteTaken(taken, p.ids[0], null)]).toEqual([p.constructorId]);
 });
 
 it('is quick enough to run while picking', () => {

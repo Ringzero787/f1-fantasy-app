@@ -106,6 +106,16 @@ export function saleQuote(e: { currentPrice: number; contractLength?: number; ra
   return { marketPrice: price, earlyTermFee, saleReturn: price - earlyTermFee, feeWaived };
 }
 
+/** What each pick moves this team's bank by: its market price, or for one it holds what selling it returns (F-222). `fees`: the held picks whose sale pays one. */
+export function bankValues(team: RealTeam, market: MarketPrices): { values: Record<string, number>; fees: ReadonlySet<string> } {
+  const values: Record<string, number> = {}, fees = new Set<string>();
+  for (const [id, m] of [...Object.entries(market.drivers), ...Object.entries(market.constructors)]) values[id] = m.price;
+  const held = (id: string, q: ReturnType<typeof saleQuote>) => { values[id] = q.saleReturn; if (q.earlyTermFee > 0) fees.add(id); };
+  for (const d of team.drivers) held(d.driverId, saleQuote(d, market.drivers[d.driverId]?.price));
+  if (team.constructor) held(team.constructor.constructorId, saleQuote(team.constructor, market.constructors[team.constructor.constructorId]?.price));
+  return { values, fees };
+}
+
 export type Step =
   | { op: 'sellDriver'; id: string; name: string; returns: number; fee: number }
   | { op: 'removeConstructor'; id: string; name: string; returns: number; fee: number }
@@ -125,6 +135,8 @@ export interface MarketPrices {
   constructors: Record<string, { price: number; name: string }>;
   /** F-169: races of the season still to run (not completed, not cancelled); null if unread */
   racesLeft?: number | null;
+  /** the round the team plays next; null if unread */
+  nextRound?: number | null;
 }
 
 /**

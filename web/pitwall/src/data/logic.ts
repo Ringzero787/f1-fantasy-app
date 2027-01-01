@@ -8,7 +8,7 @@ import { aceMax } from './team';
 import { confidenceOf, edgeOf } from './confidence';
 import { coverage } from './coverage';
 // The app's own advice rules (F-222): one copy, so the picker and this portal cannot disagree.
-import { DEFAULT_STRATEGY, planLineupAdvice, teamHasRoom, worthOf, type StrategyPlan } from '../../../../src/pitwall/strategies';
+import { DEFAULT_STRATEGY, noteTaken, planBlock, planLineupAdvice, teamHasRoom, worthOf, type PlanBlock, type PlanInput, type StrategyPlan } from '../../../../src/pitwall/strategies';
 
 /** a points delta with its sign, so a negative never reads as "+-21" */
 export const signed = (n: number): string => `${n < 0 ? '−' : '+'}${Math.abs(n)} PTS`;
@@ -117,7 +117,18 @@ export interface Purse {
   room: number; unavailable: ReadonlySet<string>;
   /** picks made here that the advice must not second-guess: pending in the lab, or a call just taken */
   picked?: ReadonlySet<string>;
+  /** picks taken from the open-seat plan, so still part of it (strategies.ts `noteTaken`) */
+  advised?: ReadonlySet<string>;
+  /** what buying or selling each pick moves the bank by (team.ts `bankValues`); its price without a real team */
+  values?: Readonly<Record<string, number>>;
+  /** the held picks whose sale pays an early-sale fee */
+  fees?: ReadonlySet<string>;
+  /** the round the team plays next, when known */
+  nextRound?: number | null;
 }
+/** Selling `e` pays an early-sale fee: said beside a cost, which would not add up from the two prices. */
+const feeNote = (purse: Purse, e: Entity): string => (purse.fees?.has(e.id) ? ' after the early-sale fee' : '');
+const valueTo = (purse: Purse, e: Entity | undefined): number => (e ? purse.values?.[e.id] ?? e.price : 0);
 const NOBODY: ReadonlySet<string> = new Set<string>();
 /** The purse for the example set, where the budget really is the payload's and nobody is locked out. */
 export const purseOf = (p: Payload, l: Lineup): Purse => ({ room: bank(p, l), unavailable: NOBODY });
@@ -155,13 +166,13 @@ const worth = (p: Payload, e: Entity): number => worthOf(e, p.basis?.races);
 const teamsOf = (p: Payload, l: Lineup): string[] => [...l.drivers, l.ctor].filter(Boolean).map((id) => entity(p, id)?.team ?? id);
 
 /** The cheapest way to fill what `l` leaves open; null when the grid cannot fill it at any price. */
-function cheapestFinish(p: Payload, l: Lineup, unavailable: ReadonlySet<string>): number | null {
+function cheapestFinish(p: Payload, l: Lineup, purse: Purse): number | null {
   const open = Math.max(0, LINEUP_DRIVER_SLOTS - l.drivers.filter(Boolean).length);
   const cheapest = (list: Entity[], n: number): number | null => {
-    const prices = list.map((e) => e.price).filter((x) => x > 0).sort((a, b) => a - b).slice(0, n);
+    const prices = list.map((e) => valueTo(purse, e)).filter((x) => x > 0).sort((a, b) => a - b).slice(0, n);
     return prices.length < n ? null : prices.reduce((s, x) => s + x, 0);
   };
-  const drivers = cheapest(p.drivers.filter((d) => !l.drivers.includes(d.id) && !unavailable.has(d.id)), open);
+  const drivers = cheapest(p.drivers.filter((d) => !l.drivers.includes(d.id) && !purse.unavailable.has(d.id)), open);
   const ctor = l.ctor ? 0 : cheapest(p.constructors, 1);
   return drivers === null || ctor === null ? null : drivers + ctor;
 }
@@ -177,22 +188,36 @@ export function advisable(p: Payload, l: Lineup, act: string, purse: Purse): boo
   if (!next || (cur && purse.picked?.has(cur.id))) return false;
   const rest: Lineup = out === 'CTOR' ? { ...l, ctor: '' } : { ...l, drivers: l.drivers.filter((x) => x !== out) };
   if (!teamHasRoom(teamsOf(p, rest), next.team)) return false;
-  return next.price - (cur?.price ?? 0) + (cheapestFinish(p, applySwap(l, act), purse.unavailable) ?? 0) <= purse.room;
+  return valueTo(purse, next) - valueTo(purse, cur) + (cheapestFinish(p, applySwap(l, act), purse) ?? 0) <= purse.room;
 }
 
-/** The plan for the seats `l` leaves open, the same one the app's picker marks; null when none is open or none fits. */
-export function openPlan(p: Payload, l: Lineup, purse: Purse = purseOf(p, l)): StrategyPlan | null {
-  const entry = (id: string) => { const e = entity(p, id); return { id, price: e?.price ?? 0, team: e?.team ?? id, advised: purse.picked?.has(id) }; };
+function planInput(p: Payload, l: Lineup, purse: Purse): PlanInput {
+  const priced = (e: Entity) => ({ id: e.id, price: valueTo(purse, e), team: e.team });
+  const entry = (id: string) => { const e = entity(p, id); return { ...(e ? priced(e) : { id, price: 0, team: id }), advised: purse.advised?.has(id) }; };
   const drivers = l.drivers.filter(Boolean);
-  return planLineupAdvice({
+  return {
     strategy: DEFAULT_STRATEGY,
-    drivers: p.drivers.filter((d) => !drivers.includes(d.id) && !purse.unavailable.has(d.id)),
-    constructors: p.constructors,
+    drivers: p.drivers.filter((d) => !drivers.includes(d.id) && !purse.unavailable.has(d.id)).map(priced),
+    constructors: p.constructors.map(priced),
     held: { drivers: drivers.map(entry), constructor: l.ctor ? entry(l.ctor) : null },
     seats: Math.max(0, LINEUP_DRIVER_SLOTS - drivers.length), bank: purse.room,
     byId: Object.fromEntries([...p.drivers, ...p.constructors].map((e) => [e.id, e])),
     marketPrices: p.drivers.map((d) => d.price), ownRaces: p.basis?.races,
-  });
+    round: p.round.number, nextRound: purse.nextRound,
+  };
+}
+
+/** The plan for the seats `l` leaves open, the same one the app's picker marks; null when none is open or none fits. */
+export const openPlan = (p: Payload, l: Lineup, purse: Purse = purseOf(p, l)): StrategyPlan | null => planLineupAdvice(planInput(p, l, purse));
+/** Why a lineup with an open seat has no plan. */
+export const openPlanBlock = (p: Payload, l: Lineup, purse: Purse = purseOf(p, l)): PlanBlock => planBlock(planInput(p, l, purse));
+
+/** `purse.advised` once `act` is made: as in the app, a swap opens the seat first and then takes the pick. */
+export function advisedAfter(p: Payload, l: Lineup, act: string, purse: Purse): ReadonlySet<string> {
+  const [out, inn] = act.split(':');
+  const cur = entity(p, out === 'CTOR' ? l.ctor : out);
+  const rest: Lineup = out === 'CTOR' ? { ...l, ctor: '' } : { ...l, drivers: l.drivers.filter((x) => x !== out) };
+  return noteTaken(purse.advised ?? NOBODY, inn, openPlan(p, rest, { ...purse, room: purse.room + valueTo(purse, cur) }));
 }
 
 export interface SwapRec {
@@ -209,10 +234,12 @@ export function swapRecs(p: Payload, l: Lineup, purse: Purse = purseOf(p, l)): S
     const od = entity(p, o);
     if (!od) continue;
     for (const n of p.drivers) {
-      if (l.drivers.includes(n.id) || unavailable.has(n.id) || n.price - od.price > room) continue;
+      if (l.drivers.includes(n.id) || unavailable.has(n.id)) continue;
+      const cost = valueTo(purse, n) - valueTo(purse, od);
+      if (cost > room) continue;
       const k = o === l.ace ? 2 : 1;
       const gain = (n.med - od.med) * k, sure = (worth(p, n) - worth(p, od)) * k;
-      if (gain > 2 && sure > 2 && advisable(p, l, `${o}:${n.id}`, purse)) out.push({ out: o, in: n.id, gain, cost: n.price - od.price, edge: edgeOf(sure, n) });
+      if (gain > 2 && sure > 2 && advisable(p, l, `${o}:${n.id}`, purse)) out.push({ out: o, in: n.id, gain, cost, edge: edgeOf(sure, n) });
     }
   }
   // Ordered by edge rather than raw gain: three points bought from a driver whose band is as wide
@@ -253,7 +280,7 @@ export function briefRecs(p: Payload, l: Lineup, purse: Purse = purseOf(p, l)): 
     out.push({ kind: 'SWAP', a: x.out, b: x.in, title: `${o.name} → ${n.name}`, tag: `+${x.gain.toFixed(0)} PTS`, good: true, act: `${x.out}:${x.in}`,
       // The range clause only appears when there is a range. Without the pass the band is published
       // as zero, and "their range is narrow (0 points)" would assert certainty from missing data.
-      why: `${n.name} projects ${n.med - o.med} points higher for ${x.cost >= 0 ? `${money(x.cost)} more` : `${money(-x.cost)} less`}, inside your ${money(room)} bank.${confidenceOf(n).published ? ` Their range is ${confidenceOf(n).rangeLabel} — ${confidenceOf(n).spread} points between floor and ceiling — so the gain is worth about ${x.edge.toFixed(0)} once that is priced in.` : ''}` });
+      why: `${n.name} projects ${n.med - o.med} points higher for ${x.cost >= 0 ? `${money(x.cost)} more` : `${money(-x.cost)} less`}${feeNote(purse, o)}, inside your ${money(room)} bank.${confidenceOf(n).published ? ` Their range is ${confidenceOf(n).rangeLabel} — ${confidenceOf(n).spread} points between floor and ceiling — so the gain is worth about ${x.edge.toFixed(0)} once that is priced in.` : ''}` });
   }
   // Only a pick inside the ace cap can carry it. The save path and the scoring both enforce this
   // (team.ts aceMax(), and calculatePoints strips the multiplier above it), and the Lineup Lab
@@ -283,7 +310,7 @@ export function briefRecs(p: Payload, l: Lineup, purse: Purse = purseOf(p, l)): 
   if (v && va) out.push({ kind: 'HOLD', a: v.id, b: va.id, title: `Hold ${v.name}`, tag: 'HOLD',
     why: `Best value in your lineup. The closest alternative at this price (${va.name}) returns ${va.val} points per $100 against ${v.val}.` });
   const r = [...mine].sort((a, b) => b.dnf - a.dnf)[0];
-  const ra = r && (nearest(p, l, r, purse, (x) => x.dnf < r.dnf && x.price - r.price <= room) ?? nearest(p, l, r, purse));
+  const ra = r && (nearest(p, l, r, purse, (x) => x.dnf < r.dnf && valueTo(purse, x) - valueTo(purse, r) <= room) ?? nearest(p, l, r, purse));
   if (r && ra) {
     // `nearest` picks on price and retirement risk and knows nothing about points, so the swap it
     // finds can cost a great deal of projection. It used to be offered as a one-click anyway, with
@@ -396,12 +423,12 @@ export function swapPool(p: Payload, l: Lineup, slot: string, purse: Purse = pur
   if (!cur && slot !== OPEN_SEAT && !isC) return [];
   const { room, unavailable } = purse;
   const list: Entity[] = isC ? p.constructors : p.drivers;
-  const curPrice = cur?.price ?? 0, curMed = cur?.med ?? 0;
+  const curMed = cur?.med ?? 0;
   const plan = curated && !cur ? openPlan(p, l, purse) : null;
   const inPlan = (id: string) => Number(!!plan && (plan.ids.includes(id) || plan.constructorId === id));
   return list
     // for a filled slot the filter is what it always was; an empty seat also skips a pick with no projection
-    .filter((x) => x.id !== cur?.id && !l.drivers.includes(x.id) && !unavailable.has(x.id) && (cur || (x.id !== l.ctor && x.med > 0)) && x.price - curPrice <= room)
+    .filter((x) => x.id !== cur?.id && !l.drivers.includes(x.id) && !unavailable.has(x.id) && (cur || (x.id !== l.ctor && x.med > 0)) && valueTo(purse, x) - valueTo(purse, cur) <= room)
     .map((x) => ({ e: x, gain: (x.med - curMed) * (cur && slot === l.ace ? 2 : 1) }))
     .sort((a, b) => inPlan(b.e.id) - inPlan(a.e.id) || (curated ? b.gain - a.gain : b.e.med - a.e.med))
     .slice(0, limit);
@@ -440,11 +467,10 @@ export function topPickRec(p: Payload, l: Lineup, slot: string, purse: Purse = p
   const rules = { ...purse, picked: undefined };
   const top = swapPool(p, l, slot, purse, Infinity).filter((o) => advisable(p, l, `${slot}:${o.e.id}`, rules)).sort((a, b) => worth(p, b.e) - worth(p, a.e))[0];
   if (!top) return null;
-  const room = purse.room;
-  const dearer = top.e.price >= cur.price;
+  const cost = valueTo(purse, top.e) - valueTo(purse, cur);
   return top.gain > 0 && worth(p, top.e) > worth(p, cur)
     ? { kind: 'TOP PICK', a: cur.id, b: top.e.id, title: `${cur.name} → ${top.e.name}`, tag: `+${top.gain.toFixed(0)} PTS`, good: true, act: `${slot}:${top.e.id}`,
-        why: `${top.e.name} is the top pick to replace ${cur.name}: ${top.gain.toFixed(0)} more projected points${slot === l.ace ? ' (ace doubled)' : ''} for ${dearer ? `${money(top.e.price - cur.price)} more` : `${money(cur.price - top.e.price)} less`}, leaving ${money(room - (top.e.price - cur.price))} in the bank.` }
+        why: `${top.e.name} is the top pick to replace ${cur.name}: ${top.gain.toFixed(0)} more projected points${slot === l.ace ? ' (ace doubled)' : ''} for ${cost >= 0 ? `${money(cost)} more` : `${money(-cost)} less`}${feeNote(purse, cur)}, leaving ${money(purse.room - cost)} in the bank.` }
     : { kind: 'BEST ALTERNATIVE', a: cur.id, b: top.e.id, title: `Keep ${cur.name}`, tag: 'HOLD',
         why: top.gain > 0 ? `${top.e.name} projects ${top.gain.toFixed(0)} points higher, but not on the low end of the range, which is what counts this early in the season.` : `Nothing that fits this lineup projects above ${cur.name}. ${top.e.name} is the closest, ${Math.abs(top.gain).toFixed(0)} points lower.` };
 }
