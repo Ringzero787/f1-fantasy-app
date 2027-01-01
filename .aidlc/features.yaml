@@ -2790,3 +2790,14 @@ features:
       - latency
       - cold-start
       - functions
+  - id: F-220
+    name: "UC: Pit Wall browser test and the faults it found"
+    summary: "A crawl opens every Pit Wall page and control in three browsers at two sizes; text contrast, news rows, chart access and Escape are fixed, and the League tab's code is asked for before the click"
+    status: implemented
+    spec: .aidlc/specs/F-220.md
+    created_at: 2027-01-01
+    keywords:
+      - pitwall
+      - accessibility
+      - browser
+      - test

@@ -59,8 +59,9 @@ export function Calls({ recs }: { recs: Rec[] }) {
   // Escape unlocks from anywhere on the page: the button that had focus unmounts with the callout,
   // so a listener on the strip itself would miss the key. The slide-over owns Escape while it is open.
   useEffect(() => {
-    if (pinned < 0 || ui.over !== null) return;
-    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') unlock(); };
+    if ((pinned < 0 && hover === null) || ui.over !== null) return;
+    // F-220: a preview opened by hover or keyboard focus closes too, without moving the pointer
+    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key !== 'Escape') return; setHover(null); if (pinned >= 0) unlock(); };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   });
@@ -118,7 +119,7 @@ export function Calls({ recs }: { recs: Rec[] }) {
                 <span className="call-note">{note(r)}</span>
               </button>
               {showCard && a && b ? (
-                <div className={`peek ${side}`} role="dialog" aria-label={`${a.name} against ${b.name}`}>
+                <div className={`peek ${side}`} role={locked ? 'dialog' : 'group'} aria-label={`${a.name} against ${b.name}`}>
                   <div className="th">
                     {locked ? (
                       <>

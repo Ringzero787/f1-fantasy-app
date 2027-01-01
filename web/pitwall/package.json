@@ -10,7 +10,8 @@
     "build:preview": "tsc -p . --noEmit && vite build --mode preview",
     "preview": "vite preview --port 4173 --strictPort",
     "test": "vitest run",
-    "test:scroll": "node tests/scroll-budget.mjs"
+    "test:scroll": "node tests/scroll-budget.mjs",
+    "test:crawl": "node tests/crawl.mjs"
   },
   "dependencies": {
     "firebase": "^12.4.0",

@@ -3,6 +3,10 @@ import { money } from '../data/logic';
 import { UNDERCUT_GLYPH } from '../data/moonshot';
 import type { Entity, Payload } from '../data/types';
 
+/** A table or chart that scrolls sideways on a narrow screen: named, and reachable by keyboard, or its far columns are not (F-220). */
+export const scroller = (label: string) => ({ className: 'scroll', role: 'region', 'aria-label': `${label}, scrolls sideways`, tabIndex: 0 });
+
+
 export const Lbl = ({ children }: { children: ReactNode }) => <span className="lbl">{children}</span>;
 
 export function Tile({ span, variant, label, right, children }: { span?: string; variant?: 'open' | 'you'; label: ReactNode; right?: ReactNode; children: ReactNode }) {
@@ -68,7 +72,7 @@ export function Spark({ values, w = 84, h = 22, label }: { values: number[]; w?:
 }
 
 export const FitCell = ({ v, label }: { v: number; label: string }) => (
-  <span className="cell" style={{ background: `color-mix(in srgb,var(--fg) ${v * 17}%,transparent)`, color: v >= 4 ? 'var(--inv)' : 'var(--fg)' }} data-tip={`${label}: circuit fit ${v}/5`}>{v}</span>
+  <span className="cell" style={{ background: `color-mix(in srgb,var(--fg) ${v * 7}%,transparent)` }} data-tip={`${label}: circuit fit ${v}/5`}>{v}</span>
 );
 
 export const Meter = ({ pct, neg, style }: { pct: number; neg?: boolean; style?: CSSProperties }) => (
@@ -97,7 +101,7 @@ export function AsTable({ caption, head, rows }: { caption: string; head: string
   return (
     <details className="tbl">
       <summary>Show as table</summary>
-      <div className="scroll"><table><caption className="visually-hidden">{caption}</caption>
+      <div {...scroller(caption)}><table><caption className="visually-hidden">{caption}</caption>
         <thead><tr>{head.map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
         <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody>
       </table></div>

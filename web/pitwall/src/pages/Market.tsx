@@ -1,7 +1,7 @@
 import { money } from '../data/logic';
 import { holdLabel, moveRange } from '../data/priceBoard';
 import { useStore } from '../state';
-import { Arrow, Empty, Spark, Tabs, TeamBar, Tile, Tr } from '../ui/bits';
+import { Arrow, Empty, Spark, Tabs, TeamBar, Tile, Tr, scroller } from '../ui/bits';
 import { NOT_PUBLISHED } from '../data/coverage';
 import { LockedPage } from '../ui/Locked';
 
@@ -22,7 +22,7 @@ export function Market() {
     // from the driver's recent results, so the table gives the finish that holds it and the spread.
     body = (
       <>
-        <div className="scroll"><table>
+        <div {...scroller('Table')}><table>
           <thead><tr><th scope="col">Driver</th><th scope="col">Price</th><th scope="col">Holds price at</th><th scope="col">P(rise)</th><th scope="col">P(fall)</th><th scope="col">Likely range</th><th scope="col">Expected</th></tr></thead>
           <tbody>{[...p.drivers].sort((a, b) => b.dprice - a.dprice).map((d) => (
             <Tr key={d.id} onClick={() => open(d.id)} focus={ui.focus === d.id} label={`${d.name} price model`}>
@@ -35,7 +35,7 @@ export function Market() {
     );
   } else if (ui.mktTab === 'PRICE MODEL') {
     body = (
-      <div className="scroll"><table>
+      <div {...scroller('Table')}><table>
         <thead><tr><th scope="col">Driver</th><th scope="col">Price</th><th scope="col">Pts for +$</th><th scope="col">Pts to hold</th><th scope="col">P(rise)</th><th scope="col">P(fall)</th><th scope="col">Expected</th></tr></thead>
         <tbody>{[...p.drivers].sort((a, b) => b.dprice - a.dprice).slice(0, 14).map((d) => (
           <Tr key={d.id} onClick={() => open(d.id)} focus={ui.focus === d.id} label={`${d.name} price model`}>
@@ -46,7 +46,7 @@ export function Market() {
     );
   } else if (ui.mktTab === 'VALUE') {
     body = (
-      <div className="scroll"><table>
+      <div {...scroller('Table')}><table>
         <thead><tr><th scope="col">Driver</th><th scope="col">Price</th><th scope="col">Pts/$100 season</th><th scope="col">Pts/$100 last 3</th><th scope="col">{has.mock ? 'Price history' : 'Points by round'}</th></tr></thead>
         <tbody>{[...p.drivers].sort((a, b) => b.val - a.val).slice(0, 14).map((d) => (
           <Tr key={d.id} onClick={() => open(d.id)} focus={ui.focus === d.id} label={`${d.name} value`}>
@@ -61,7 +61,7 @@ export function Market() {
   } else {
     body = (
       <>
-        <div className="scroll"><table>
+        <div {...scroller('Table')}><table>
           <thead><tr><th scope="col">Driver</th><th scope="col">Owned in league</th><th scope="col">Effective (ace-weighted)</th><th scope="col">You</th><th scope="col">Class</th></tr></thead>
           <tbody>{[...p.drivers].sort((a, b) => b.own - a.own).slice(0, 14).map((d) => { const me = ui.lineup.drivers.includes(d.id); return (
             <Tr key={d.id} onClick={() => open(d.id)} me={me} focus={ui.focus === d.id} label={`${d.name} ownership`}>

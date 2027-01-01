@@ -35,9 +35,10 @@ import { ContextBar, DISCLAIMER, Footer, Toast, Wrap } from './ui/Shell';
 import { SignIn } from './ui/SignIn';
 import { CompareTray, SlideOver } from './ui/SlideOver';
 import { Boundary } from './ui/Boundary';
+import { loadLeague } from './pages/loadLeague';
 
 // F-191: the League page is its own chunk, outside the first-load budget
-const League = lazy(() => import('./pages/League').then((m) => ({ default: m.League })));
+const League = lazy(() => loadLeague().then((m) => ({ default: m.League })));
 const PAGE: Record<PageName, ComponentType> = { BRIEFING: Briefing, BOARD: Board, CIRCUIT: Circuit, 'PACE LAB': PaceLab, MARKET: Market, 'LINEUP LAB': LineupLab, LEAGUE: League, SEASON: Season, WIRE: Wire };
 
 function Portal({ noTeam = false, account, real, pass, published, league, reloadReal, reloadAccount, selectTeam, checkoutFn, wire, onWire, onSignOut, displayName, onDisplayName }: { noTeam?: boolean; account: Account | null; reloadAccount?: () => Promise<void>; displayName?: string | null; onDisplayName?: (name: string) => void; real: RealContext | null; pass?: PassState; published?: Payload | null; league?: LeagueDoc | null; reloadReal?: () => Promise<RealContext | null>; selectTeam?: (id: string) => void; checkoutFn?: () => Promise<string>; wire?: WirePrefs; onWire?: (prefs: WirePrefs) => void; onSignOut?: () => void }) {

@@ -17,12 +17,12 @@ The `.dc.html` files are design-tool components: markup inside `<x-dc>` with `{{
 | Raised (tiles, stat cells) | `#1C1C1C` / `#1E1E1E` | `#FFFFFF` / `#F1F1EE` |
 | Text | `#F4F4F4` | `#0A0A0A` |
 | Secondary text | `#BDBDBD` | `#3F3F3C` |
-| Muted text / labels | `#8C8C8C` | `#6A6A66` |
+| Muted text / labels | `#8C8C8C` | `#636360` |
 | Dividers | `#262626` | `#D6D6D2` |
 | Accent (gold, `--gold`; was red `#FF2B2B` / `#E5161C`) | `#F0C64A`, ink on it `#0A0A0A`, faint `#2E2810` | `#A07E0F` for text and borders, faint `#F6EEC9`; fills (`--goldFill`: the CTA, the ace pill) stay `#F0C64A` with `#0A0A0A` ink in both themes (3.1:1 as text on cards — the owner chose a gold that reads as gold over an AA-safe brown) |
-| Negative (`--neg`: DNFs, losses, fees, errors) | `#FF2B2B` | `#C40F15` (the old `#E5161C` was 3.8:1 on cards) |
+| Negative (`--neg`: DNFs, losses, fees, errors) | `#FF4545` | `#C40F15` (the old `#E5161C` was 3.8:1 on cards) |
 | Caution (`--warn`) | `#FF8A1F` | `#96450A` |
-| Up / positive | `#3DDC84` | `#138A3E` |
+| Up / positive | `#3DDC84` | `#0F7434` |
 
 Type: **Archivo** at `font-stretch: 125%`, weight 800–900, uppercase, tight negative tracking for display; **JetBrains Mono** for body/labels (labels uppercase, 0.16–0.24em tracking). Radii: 28px panels, 20–22px tiles, 14–18px stat cells, pills fully round. Touch targets ≥ 44px.
 
