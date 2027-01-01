@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
 import { View, StatusBar, Animated, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -15,6 +15,7 @@ import { useAuthStore } from '../../src/store/auth.store';
 import { useLeagueStore } from '../../src/store/league.store';
 import { useConnectionStore } from '../../src/store/connection.store';
 import { useLineupDraftStore } from '../../src/store/lineupDraft.store';
+import { heldInvite, onInvite, takeInvite } from '../../src/utils/inviteLink';
 import { useRemoteConfigStore } from '../../src/store/remoteConfig.store';
 
 type Tab = 'team' | 'league';
@@ -23,8 +24,8 @@ const FADE_MS = 150;
 export default function SimpleMainScreen() {
   const { colors, isDark, spacing } = useSimpleTheme();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ join?: string; code?: string; tab?: string; at?: string }>();
-  const [tab, setTab] = useState<Tab>(params.join ? 'league' : 'team');
+  const params = useLocalSearchParams<{ tab?: string; at?: string }>();
+  const [tab, setTab] = useState<Tab>('team');
   const [refreshing, setRefreshing] = useState(false);
   const { team, loadUserTeams } = useSimpleTeam();
   const syncCompletedRaces = useAdminStore((s) => s.syncCompletedRaces);
@@ -60,12 +61,14 @@ export default function SimpleMainScreen() {
   const seasonId = useRemoteConfigStore((s) => s.getCurrentSeasonId());
   useEffect(() => { fetchLastRaceScores(true); }, [seasonId, fetchLastRaceScores]);
 
-  // A join deep link lands on the LEAGUE tab and opens the join form with the code.
+  // F-227: an invite link, tapped now or while signed out, opens the join form with its code
+  const invite = useSyncExternalStore(onInvite, heldInvite, heldInvite);
   useEffect(() => {
-    if (!params.join) return;
+    const code = invite ? takeInvite() : null;
+    if (!code) return;
     setTab('league');
-    if (params.code) router.push({ pathname: '/(simple)/league-manager', params: { step: 'join', code: params.code } } as never);
-  }, [params.join, params.code]);
+    router.push({ pathname: '/(simple)/league-manager', params: { step: 'join', code } } as never);
+  }, [invite]);
 
   // F-223: a tapped league notification; `at` makes a second tap count
   useEffect(() => { if (params.tab === 'league') setTab('league'); }, [params.tab, params.at]);

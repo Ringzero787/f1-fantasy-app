@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { Stack, router } from 'expo-router';
+import React, { useEffect, useState } from 'react';
+import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AppState } from 'react-native';
@@ -25,6 +25,7 @@ import { useAuthStore } from '../src/store/auth.store';
 import { useLastOpenAt } from '../src/hooks/useLastOpenAt';
 import { usePrefsStore } from '../src/store/prefs.store';
 import { usePurchaseStore } from '../src/store/purchase.store';
+import { holdInvite } from '../src/utils/inviteLink';
 import '../src/i18n/bootstrap';
 
 const queryClient = new QueryClient({
@@ -36,28 +37,14 @@ const queryClient = new QueryClient({
   },
 });
 
-function extractInviteCode(url: string): string | null {
-  // Handle deep link: theundercut://join/CODE
-  const deepLinkMatch = url.match(/theundercut:\/\/join\/([A-Za-z0-9]+)/);
-  if (deepLinkMatch) return deepLinkMatch[1].toUpperCase();
-
-  // Handle web URL: https://.../join?code=CODE
-  try {
-    const parsed = new URL(url);
-    if (parsed.pathname === '/join' || parsed.pathname === '/join.html') {
-      const code = parsed.searchParams.get('code');
-      if (code) return code.toUpperCase();
-    }
-  } catch {}
-
-  return null;
-}
+// How long the first screen waits for its typefaces; the splash covers it
+const FONT_WAIT_MS = 1500;
 
 export default function RootLayout() {
   const { isTablet } = useLayout();
 
-  // Grid type system (Archivo wide UI + JetBrains Mono data). Don't block
-  // rendering on the load — RN falls back to the system font until ready.
+  // Grid type system (Archivo wide UI + JetBrains Mono data). The splash waits for it, briefly: text
+  // drawn before its face is registered kept the system font on iOS until the app was reopened (F-227).
   // Archivo at width 125, instanced from the OFL variable font (scripts/design/make-archivo-expanded.sh):
   // the same face the Pit Wall portal uses, so the app and the portal read as one product (F-099).
   const [fontsLoaded, fontError] = useFonts({
@@ -73,6 +60,8 @@ export default function RootLayout() {
     if (fontError) console.warn('[fonts] load failed:', fontError.message ?? fontError);
     else if (fontsLoaded) console.log('[fonts] loaded');
   }, [fontsLoaded, fontError]);
+  const [waitOver, setWaitOver] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setWaitOver(true), FONT_WAIT_MS); return () => clearTimeout(t); }, []);
 
   // Load remote config from Firestore on startup
   useEffect(() => { useRemoteConfigStore.getState().initialize(); }, []);
@@ -123,35 +112,8 @@ export default function RootLayout() {
   }, [isTablet]);
 
   useEffect(() => {
-    function handleUrl(url: string) {
-      // The sign-in redirects (auth/apple, auth/amazon, auth/google) are collected by the
-      // browser session that opened them, not here — see src/utils/authRedirect.ts. Nothing
-      // to do but let the routes under app/auth/ show a spinner and step aside (F-094).
-      if (url.includes('/auth/')) return;
-
-      const code = extractInviteCode(url);
-      if (code) {
-        // Route based on UI mode
-        const { usePrefsStore } = require('../src/store/prefs.store');
-        const uiMode = usePrefsStore.getState().uiMode;
-        if (uiMode === 'simple' || !uiMode) {
-          // In Simple mode, store the code and let the league panel handle it
-          router.replace({ pathname: '/(simple)', params: { join: 'true', code } });
-        } else {
-          router.replace({ pathname: '/leagues', params: { join: 'true', code } });
-        }
-      }
-    }
-
-    // Handle cold start
-    Linking.getInitialURL().then((url) => {
-      if (url) handleUrl(url);
-    });
-
-    // Handle warm open
-    const subscription = Linking.addEventListener('url', (event) => {
-      handleUrl(event.url);
-    });
+    // F-227: the router drops the link that started the app when the system is slow to hand it over
+    Linking.getInitialURL().then((url) => { if (url) holdInvite(url, true); }).catch(() => {});
 
     // Check for OTA updates and reload immediately if available
     if (!__DEV__) {
@@ -172,11 +134,9 @@ export default function RootLayout() {
     } else {
       console.log('[OTA] Skipped — dev mode');
     }
-
-    return () => {
-      subscription.remove();
-    };
   }, []);
+
+  if (!fontsLoaded && !fontError && !waitOver) return null;
 
   return (
     <ErrorBoundary>
