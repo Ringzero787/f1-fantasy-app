@@ -23,13 +23,23 @@ describe('second team (F-228)', () => {
 
   it('the profile page starts it, for a player with one team', () => {
     expect(profile).toContain('{team && canCreateSecondTeam ? <LinkRow label="SECOND TEAM" valueText="Create" onPress={startSecondTeam} /> : null}');
-    expect(profile).toMatch(/startSecondTeam = \(\) => \{\s+useSecondTeamStore\.getState\(\)\.setCreating\(true\);/);
-    expect(read('app/(simple)/index.tsx')).toContain("if (creatingSecondTeam) setTab('team')");
+    expect(profile).toMatch(/startSecondTeam = \(\) => \{\s+useSecondTeamStore\.getState\(\)\.start\(\);/);
+    expect(read('app/(simple)/index.tsx')).toMatch(/creating\) setTab\('team'\); \}, \[secondTeamAsked\]/);
   });
 
   it('is not started until asked, and is dropped when the Team tab goes', () => {
     expect(useSecondTeamStore.getState().creating).toBe(false);
-    expect(panel).toContain('useEffect(() => () => setCreatingSecondTeam(false), [setCreatingSecondTeam]);');
+    expect(panel).toContain('useEffect(() => stopSecondTeam, [stopSecondTeam]);');
+  });
+
+  it('a second tap of Create while the form is open is a new request', () => {
+    const { start, stop } = useSecondTeamStore.getState();
+    start();
+    const first = useSecondTeamStore.getState().asked;
+    start();
+    expect(useSecondTeamStore.getState()).toMatchObject({ creating: true, asked: first + 1 });
+    stop();
+    expect(useSecondTeamStore.getState().creating).toBe(false);
   });
 });
 

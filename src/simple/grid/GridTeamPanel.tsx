@@ -85,8 +85,8 @@ export const GridTeamPanel = React.memo(function GridTeamPanel({ refreshing, onR
   const [newName, setNewName] = useState('');
   // F-228: started from the profile page; left behind when this screen goes (log out)
   const creatingSecondTeam = useSecondTeamStore((s) => s.creating);
-  const setCreatingSecondTeam = useSecondTeamStore((s) => s.setCreating);
-  useEffect(() => () => setCreatingSecondTeam(false), [setCreatingSecondTeam]);
+  const stopSecondTeam = useSecondTeamStore((s) => s.stop);
+  useEffect(() => stopSecondTeam, [stopSecondTeam]);
   const [now, setNow] = useState(() => new Date());
   const [sheetId, setSheetId] = useState<string | null>(null);
   // F-217: the lineup as the player saved it, while the server has not confirmed it yet
@@ -435,7 +435,7 @@ export const GridTeamPanel = React.memo(function GridTeamPanel({ refreshing, onR
           {Array.from({ length: creatingSecondTeam ? 2 : teamCount }, (_, i) => {
             const active = creatingSecondTeam ? i === 1 : i === activeTeamIndex;
             return (
-              <Pressable key={i} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Team ${i + 1}`} accessibilityState={{ selected: active }} onPress={() => { if (creatingSecondTeam && i === 0) setCreatingSecondTeam(false); else if (!creatingSecondTeam) switchTeam(i); }}>
+              <Pressable key={i} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Team ${i + 1}`} accessibilityState={{ selected: active }} onPress={() => { if (creatingSecondTeam && i === 0) stopSecondTeam(); else if (!creatingSecondTeam) switchTeam(i); }}>
                 <MonoLabel color={active ? colors.text.primary : colors.text.muted}>{active ? '● ' : '○ '}TEAM {i + 1}</MonoLabel>
               </Pressable>
             );
@@ -446,13 +446,11 @@ export const GridTeamPanel = React.memo(function GridTeamPanel({ refreshing, onR
       {creatingSecondTeam ? (
         <GridCreateTeam
           isSecondTeam
-          onCreate={async (name, joinCode) => { await createTeam(name, joinCode); setCreatingSecondTeam(false); }}
-          onCancel={() => setCreatingSecondTeam(false)}
+          onCreate={async (name, joinCode) => { await createTeam(name, joinCode); stopSecondTeam(); }}
+          onCancel={stopSecondTeam}
         />
       ) : (
         <>
-          {/* Stat row: SEASON PTS · LAST RACE · RANK. At large display sizes the two smaller stats go
-              under the total: side by side they squeezed it until its tight tracking overlapped the digits. */}
           {/* F-125: MARKET → stays live through the lock, when EDIT does not; the picker itself refuses
               changes. F-228: it shares the SEASON PTS line instead of holding a row of its own. */}
           <View style={{ marginHorizontal: gutter, marginTop: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
@@ -468,6 +466,8 @@ export const GridTeamPanel = React.memo(function GridTeamPanel({ refreshing, onR
               <MonoLabel color={colors.primary}>MARKET →</MonoLabel>
             </Pressable>
           </View>
+          {/* Stat row: the season's points · LAST RACE · RANK. At large display sizes the two smaller stats go
+              under the total: side by side they squeezed it until its tight tracking overlapped the digits. */}
           <View style={[{ marginHorizontal: gutter, marginTop: 2, paddingBottom: 18, borderBottomWidth: 1, borderBottomColor: colors.border, gap: 12 }, stackStats ? { flexDirection: 'column', alignItems: 'flex-start' } : { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }]}>
             <View style={{ flexShrink: 1 }}>
               <Text

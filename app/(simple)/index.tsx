@@ -72,8 +72,8 @@ export default function SimpleMainScreen() {
   }, [invite]);
 
   // F-228: a second team started on the profile page is named on the Team tab
-  const creatingSecondTeam = useSecondTeamStore((s) => s.creating);
-  useEffect(() => { if (creatingSecondTeam) setTab('team'); }, [creatingSecondTeam]);
+  const secondTeamAsked = useSecondTeamStore((s) => s.asked);
+  useEffect(() => { if (useSecondTeamStore.getState().creating) setTab('team'); }, [secondTeamAsked]);
 
   // F-223: a tapped league notification; `at` makes a second tap count
   useEffect(() => { if (params.tab === 'league') setTab('league'); }, [params.tab, params.at]);

@@ -168,7 +168,7 @@ export function GridProfileScreen() {
 
   // F-228: the Team tab shows the form; nothing about a second team takes room there until then
   const startSecondTeam = () => {
-    useSecondTeamStore.getState().setCreating(true);
+    useSecondTeamStore.getState().start();
     if (router.canGoBack()) router.back(); else router.replace('/(simple)' as never);
   };
 
