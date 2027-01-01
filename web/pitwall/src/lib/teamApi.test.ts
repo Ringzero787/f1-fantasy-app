@@ -201,8 +201,9 @@ describe('saveErrorText (F-189)', () => {
 
 describe('seasonClock (F-169 contracts)', () => {
   it('counts completed and still-to-run races; cancelled is neither', () => {
-    expect(seasonClock([{ status: 'completed' }, { status: 'cancelled' }, { status: 'upcoming' }])).toEqual({ completedRaces: 1, racesLeft: 1 });
-    expect(seasonClock([])).toEqual({ completedRaces: 0, racesLeft: null });
+    expect(seasonClock([{ status: 'completed', round: 1 }, { status: 'cancelled', round: 2 }, { status: 'upcoming', round: 4 }, { status: 'upcoming', round: 3 }])).toEqual({ completedRaces: 1, racesLeft: 2, nextRound: 3 });
+    expect(seasonClock([{ status: 'upcoming' }])).toMatchObject({ racesLeft: 1, nextRound: null });
+    expect(seasonClock([])).toEqual({ completedRaces: 0, racesLeft: null, nextRound: null });
   });
 });
 

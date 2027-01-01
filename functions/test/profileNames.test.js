@@ -27,6 +27,23 @@ test('names that differ only in case are one name, and the key is a safe documen
   assert.match(profileNameKey('../a/b'), /^[0-9a-f]{64}$/);
 });
 
+test('look-alikes, punctuation, spaces and invisible characters do not make a new name', () => {
+  const same = (a, b) => assert.equal(profileNameKey(a), profileNameKey(b), `${a} / ${b}`);
+  for (const like of ['Ada\u3164', 'A d a', 'Ada.', '\u0410da', '\u0410d\u0430', 'Ad\u00e1', 'A\u034fda', 'Ada\u2800']) same('Ada', like);
+  same('Late Braker', 'Late_Braker');
+  same('Ioan', 'loan');
+  for (const bad of ['\u0410dmin', 'Admin.', 'Under cut', 'Adm1n', '\u0440\u04cf\u0430\u0443\u0435\u0433', '\u3164\u3164\u3164', '\u2800\u2800', 'Ad\u0430 Quill']) assert.equal(acceptProfileName(bad), null, bad);
+  assert.equal(acceptProfileName('Ada\u3164'), 'Ada');
+  assert.equal(acceptProfileName('T.u_rnip', ['turnip']), null);
+  assert.equal(acceptProfileName('Bat Urnip', ['turnip']), 'Bat Urnip', 'a blocked word does not reach across a space');
+});
+
+test('genuine names in other alphabets are kept, and differ from each other', () => {
+  const names = ['\u0418\u0432\u0430\u043d GP', '\u0395\u03bb\u03ad\u03bd\u03b7', '\u901f\u3044\u8eca Racing', 'F\u901f\u5ea6', '\u0930\u093e\u092e', '\u0930\u0940\u092e\u093e', '\u0645\u0631\u064a\u0645', '\uc9c0\uc6b0', '\u304b\u304d', '\u304c\u304d', 'Zo\u00eb'];
+  for (const n of names) assert.equal(acceptProfileName(n), n);
+  assert.equal(new Set(names.map(profileNameKey)).size, names.length);
+});
+
 test('a table row is renamed without touching the others; nothing to do is null', () => {
   const doc = { entries: [{ userId: 'a', displayName: 'Ada Quill', points: 9 }, { userId: 'b', displayName: 'Bo', points: 3 }], winners: ['a'] };
   const only = (name) => (uid) => (uid === 'a' ? name : undefined);

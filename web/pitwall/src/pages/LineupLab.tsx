@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { OPEN_SEAT, entity, money, openPlan, projectedLineup, swapPool, swapRecs, topPickRec } from '../data/logic';
+import { OPEN_SEAT, entity, money, openPlan, openPlanBlock, projectedLineup, swapPool, swapRecs, topPickRec } from '../data/logic';
 import { loadHindsight } from '../lib/hindsightApi';
 import type { HindsightRow } from '../data/hindsight';
 import { isCtor, type Entity } from '../data/types';
@@ -15,6 +15,13 @@ import { can } from '../data/access';
 import { PassBar } from '../ui/PassBar';
 import { MoonshotTile, useMoonshotEntry } from '../ui/Moonshot';
 import { LeagueTile } from '../ui/LeagueTile';
+
+const NO_PLAN: Record<ReturnType<typeof openPlanBlock>, string> = {
+  round: 'These projections are for a race already run, so there are no top picks yet.',
+  projection: 'Some options have no projection yet, and no full lineup fits without them.',
+  team: 'Only a third pick of one team fits, so there are no top picks.',
+  bank: 'No full lineup fits your bank, so there are no top picks.',
+};
 
 export function LineupLab() {
   const { payload: p, has, pass, ui, purse, plan, toggleSlot, swapInSlot, applyAct, setAce, save, reset, dirty, real, saving, selectTeam, noTeam: noTeamYet } = useStore();
@@ -128,7 +135,7 @@ export function LineupLab() {
               </Tile>
             ) : (
               <Tile label={isC ? 'Empty constructor seat' : 'Open driver seat'}>
-                <span className="mut">{pool.length ? `${pool.length} option${pool.length === 1 ? '' : 's'} fit in the ${money(room)} bank. ${open ? 'The top picks fill every open seat within your bank.' : 'The best projection leads.'}` : `Nothing fits in the ${money(room)} bank. Sell something first, or wait for prices to move.`}</span>
+                <span className="mut">{pool.length ? `${pool.length} option${pool.length === 1 ? '' : 's'} fit in the ${money(room)} bank. ${open ? 'The top picks fill every open seat within your bank.' : curated ? NO_PLAN[openPlanBlock(p, l, purse)] : 'The best projection leads.'}` : `Nothing fits in the ${money(room)} bank. Sell something first, or wait for prices to move.`}</span>
               </Tile>
             )}
             <Tile label={`All options within ${money(room)} bank · tap to ${cur ? 'swap' : 'fill the seat'}`} right={<span className="mut only-wide">{curated ? 'Best gain first' : 'Highest projection first'}</span>}>

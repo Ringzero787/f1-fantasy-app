@@ -5,6 +5,7 @@
 import * as admin from 'firebase-admin';
 import { rankRaceEntries, countRaceWins, memberResultWrites, rosterValuesByUser, secondHalfFromRound, secondHalfTotals, type StoredRaceResult } from './leagueRaceResults';
 import { snapshotWeekendPoints } from './raceSnapshots';
+import { chosenNow } from '../users/chosenName';
 
 /** Names come from client-written documents: keep them short, single-line strings in a server-owned document. */
 export function cleanName(v: unknown): string | undefined {
@@ -107,6 +108,9 @@ export function computeLeagueRaceResult(
  * a league that is itself gone. A deletion landing
  * during the transaction either waits for it or makes it run again; either way the deletion's
  * clean-up, which runs after the membership is gone, sees the table this wrote.
+ *
+ * F-221: the names come from the players' own documents, read in that transaction too. The member row
+ * can hold, for a moment, the real name a released app wrote.
  */
 export async function writeLeagueRaceResult(
   db: FirebaseFirestore.Firestore,
@@ -127,7 +131,9 @@ export async function writeLeagueRaceResult(
     const [league, ...fresh] = await tx.getAll(leagueRef, ...members.map((m) => m.ref));
     if (!league.exists) return null;
     const here = fresh.filter(isLiveMember);
-    const result = computeLeagueRaceResult(leagueTeams, snaps, here, racePhasePointsByUser);
+    const names = await chosenNow(db, tx, here.map((m) => m.id));
+    const named = here.map((m) => ({ id: m.id, data: () => ({ ...m.data(), displayName: names.get(m.id) }) }));
+    const result = computeLeagueRaceResult(leagueTeams, snaps, named, racePhasePointsByUser);
     // One atomic commit: the result, and its id on the league doc the app already reads
     // (the selector lists only races that have a leaderboard).
     tx.set(leagueRef, { raceResultIds: admin.firestore.FieldValue.arrayUnion(race.raceId) }, { merge: true });

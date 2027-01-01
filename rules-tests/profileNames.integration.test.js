@@ -12,9 +12,10 @@ const admin = require(at('node_modules/firebase-admin'));
 if (!admin.apps.length) admin.initializeApp({ projectId: 'demo-uc-names' });
 const db = admin.firestore();
 const { setProfileName, onProfileNameWritten } = require(at('lib/users/profileNameFunctions.js'));
-const { publishProfileName, publicNameOf, profileNameKey } = require(at('lib/users/profileNames.js'));
+const { publishProfileName, publicNameOf, profileNameKey, syncLeagueNames } = require(at('lib/users/profileNames.js'));
 const { onLeagueMemberWritten } = require(at('lib/leagues/memberCount.js'));
-const { onAnnouncementReplyWritten } = require(at('lib/notifications/triggers.js'));
+const { onAnnouncementCreated, onAnnouncementReplyWritten, onChatMessageCreated } = require(at('lib/notifications/triggers.js'));
+const { writeLeagueRaceResult } = require(at('lib/scoring/leagueRaceResultsWriter.js'));
 const { run: hideRealNames } = require(at('scripts/hideRealNames.js'));
 test.after(() => fft.cleanup());
 
@@ -37,7 +38,7 @@ async function writeMember(p, data) {
 }
 
 async function seed() {
-  await Promise.all(['users', 'leagues', 'fantasyTeams', 'profileNames', 'config', 'moonshots'].map((c) => db.recursiveDelete(db.collection(c))));
+  await Promise.all(['users', 'leagues', 'fantasyTeams', 'profileNames', 'config', 'moonshots', 'auth_handoff_limits', 'notifications'].map((c) => db.recursiveDelete(db.collection(c))));
   await db.doc('users/ada').set({ displayName: REAL, email: 'ada@example.com' });
   await db.doc('users/bo').set({ displayName: OTHER });
   for (const [id, owner] of [['L1', 'ada'], ['L2', 'bo']]) {
@@ -182,4 +183,91 @@ test('the clean-up: a dry run writes nothing, an apply leaves no real name, a se
   assert.ok(!lines.join('\n').includes(REAL) && !lines.join('\n').includes(OTHER));
   assert.match(lines.join('\n'), /backup=leagues\/L1,leagues\/L1\/members,leagues\/L1\/raceResults/);
   assert.equal((await get('users/ada')).displayName, REAL, 'the private record is not touched');
+});
+
+test('a name chosen while the clean-up runs is kept, not erased by the list it read at the start', async () => {
+  await choose('ada', 'Apex Hunter');
+  await publishProfileName(db, 'ada');
+  await db.doc('leagues/L1/messages/m3').set({ senderId: 'gone', senderName: 'Gone Away', text: 'x', replyTo: { messageId: 'm1', senderName: REAL } });
+  const all = await everythingPublic();
+  // the list of names from before the choice
+  await syncLeagueNames(db, 'L1', new Map(), { apply: true });
+  const entries = (await get('leagues/L1/raceResults/r1')).entries;
+  assert.equal(entries[0].displayName, 'Apex Hunter');
+  assert.equal((await get('leagues/L1/seasons/2026')).champions[0].displayName, 'Apex Hunter');
+  assert.deepEqual([(await get('leagues/L1/messages/m1')).senderName, (await get('leagues/L1/messages/m2')).replyTo.senderName, (await get('leagues/L1/messages/m3')).replyTo.senderName], ['Apex Hunter', 'Apex Hunter', 'Apex Hunter']);
+  assert.equal((await get('leagues/L1/announcements/a1')).authorName, 'Apex Hunter');
+  assert.equal((await get('leagues/L1/members/ada')).displayName, 'Apex Hunter');
+  assert.ok(all.includes('Apex Hunter'));
+});
+
+test('saving the same name again writes the claim, so the trigger repairs a stale copy', async () => {
+  await choose('ada', 'Apex Hunter');
+  const claim = db.doc(`profileNames/${profileNameKey('Apex Hunter')}`);
+  const before = await claim.get();
+  await choose('ada', 'Apex Hunter');
+  const after = await claim.get();
+  assert.ok(!after.updateTime.isEqual(before.updateTime));
+  await onProfileNameWritten.run({ data: { before, after }, params: { key: claim.id } });
+  assert.ok(!(await everythingPublic()).includes(REAL));
+});
+
+test('one account holds one name, also after deleting its own users document, and changes are limited', async () => {
+  for (const name of ['First Pick', 'Second Pick', 'Third Pick']) {
+    await choose('ada', name);
+    await db.doc('users/ada').delete();
+  }
+  assert.deepEqual((await db.collection('profileNames').get()).docs.map((d) => d.data().name), ['Third Pick']);
+  for (let i = 3; i < 10; i++) await choose('ada', `Pick ${i}`);
+  await assert.rejects(choose('ada', 'One Too Many'), code('resource-exhausted'));
+  assert.equal((await get('users/ada')).profileName, 'Pick 9');
+  assert.deepEqual(await choose('bo', 'Box Of Bo'), { name: 'Box Of Bo' });
+});
+
+test('a name that turns out to be taken is not counted as a change', async () => {
+  await choose('bo', 'Box Of Bo');
+  for (let i = 0; i < 11; i++) await assert.rejects(choose('ada', 'Box Of Bo'), code('already-exists'));
+  assert.deepEqual(await choose('ada', 'First Pick'), { name: 'First Pick' });
+});
+
+test('scoring takes the name from the player, not from a member row a released app just wrote', async () => {
+  await choose('bo', 'Box Of Bo');
+  const teams = (await db.collection('fantasyTeams').where('leagueId', '==', 'L1').get()).docs;
+  const members = (await db.collection('leagues/L1/members').get()).docs;
+  await writeLeagueRaceResult(db, 'L1', { raceId: 'r3', season: '2026', round: 3, name: 'Harbour' }, teams, members, new Map([['ada', 9], ['bo', 5]]));
+  assert.deepEqual((await get('leagues/L1/raceResults/r3')).entries.map((e) => [e.displayName, e.teamName]), [[null, 'Box Box'], ['Box Of Bo', 'Late Brakers']]);
+});
+
+test('a message and an announcement get the right names, also in the quote, and push once however often they retry', async (t) => {
+  await choose('bo', 'Box Of Bo');
+  await db.doc('users/ada').set({ pushToken: 'ExponentPushToken[ada]' }, { merge: true });
+  await db.doc('users/bo').set({ pushToken: 'ExponentPushToken[bo]' }, { merge: true });
+  const pushed = [];
+  t.mock.method(global, 'fetch', async (_u, init) => { pushed.push(JSON.parse(init.body)); return { ok: true, json: async () => ({}) }; });
+  const deliver = async (trigger, p, params) => trigger.run({ data: await db.doc(p).get(), params: { leagueId: 'L1', ...params } });
+
+  await db.doc('leagues/L1/messages/n1').set({ senderId: 'bo', senderName: OTHER, text: 'hello', replyTo: { messageId: 'm1', senderName: REAL, text: 'one' } });
+  // the first delivery fails before it writes: nothing is pushed, and the retry does all of it
+  const real = db.runTransaction.bind(db);
+  db.runTransaction = () => Promise.reject(new Error('contention'));
+  try { await assert.rejects(deliver(onChatMessageCreated, 'leagues/L1/messages/n1', { messageId: 'n1' }), /contention/); } finally { db.runTransaction = real; }
+  assert.equal(pushed.length, 0);
+  for (let i = 0; i < 2; i++) await deliver(onChatMessageCreated, 'leagues/L1/messages/n1', { messageId: 'n1' });
+  const n1 = await get('leagues/L1/messages/n1');
+  assert.deepEqual([n1.senderName, n1.replyTo.senderName, n1.replyTo.text], ['Box Of Bo', 'Box Box', 'one']);
+  assert.deepEqual(pushed.map((m) => [m.to, m.body]), [['ExponentPushToken[ada]', 'Box Of Bo: hello']]);
+
+  await db.doc('leagues/L1/announcements/n2').set({ authorId: 'ada', authorName: REAL, message: 'grid', isActive: true });
+  for (let i = 0; i < 2; i++) await deliver(onAnnouncementCreated, 'leagues/L1/announcements/n2', { announcementId: 'n2' });
+  assert.equal((await get('leagues/L1/announcements/n2')).authorName, 'Box Box');
+  assert.equal(pushed.length, 2);
+
+  // taken down before the trigger ran: done, not retried for a day
+  const gone = await db.doc('leagues/L1/announcements/n2').get();
+  await gone.ref.delete();
+  await onAnnouncementCreated.run({ data: gone, params: { leagueId: 'L1', announcementId: 'n2' } });
+  const reply = await db.doc('leagues/L1/announcements/a1/replies/bo').get();
+  await reply.ref.delete();
+  await onAnnouncementReplyWritten.run({ data: { before: { data: () => undefined }, after: reply }, params: { leagueId: 'L1', announcementId: 'a1', userId: 'bo' } });
+  assert.equal(pushed.length, 2);
 });

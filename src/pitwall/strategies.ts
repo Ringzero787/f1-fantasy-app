@@ -13,6 +13,7 @@
  * Pure: the caller supplies the market, the projections and the bank.
  */
 import type { Projection } from './projections';
+import { projectionsAreForRound } from './aceAdvice';
 
 export type StrategyId = 'STARS' | 'BALANCED' | 'VALUE';
 export const DEFAULT_STRATEGY: StrategyId = 'BALANCED';
@@ -35,17 +36,19 @@ export function earlyShare(ownRaces: number | null | undefined): number {
   return ownRaces == null ? 0 : Math.max(0, Math.min(1, 1 - ownRaces / EARLY_RACES));
 }
 
-/** The part of a projection the plan reads; the portal's entities carry it too. */
-export type Ranged = Pick<Projection, 'med' | 'floor' | 'ceil'>;
+/** What the advice reads of a projection. `dnf` is a whole percent, published for drivers only. */
+export type Ranged = Pick<Projection, 'med' | 'floor' | 'ceil'> & { dnf?: number };
 
 /**
  * The points the advice counts on. Early in a season the middle figure is mostly last season's form,
  * so it starts from the low end of the published range and moves to the middle as races are run.
+ * The published floor is of weekends the driver finishes, so the chance of retiring comes off it.
  */
 export function worthOf(p: Ranged | undefined, ownRaces?: number | null): number {
   if (!p || !(p.med > 0)) return 0;
   const ranged = p.ceil > 0 && p.floor <= p.med;
-  return ranged ? p.med - (p.med - p.floor) * earlyShare(ownRaces) : p.med;
+  const low = p.floor > 0 ? p.floor * (1 - (p.dnf ?? 0) / 100) : p.floor;
+  return ranged ? p.med - (p.med - low) * earlyShare(ownRaces) : p.med;
 }
 
 /** Whether advice may add one more pick of `team` to a lineup holding `teams`. */
@@ -81,6 +84,9 @@ export interface PlanInput {
   marketPrices: number[];
   /** scored races of the season being played; null when the payload does not say */
   ownRaces?: number | null;
+  /** the round the projections are for, and the one the team plays next; no plan when they differ */
+  round?: number;
+  nextRound?: number | null;
 }
 
 export interface StrategyPlan {
@@ -94,15 +100,45 @@ export interface StrategyPlan {
   med: number;
 }
 
+/**
+ * The picks made on the advice, after `id` was taken while `plan` was showing. Only a pick the plan
+ * held counts: one the player chose alone is theirs, and the next plan is made around it.
+ */
+export function noteTaken(advised: ReadonlySet<string>, id: string, plan: StrategyPlan | null): ReadonlySet<string> {
+  const next = new Set(advised);
+  if (plan && (plan.ids.includes(id) || plan.constructorId === id)) next.add(id); else next.delete(id);
+  return next;
+}
+
+/** Why there is no plan: old projections, missing projections, the team limit, or the bank. */
+export type PlanBlock = 'round' | 'projection' | 'team' | 'bank';
+
+/** The reason `planLineupAdvice` has no plan for a lineup with something open. */
+export function planBlock(i: PlanInput): PlanBlock {
+  if (!projectionsAreForRound(i.round ?? 0, i.nextRound)) return 'round';
+  const projected = (e: PlanEntry) => (i.byId[e.id]?.med ?? 0) > 0;
+  const fits = (keep: (e: PlanEntry) => boolean): boolean => {
+    const cheapest = (list: PlanEntry[], n: number) => {
+      const prices = list.filter((e) => e.price > 0 && keep(e)).map((e) => e.price).sort((a, b) => a - b).slice(0, n);
+      return prices.length < n ? Infinity : prices.reduce((s, x) => s + x, 0);
+    };
+    return cheapest(i.drivers, i.seats) + (i.held.constructor ? 0 : cheapest(i.constructors, 1)) <= i.bank;
+  };
+  if (!fits(() => true)) return 'bank';
+  // with a figure missing, the team limit may not be what stopped the plan
+  return [...i.drivers, ...(i.held.constructor ? [] : i.constructors)].every((e) => e.price <= 0 || projected(e)) ? 'team' : 'projection';
+}
+
 interface Option extends PlanEntry { worth: number; star: boolean; off: number }
 
 /**
  * The picks that finish the lineup, or null when no full lineup fits the bank and the team limit
- * (or nothing is open). Exhaustive, skipping only branches that cannot beat the best one found.
+ * (or nothing is open, or the projections are for another round). Exhaustive, skipping only branches that cannot beat the best one found.
  */
 export function planLineupAdvice(i: PlanInput): StrategyPlan | null {
   const needCtor = !i.held.constructor;
   if (i.seats < 0 || (i.seats === 0 && !needCtor) || i.bank <= 0) return null;
+  if (!projectionsAreForRound(i.round ?? 0, i.nextRound)) return null;
 
   const heldAll = [...i.held.drivers, ...(i.held.constructor ? [i.held.constructor] : [])];
   const advised = heldAll.filter((h) => h.advised);

@@ -32,6 +32,7 @@ export function renameErrorText(e: unknown): string {
   if (code.endsWith('already-exists')) return 'That name is taken.';
   if (/cannot be used/.test((e as Error)?.message ?? '')) return 'That name cannot be used. Try another.';
   if (code.endsWith('invalid-argument')) return `Use ${NAME_MIN} to ${NAME_MAX} characters.`;
+  if (code.endsWith('resource-exhausted')) return 'Too many name changes. Try again in an hour.';
   if (code.endsWith('permission-denied')) return 'That is not your team.';
   return saveErrorText(e);
 }

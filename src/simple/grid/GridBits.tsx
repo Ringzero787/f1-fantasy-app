@@ -96,6 +96,7 @@ export function SegmentPill<T extends string>({ segments, value, onChange, size 
             style={({ pressed }) => ({
               flex: 1,
               paddingVertical: scaled(padY),
+              paddingHorizontal: 4,
               borderRadius: 999,
               alignItems: 'center',
               justifyContent: 'center',
