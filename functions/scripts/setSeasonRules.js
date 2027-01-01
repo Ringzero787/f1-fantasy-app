@@ -31,9 +31,12 @@ async function run(db, apply) {
   return true;
 }
 
-if (require.main === module) {
-  const unknown = process.argv.slice(2).filter((a) => a !== '--apply');
+function cli(argv) {
+  const unknown = argv.filter((a) => a !== '--apply');
   if (unknown.length) { console.error(`"${unknown[0]}" is not a flag this script understands. Nothing was written.`); process.exit(2); }
-  run(initAdmin(), process.argv.includes('--apply')).then(() => process.exit(0)).catch((e) => { console.error(e.message); process.exit(1); });
+  run(initAdmin(), argv.includes('--apply')).then(() => process.exit(0)).catch((e) => { console.error(e.message); process.exit(1); });
 }
+
 module.exports = { DESIRED, run };
+
+if (require.main === module) cli(process.argv.slice(2));
