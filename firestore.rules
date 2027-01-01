@@ -285,30 +285,20 @@ service cloud.firestore {
 
         match /replies/{replyId} {
           allow read: if isAuthenticated() && (isApprovedLeagueMember(leagueId) || isLeagueOwner(leagueId));
-          allow create, update: if isAuthenticated() && isApprovedLeagueMember(leagueId);
+          allow create, update: if false; // F-223: announcements take no replies
           allow delete: if false;
         }
       }
 
-      // Chat messages subcollection
+      // Chat messages. F-223: league chat is retired: nothing new is written, what is stored can still be
+      // read, and a sender can still take their own message down (released apps mark it isDeleted).
       match /messages/{messageId} {
         allow read: if isAuthenticated() && (isApprovedLeagueMember(leagueId) || isLeagueOwner(leagueId) || isAdmin());
-        allow create: if isAuthenticated() && (isApprovedLeagueMember(leagueId) || isLeagueOwner(leagueId))
-                      && request.resource.data.senderId == request.auth.uid
-                      && request.resource.data.text is string
-                      && request.resource.data.text.size() <= 4000;
+        allow create: if false;
         allow update: if isAuthenticated() && (isApprovedLeagueMember(leagueId) || isLeagueOwner(leagueId))
-                      && (
-                        (
-                          resource.data.senderId == request.auth.uid
-                          && request.resource.data.senderId == resource.data.senderId
-                          && request.resource.data.diff(resource.data).affectedKeys()
-                               .hasOnly(['text', 'editedAt', 'isDeleted', 'reactions'])
-                          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['text'])
-                              || (request.resource.data.text is string && request.resource.data.text.size() <= 4000))
-                        )
-                        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
-                      );
+                      && resource.data.senderId == request.auth.uid
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isDeleted'])
+                      && request.resource.data.isDeleted == true;
         allow delete: if isAuthenticated()
                       && (resource.data.senderId == request.auth.uid || isLeagueOwner(leagueId) || isAdmin());
       }
@@ -372,8 +362,8 @@ service cloud.firestore {
     match /pw_entities/{id} { allow read: if isAuthenticated(); allow write: if false; }
     match /pw_projections/{id} { allow read: if isAuthenticated(); allow write: if false; }
     // F-072: ownership and lineups per league per round, for that league's members and owner only —
-    // the same people the app shows those lineups to. Written by the worker.
-    match /pw_leagues/{id} { allow read: if isAuthenticated() && (isLeagueMember(resource.data.leagueId) || isLeagueOwner(resource.data.leagueId)); allow write: if false; }
+    // the same people the app shows those lineups to. Written by the worker. F-223: approved members only.
+    match /pw_leagues/{id} { allow read: if isAuthenticated() && (isApprovedLeagueMember(resource.data.leagueId) || isLeagueOwner(resource.data.leagueId)); allow write: if false; }
 
     // F-095/F-098: the ace doubles a pick's points, and three sessions score with it
     // applied — qualifying, the sprint, and the race. Each is scored by its own job
@@ -522,12 +512,12 @@ service cloud.firestore {
 
     match /fantasyTeams/{teamId} {
       // F-029: roster and points per race weekend, written by scoring only. Readable by
-      // the team's owner and by the team's league (the same people who can see the team).
+      // the team's owner and by the team's league. F-223: not while a join awaits approval.
       match /raceSnapshots/{raceId} {
         allow read: if isAuthenticated() && (
           resource.data.userId == request.auth.uid ||
           isAdmin() ||
-          (resource.data.leagueId != null && (isLeagueMember(resource.data.leagueId) || isLeagueOwner(resource.data.leagueId)))
+          (resource.data.leagueId != null && (isApprovedLeagueMember(resource.data.leagueId) || isLeagueOwner(resource.data.leagueId)))
         );
         allow write: if false;
       }
@@ -700,7 +690,7 @@ service cloud.firestore {
     match /moonshots/{moonshotId} {
       allow get, list: if isAuthenticated() && (
         isOwner(resource.data.userId) || isAdmin()
-        || (resource.data.leagueId != null && isLeagueMember(resource.data.leagueId)
+        || (resource.data.leagueId != null && isApprovedLeagueMember(resource.data.leagueId)
             && resource.data.status != 'CANCELLED'
             && resource.data.lockAt != null && resource.data.lockAt <= request.time)
       );

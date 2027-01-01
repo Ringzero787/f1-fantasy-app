@@ -211,12 +211,11 @@ export function CharterRequestSheet({ leagueId, leagueName, approved, cap, chart
     try {
       await approveMember(leagueId, current.userId);
       setCount((c) => c + 1);
-      setAdmitted(current.displayName || current.teamName || 'Player');
-      onChanged();
+      setAdmitted(current.displayName || current.teamName || 'Player'); // the store refreshes the lists behind this
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not approve this player. Try again.');
     } finally { setBusy(false); }
-  }, [current, busy, full, approveMember, leagueId, onChanged]);
+  }, [current, busy, full, approveMember, leagueId]);
 
   const decline = useCallback(async () => {
     if (!current || busy) return;

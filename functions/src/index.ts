@@ -16,6 +16,7 @@ export * from './purchases/validatePurchase';
 export { applyLeagueExpansion } from './purchases/leagueExpansion';
 export * from './notifications/triggers';
 export * from './notifications/incompleteTeamAlerts';
+export { savePushToken } from './notifications/pushToken';
 export * from './avatars/generateAvatar';
 export * from './users/deleteUserData';
 export * from './notifications/sendBroadcast';
@@ -34,6 +35,8 @@ export { moonshotLiveSweep } from './moonshot/liveSweep';
 export { onFantasyTeamDeleted } from './teams/teamSnapshotsCleanup';
 // F-208: a deleted league takes its invites, chat and the rest of its subcollections with it
 export { onLeagueDeleted } from './leagues/leagueCleanup';
+// F-223: join a league by code, member row and team together
+export { joinLeagueSecure } from './leagues/joinLeague';
 // Undercut Pit Wall (F-075): deployed as the `pw` group, e.g. pw-createPortalHandoff
 export * as pw from './pitwall';
 // Charter (F-175): deployed as the `charter` group, e.g. charter-approveMember

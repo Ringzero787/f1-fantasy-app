@@ -160,14 +160,10 @@ export const useAuthStore = create<AuthState>()(
         set({ isLoading: true });
         try {
           // Clean up push token and notifications before signing out
-          if (user && !isDemoMode) {
-            import('./notification.store').then(({ useNotificationStore }) => {
-              useNotificationStore.getState().removeToken(user.id);
-            });
-          }
-          import('./notification.store').then(({ useNotificationStore }) => {
-            useNotificationStore.getState().reset();
-          });
+          // (F-223: awaited; after sign-out the account's own document can no longer be written)
+          const { useNotificationStore } = await import('./notification.store');
+          if (user && !isDemoMode) await useNotificationStore.getState().removeToken(user.id);
+          useNotificationStore.getState().reset();
 
           if (!isDemoMode) {
             await authService.signOut();
@@ -231,9 +227,6 @@ export const useAuthStore = create<AuthState>()(
         import('./team.store').then(({ useTeamStore }) => {
           useTeamStore.getState().resetTeamState();
         });
-        import('./chat.store').then(({ useChatStore }) => {
-          useChatStore.getState().clearChatState();
-        });
       },
 
       refreshLinkedProviders: () => {
@@ -295,9 +288,6 @@ function forgetAccountData(): void {
   });
   import('./team.store').then(({ useTeamStore }) => {
     useTeamStore.getState().resetTeamState();
-  });
-  import('./chat.store').then(({ useChatStore }) => {
-    useChatStore.getState().clearChatState();
   });
   // league announcements are kept on the phone too
   import('./announcement.store').then(({ useAnnouncementStore }) => {

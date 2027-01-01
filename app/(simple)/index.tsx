@@ -23,7 +23,7 @@ const FADE_MS = 150;
 export default function SimpleMainScreen() {
   const { colors, isDark, spacing } = useSimpleTheme();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ join?: string; code?: string }>();
+  const params = useLocalSearchParams<{ join?: string; code?: string; tab?: string; at?: string }>();
   const [tab, setTab] = useState<Tab>(params.join ? 'league' : 'team');
   const [refreshing, setRefreshing] = useState(false);
   const { team, loadUserTeams } = useSimpleTeam();
@@ -66,6 +66,9 @@ export default function SimpleMainScreen() {
     setTab('league');
     if (params.code) router.push({ pathname: '/(simple)/league-manager', params: { step: 'join', code: params.code } } as never);
   }, [params.join, params.code]);
+
+  // F-223: a tapped league notification; `at` makes a second tap count
+  useEffect(() => { if (params.tab === 'league') setTab('league'); }, [params.tab, params.at]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);

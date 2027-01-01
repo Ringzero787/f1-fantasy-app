@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, TextInput, Pressable, ScrollView, Modal, Alert, ActivityIndicator, Image, StatusBar, Platform } from 'react-native';
+import { View, Text, TextInput, Pressable, ScrollView, Modal, Alert, ActivityIndicator, Image, StatusBar, Platform, Linking } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
@@ -25,6 +25,7 @@ import { authService } from '../../services/auth.service';
 import { profileNameError } from '../../utils/profileName';
 import { deleteAccountMessage, deleteAccountError } from '../../utils/deleteAccountCopy';
 import * as notificationService from '../../services/notification.service';
+import { useNotificationStore } from '../../store/notification.store';
 import { generateAvatar } from '../../services/avatarGeneration.service';
 import { RulesGuide } from '../../components/RulesGuide';
 import { GridAvatar, MonoLabel, PillButton, ScreenHeader, SegmentPill } from './GridBits';
@@ -152,6 +153,16 @@ export function GridProfileScreen() {
     if (!user?.id || isDemoMode) return;
     try { await notificationService.setIncompleteTeamReminderPref(user.id, next); }
     catch { setReminders(!next); Alert.alert('Error', 'Could not update the reminder setting.'); }
+  };
+
+  // F-223: also the way back after NOT NOW. Once the phone will not ask again, only its settings can change it.
+  const pushPermission = useNotificationStore((s) => s.pushPermission);
+  const turnOnPush = useNotificationStore((s) => s.turnOnPush);
+  const openPush = async () => {
+    try {
+      if (pushPermission === 'undetermined' && user?.id) await turnOnPush(user.id);
+      else await Linking.openSettings();
+    } catch { Alert.alert('Notifications', 'Open your phone’s settings to change this.'); }
   };
 
   const deleteAccount = () => {
@@ -292,6 +303,9 @@ export function GridProfileScreen() {
               <Text style={{ fontFamily: family.ui.black, fontSize: scaled(10), letterSpacing: scaled(10) * 0.08, color: reminders ? colors.text.inverse : colors.text.muted }}>{reminders ? 'ON' : 'OFF'}</Text>
             </View>
           </Pressable>
+
+          {pushPermission && !isDemoMode && !isAmazonBuild && Platform.OS !== 'web'
+            ? <LinkRow label="PHONE NOTIFICATIONS" valueText={pushPermission === 'granted' ? 'On' : 'Turn on'} accent={pushPermission !== 'granted'} onPress={() => void openPush()} /> : null}
 
           {/* stat cards */}
           <View style={{ flexDirection: 'row', gap: 10, marginTop: 24 }}>

@@ -1,6 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
-import { db, collections, doc } from '../config/firebase';
+import { db, collections, doc, functions, httpsCallable } from '../config/firebase';
 import {
   getDoc,
   getDocs,
@@ -25,43 +25,56 @@ Notifications.setNotificationHandler({
   }),
 });
 
-/**
- * Request notification permissions from the user
- */
-export async function requestPermissions(): Promise<boolean> {
-  const { status: existing } = await Notifications.getPermissionsAsync();
-  if (existing === 'granted') return true;
+export type PushPermission = 'granted' | 'undetermined' | 'denied';
 
-  const { status } = await Notifications.requestPermissionsAsync();
-  return status === 'granted';
+/** What the phone says now. Never shows a prompt; the web has no phone notifications. */
+export async function getPushPermission(): Promise<PushPermission> {
+  if (Platform.OS === 'web') return 'denied';
+  const p = await Notifications.getPermissionsAsync();
+  return p.status === 'granted' ? 'granted' : p.canAskAgain ? 'undetermined' : 'denied';
+}
+
+/** Shows the phone's own prompt. Only ever called from a button the player pressed (F-223). */
+export async function askPushPermission(): Promise<PushPermission> {
+  await ensureChannel(); // Android 13+ shows no prompt until the app has a channel
+  const p = await Notifications.requestPermissionsAsync();
+  return p.status === 'granted' ? 'granted' : p.canAskAgain ? 'undetermined' : 'denied';
+}
+
+async function ensureChannel(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  await Notifications.setNotificationChannelAsync('default', {
+    name: 'Default',
+    importance: Notifications.AndroidImportance.HIGH,
+    vibrationPattern: [0, 250, 250, 250],
+  });
 }
 
 /**
- * Get the Expo push token and store it in Firestore for the user.
- * On Android, also sets up the default notification channel.
+ * Save this phone's Expo push token to the signed-in account, if notifications are already allowed.
+ * `refreshed` is the new device token when the phone replaced it; `saved` is the token already on
+ * the account, so a refresh that changes nothing writes nothing.
  */
-export async function registerPushToken(userId: string): Promise<string | null> {
-  const granted = await requestPermissions();
-  if (!granted) return null;
-
-  // Android requires a notification channel
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('default', {
-      name: 'Default',
-      importance: Notifications.AndroidImportance.HIGH,
-      vibrationPattern: [0, 250, 250, 250],
-    });
-  }
+export async function registerPushToken(userId: string, refreshed?: Notifications.DevicePushToken, saved?: string | null): Promise<string | null> {
+  if ((await getPushPermission()) !== 'granted') return null;
+  await ensureChannel();
 
   try {
     const tokenData = await Notifications.getExpoPushTokenAsync({
       projectId: 'e79dd8e5-5f63-40f9-a153-87c5225a2516',
+      // without this the call asks the phone again, which fires the refresh listener again
+      ...(refreshed ? { devicePushToken: refreshed } : {}),
     });
     const token = tokenData.data;
+    if (refreshed && token === saved) return token;
 
-    // Store token in Firestore
-    const userRef = doc(db, 'users', userId);
-    await updateDoc(userRef, { pushToken: token });
+    // The server also takes the token off any other account that had it. Until that function is
+    // live, or if it fails, the account's own field is written as before.
+    try {
+      await httpsCallable(functions, 'savePushToken')({ token });
+    } catch {
+      await updateDoc(doc(db, 'users', userId), { pushToken: token });
+    }
 
     return token;
   } catch (error) {
@@ -90,15 +103,25 @@ export async function setIncompleteTeamReminderPref(userId: string, enabled: boo
   });
 }
 
+/** How long sign-out waits for the token to come off the account; offline, the write never answers. */
+const REMOVE_WAIT_MS = 3000;
+
 /**
- * Remove push token on sign-out
+ * Remove the push token on sign-out, while the account can still write. If that does not land in
+ * time the phone itself stops receiving, and the next sign-in here takes the token over.
  */
 export async function removePushToken(userId: string): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const userRef = doc(db, 'users', userId);
-    await updateDoc(userRef, { pushToken: null });
+    await Promise.race([
+      updateDoc(doc(db, 'users', userId), { pushToken: null }),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timed out')), REMOVE_WAIT_MS); }),
+    ]);
   } catch (error) {
     console.warn('Failed to remove push token:', error);
+    await Notifications.unregisterForNotificationsAsync().catch(() => undefined);
+  } finally {
+    clearTimeout(timer);
   }
 }
 

@@ -19,12 +19,11 @@ service firebase.storage {
       allow write: if false;
     }
 
-    // Chat images
+    // Chat images. F-223: league chat is retired. Stored photos still open from the links saved in
+    // their messages, which carry their own token and do not pass through these rules; nobody can
+    // list or fetch another league's photos by path, and nothing new is uploaded.
     match /chat/{leagueId}/{fileName} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null
-                   && request.resource.size < 5 * 1024 * 1024
-                   && request.resource.contentType.matches('image/.*');
+      allow read, write: if false;
     }
 
     // Track Limits user avatars — owner-write, public-read. Path keeps the

@@ -28,6 +28,7 @@ import { eligibility, quoteRefusal, OPEN_STATUSES, TOKEN_SPENDING_STATUSES } fro
 import { resolveModel } from './models';
 import { potentialReward, price } from './pricing';
 import { chasedMultiplier, loadChaser } from './chaser';
+import { isApproved } from '../charter/membership';
 import { memberSeasonTotal } from '../scoring/standingsFields';
 import { seatOf, type KnownDriver } from './substitute';
 
@@ -204,7 +205,8 @@ export const moonshotLeagueBoard = functions.https.onCall(async (data, context) 
   const leagueId = str(data?.leagueId), raceId = str(data?.raceId);
   if (!leagueId || !raceId) throw new functions.https.HttpsError('invalid-argument', 'leagueId and raceId are required');
   const [me, members, raceSnap] = await Promise.all([db.doc(`leagues/${leagueId}/members/${uid}`).get(), db.collection(`leagues/${leagueId}/members`).get(), db.doc(`races/${raceId}`).get()]);
-  if (!me.exists) throw new functions.https.HttpsError('permission-denied', 'Not a member of this league');
+  // F-223: a join awaiting approval does not see the league's calls
+  if (!isApproved(me.data())) throw new functions.https.HttpsError('permission-denied', 'Not a member of this league');
   const names = new Map(members.docs.map((d) => [d.id, (d.data().displayName as string) || null]));
   const snap = await db.collection('moonshots').where('leagueId', '==', leagueId).where('raceId', '==', raceId).get();
   const now = Date.now();

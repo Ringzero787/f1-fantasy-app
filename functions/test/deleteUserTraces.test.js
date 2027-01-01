@@ -246,12 +246,7 @@ test('the fields match what the writers store', () => {
   assert.match(src('charter/memberStore.ts'), /const giftRef = leagueRef\.collection\('rankUps'\)\.doc\(`\$\{week\}_\$\{fromUid\}`\)/); // why a received Rank Up is kept
   assert.deepEqual(USER_ROWS.map((r) => r.join('.')), ['moonshots.userId', 'moonshotQuotes.uid', 'moonshotTokens.userId', 'pw_handoffs.uid', 'profileNames.uid']);
   assert.deepEqual(LEAGUE_ROWS.map((r) => r.join('.')), ['activity.userId', 'rankUps.fromUid']);
-  // F-212: chat messages, the copy a reply carries, announcement replies, and chat photo names
-  const chat = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'services', 'chat.service.ts'), 'utf8');
-  assert.match(chat, /senderId: message\.senderId,\s+senderName: message\.senderName,/);
-  assert.match(chat, /replyTo\?: \{ messageId: string; senderName: string; text: string \}/);
-  assert.match(chat, /const fileName = `\$\{userId\}_\$\{Date\.now\(\)\}\.\$\{extension\}`;\s+const path = `chat\/\$\{leagueId\}\/\$\{fileName\}`;/);
-  assert.match(fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'services', 'announcement.service.ts'), 'utf8'), /db, 'leagues', leagueId, 'announcements', announcementId, 'replies', userId\n/);
+  // F-212's chat and reply shapes are not compared: F-223 removed the code that wrote them, so the stored ones no longer change
   // F-210: the race table's entry shape, and the name the season archives already use (F-150)
   assert.match(src('scoring/leagueRaceResults.ts'), /entries\.push\(\{ userId: e\.userId, displayName: e\.displayName \?\? null, teamName: e\.teamName \?\? null,/);
   assert.match(src('scoring/leagueRaceResults.ts'), /entries\.filter\(\(e\) => e\.points === topPoints\)\.map\(\(e\) => e\.userId\)/);

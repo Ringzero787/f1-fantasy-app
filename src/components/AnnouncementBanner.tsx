@@ -4,26 +4,19 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  TextInput,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAnnouncementStore } from '../store/announcement.store';
-import { useAuth } from '../hooks/useAuth';
 import { COLORS, SPACING, FONTS, BORDER_RADIUS } from '../config/constants';
 import { useTheme } from '../hooks/useTheme';
 
 export function AnnouncementBanner() {
   const theme = useTheme();
-  const { user } = useAuth();
   const activeAnnouncements = useAnnouncementStore(s => s.activeAnnouncements);
   const dismissedIds = useAnnouncementStore(s => s.dismissedIds);
   const dismissAnnouncement = useAnnouncementStore(s => s.dismissAnnouncement);
-  const submitReply = useAnnouncementStore(s => s.submitReply);
-  const isSubmittingReply = useAnnouncementStore(s => s.isSubmittingReply);
 
   const [expanded, setExpanded] = useState(false);
-  const [replyText, setReplyText] = useState('');
-  const [replySent, setReplySent] = useState(false);
 
   const announcement = activeAnnouncements.find(a => !dismissedIds.includes(a.id)) || null;
   if (!announcement) return null;
@@ -31,26 +24,6 @@ export function AnnouncementBanner() {
   const handleDismiss = () => {
     dismissAnnouncement(announcement.id);
     setExpanded(false);
-    setReplyText('');
-    setReplySent(false);
-  };
-
-  const handleSendReply = async () => {
-    if (!replyText.trim() || !user) return;
-    await submitReply(
-      announcement.leagueId,
-      announcement.id,
-      user.id,
-      user.displayName || 'Anonymous',
-      replyText.trim()
-    );
-    setReplyText('');
-    setReplySent(true);
-    // Auto-dismiss the banner after showing confirmation
-    setTimeout(() => {
-      setReplySent(false);
-      dismissAnnouncement(announcement.id);
-    }, 1500);
   };
 
   return (
@@ -84,43 +57,6 @@ export function AnnouncementBanner() {
         </TouchableOpacity>
       </View>
 
-      {expanded && (
-        <View style={[styles.replySection, { borderTopColor: theme.primary + '20' }]}>
-          {replySent ? (
-            <View style={styles.replySentRow}>
-              <Ionicons name="checkmark-circle" size={16} color={COLORS.success} />
-              <Text style={styles.replySentText}>Reply sent</Text>
-            </View>
-          ) : (
-            <View style={styles.replyRow}>
-              <TextInput
-                style={[styles.replyInput, { backgroundColor: theme.card }]}
-                placeholder="Write a reply..."
-                placeholderTextColor={COLORS.text.muted}
-                value={replyText}
-                onChangeText={setReplyText}
-                multiline
-                maxLength={300}
-              />
-              <TouchableOpacity
-                style={[
-                  styles.sendButton,
-                  { backgroundColor: theme.primary + '15' },
-                  (!replyText.trim() || isSubmittingReply) && styles.sendButtonDisabled,
-                ]}
-                onPress={handleSendReply}
-                disabled={!replyText.trim() || isSubmittingReply}
-              >
-                <Ionicons
-                  name="send"
-                  size={16}
-                  color={replyText.trim() && !isSubmittingReply ? theme.primary : COLORS.text.muted}
-                />
-              </TouchableOpacity>
-            </View>
-          )}
-        </View>
-      )}
     </View>
   );
 }
@@ -170,46 +106,5 @@ const styles = StyleSheet.create({
   },
   dismissButton: {
     padding: 2,
-  },
-  replySection: {
-    marginTop: SPACING.sm,
-    paddingTop: SPACING.sm,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.primary + '20',
-  },
-  replyRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: SPACING.xs,
-  },
-  replyInput: {
-    flex: 1,
-    borderRadius: BORDER_RADIUS.md,
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: SPACING.xs,
-    fontSize: FONTS.sizes.sm,
-    color: COLORS.text.primary,
-    maxHeight: 80,
-  },
-  sendButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: COLORS.primary + '15',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sendButtonDisabled: {
-    opacity: 0.5,
-  },
-  replySentRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.xs,
-  },
-  replySentText: {
-    fontSize: FONTS.sizes.sm,
-    color: COLORS.success,
-    fontWeight: '500',
   },
 });
