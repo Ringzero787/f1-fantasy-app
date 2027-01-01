@@ -12,6 +12,7 @@
  * Off (boost 1) until `config/app.moonshot.chaserMaxBoost` is set.
  */
 import type { MoonshotConfig, StakeCurrency } from './config';
+import { memberSeasonTotal } from '../scoring/standingsFields';
 import { isLiveMember } from '../scoring/leagueRaceResultsWriter';
 
 export interface Chaser {
@@ -37,22 +38,33 @@ export const chasedMultiplier = (base: number, currency: StakeCurrency, chaser: 
 
 interface MemberLike { id: string; exists?: boolean; data(): any }
 
-/** Points between `uid` and the best approved member; 0 when leading, null when `uid` is not an approved member. */
-export function pointsBehindLeader(me: MemberLike, top: MemberLike[]): number | null {
+/**
+ * Points between the player and the best OTHER approved member; 0 when leading, null when the player
+ * is not an approved member. `myPoints` comes from the player's teams, never from their member row:
+ * a row starts at 0 when somebody joins and stays there until the next race is scored, so leaving
+ * and rejoining would otherwise make the leader look like the last of the field.
+ */
+export function pointsBehindLeader(me: MemberLike, myPoints: number, top: MemberLike[]): number | null {
   const counts = (m: MemberLike): boolean => isLiveMember(m) && m.data()?.status !== 'pending';
   const points = (m: MemberLike): number => { const v = m.data()?.totalPoints; return typeof v === 'number' && Number.isFinite(v) ? v : 0; };
   if (!counts(me)) return null;
-  return Math.max(0, ...top.filter(counts).map((m) => points(m) - points(me)));
+  return Math.max(0, ...top.filter((m) => m.id !== me.id && counts(m)).map((m) => points(m) - myPoints));
 }
 
 /** How many of the top rows are read: enough to step over a pending or leftover row at the top. */
 export const LEADERS_READ = 5;
 
-/** Two small reads, and none when the boost is off or the team is in no league. */
+/** Three small reads, and none when the boost is off or the team is in no league. */
 export async function loadChaser(db: FirebaseFirestore.Firestore, cfg: ChaserConfig, leagueId: unknown, uid: string): Promise<Chaser | null> {
   if (!(cfg.chaserMaxBoost > 0) || typeof leagueId !== 'string' || !leagueId || leagueId.includes('/')) return null;
   const members = db.collection('leagues').doc(leagueId).collection('members');
-  const [me, top] = await Promise.all([members.doc(uid).get(), members.orderBy('totalPoints', 'desc').limit(LEADERS_READ).get()]);
-  const behind = pointsBehindLeader(me, top.docs);
+  const [me, top, teams] = await Promise.all([
+    members.doc(uid).get(),
+    members.orderBy('totalPoints', 'desc').limit(LEADERS_READ).get(),
+    db.collection('fantasyTeams').where('userId', '==', uid).get(),
+  ]);
+  // the league table adds up all of a member's teams in the league
+  const mine = teams.docs.map((d) => d.data()).filter((t) => t.leagueId === leagueId).reduce((sum, t) => sum + memberSeasonTotal(t), 0);
+  const behind = pointsBehindLeader(me, mine, top.docs);
   return behind === null ? null : chaserFor(cfg, behind);
 }

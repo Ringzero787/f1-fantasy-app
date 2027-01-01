@@ -79,7 +79,7 @@ test('race wins are counted from stored results, so a repeated scoring run canno
   assert.deepEqual([...again].sort(), [...once].sort());
   // writes only where the stored number is wrong, and a lost win goes back to 0
   const writes = memberResultWrites([['a', 2], ['b', 0], ['c', 1], ['d', undefined]].map(([id, raceWins]) => ({ id, data: () => ({ raceWins }) })), once, null);
-  assert.deepEqual(writes, [{ id: 'b', data: { raceWins: 1 } }, { id: 'c', data: { raceWins: 0 } }, { id: 'd', data: { raceWins: 0 } }]);
+  assert.deepEqual(writes, [{ id: 'b', raceWins: 1 }, { id: 'c', raceWins: 0 }, { id: 'd', raceWins: 0 }]);
 });
 
 // ── F-219: the second-half table ──
@@ -107,8 +107,10 @@ test('member writes carry the second half only once it has begun, and only when 
   const m = (id, data) => ({ id, data: () => data });
   const wins = new Map([['a', 1]]);
   const members = [m('a', { raceWins: 1, secondHalfPoints: 80 }), m('b', { raceWins: 0 })];
-  assert.deepEqual(memberResultWrites(members, wins, null), []);
-  assert.deepEqual(memberResultWrites(members, wins, new Map([['a', 80]])), [{ id: 'b', data: { raceWins: 0, secondHalfPoints: 0 } }]);
+  assert.deepEqual(memberResultWrites(members, wins, undefined), [], 'not known this run: left alone');
+  assert.deepEqual(memberResultWrites(members, wins, new Map([['a', 80]])), [{ id: 'b', raceWins: 0, half: 0 }]);
+  // switched off: what was stored goes, so no table is left frozen and no title is archived from it
+  assert.deepEqual(memberResultWrites(members, wins, null), [{ id: 'a', raceWins: 1, half: 'remove' }]);
 });
 
 // ── retirement penalty: which rounds use the lap-proportional rule ──

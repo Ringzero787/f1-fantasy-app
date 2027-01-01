@@ -3,10 +3,10 @@
  * already gets a driver (autoFill.ts). In the 2026 races a team with no Ace scored about 15 points
  * a race less than the same team with one, and the players who never set it were the casual ones.
  *
- * The player's own choice always stands. Only three cases are filled: no Ace at all, an Ace that is
- * no longer on the roster or is now over the price line (scoring would ignore it), and an Ace this
- * module set at an earlier round, which is chosen again for the new one. The player can still
- * change it until the Ace itself locks.
+ * A usable Ace always stands, whoever set it. Only a missing one is filled, or one that scoring would
+ * ignore: no longer on the roster, or now over the price line. `autoAce` records what was set; once
+ * the race is scored, `aceAfterRace` takes that Ace off again, so the next round starts open and an
+ * Ace found at the next lock is the player's. The player can change it until the Ace itself locks.
  *
  * The pick is the highest expected score by price, because from 2027 a price IS the expected score
  * (F-195). A constructor is priced at the average of its two drivers and scores the sum of both, so
@@ -34,16 +34,12 @@ export function planAutoAce(team: Record<string, any>, maxPrice: number): AutoAc
     ...(ctor ? [{ kind: 'constructor' as const, id: ctor.constructorId as string, price: priceOf(ctor), expected: priceOf(ctor) * 2 }] : []),
   ].filter((o) => o.price > 0 && o.price <= maxPrice);
 
-  const set: AutoAcePlan | null = team.aceDriverId ? { kind: 'driver', id: team.aceDriverId }
-    : team.aceConstructorId ? { kind: 'constructor', id: team.aceConstructorId } : null;
-  const same = (a: AutoAcePlan, b: AutoAcePlan): boolean => a.kind === b.kind && a.id === b.id;
-  const automatic = !!set && !!team.autoAce && same(set, team.autoAce);
-  if (set && !automatic && all.some((o) => same(o, set))) return null;
+  const usable = (kind: AutoAcePlan['kind'], id: unknown): boolean => !!id && all.some((o) => o.kind === kind && o.id === id);
+  if (usable('driver', team.aceDriverId) || usable('constructor', team.aceConstructorId)) return null;
 
   // ties go by id, so that a rerun picks the same one
   const best = all.sort((a, b) => b.expected - a.expected || (a.id < b.id ? -1 : 1))[0];
-  if (!best || (set && same(best, set))) return null;
-  return { kind: best.kind, id: best.id };
+  return best ? { kind: best.kind, id: best.id } : null;
 }
 
 /** The fields that apply a plan: one Ace per team, so the other field is cleared. */
@@ -52,6 +48,18 @@ export const autoAceWrite = (plan: AutoAcePlan, raceId: string): { aceDriverId: 
   aceConstructorId: plan.kind === 'constructor' ? plan.id : null,
   autoAce: { kind: plan.kind, id: plan.id, raceId },
 });
+
+/**
+ * A scored team's Ace going into the next round: an automatic one is taken off, a player's stays.
+ * Corrections re-grade from the race snapshot, which keeps the Ace the race was scored with.
+ */
+export function aceAfterRace(team: { autoAce?: AutoAcePlan | null }, driverId: string | undefined, constructorId: string | undefined): { driverId?: string; constructorId?: string } {
+  const auto = team.autoAce;
+  return {
+    driverId: auto?.kind === 'driver' && auto.id === driverId ? undefined : driverId,
+    constructorId: auto?.kind === 'constructor' && auto.id === constructorId ? undefined : constructorId,
+  };
+}
 
 /**
  * Re-reads the team inside the transaction, so an Ace the player sets in the last minute wins.

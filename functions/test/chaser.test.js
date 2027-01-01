@@ -36,13 +36,19 @@ test('only a POINTS call is boosted', () => {
   assert.equal(chasedMultiplier(3.1, 'POINTS', null), 3.1);
 });
 
-test('the leader is the best approved member; pending and leftover rows do not count', () => {
+test('the gap is to the best other approved member; pending and leftover rows do not count', () => {
   const leftover = { id: 'gone', exists: true, data: () => ({ totalPoints: 9000 }) };
-  assert.equal(pointsBehindLeader(row('me', 100), [leftover, row('p', 5000, { status: 'pending' }), row('a', 400), row('me', 100)]), 300);
-  assert.equal(pointsBehindLeader(row('me', 400), [row('me', 400), row('a', 100)]), 0);
-  assert.equal(pointsBehindLeader(row('me', 0, { status: 'pending' }), [row('a', 400)]), null);
-  assert.equal(pointsBehindLeader({ id: 'me', exists: false, data: () => undefined }, [row('a', 400)]), null);
-  assert.equal(pointsBehindLeader(row('me', -20), [row('a', 30)]), 50);
+  assert.equal(pointsBehindLeader(row('me', 100), 100, [leftover, row('p', 5000, { status: 'pending' }), row('a', 400), row('me', 100)]), 300);
+  assert.equal(pointsBehindLeader(row('me', 400), 400, [row('me', 400), row('a', 100)]), 0);
+  assert.equal(pointsBehindLeader(row('me', 0, { status: 'pending' }), 0, [row('a', 400)]), null);
+  assert.equal(pointsBehindLeader({ id: 'me', exists: false, data: () => undefined }, 0, [row('a', 400)]), null);
+  assert.equal(pointsBehindLeader(row('me', -20), -20, [row('a', 30)]), 50);
+});
+
+test('a leader who left and rejoined has a row at 0 and still gets no boost', () => {
+  assert.equal(pointsBehindLeader(row('me', 0), 1500, [row('a', 1400), row('me', 0)]), 0);
+  // nor does their own older, higher row count against them
+  assert.equal(pointsBehindLeader(row('me', 1500), 1450, [row('me', 1500), row('a', 1400)]), 0);
 });
 
 test('nothing is read when the boost is off or the team has no league', async () => {

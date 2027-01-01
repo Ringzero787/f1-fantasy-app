@@ -188,7 +188,7 @@ const SECTIONS: RuleSection[] = [
           'Co-admins can help manage the league',
           'Invite friends via a shareable code',
           'Leaderboard tracks total points across all races',
-          'From midseason the second half has its own table and its own winner; the season title is unchanged',
+          'From midseason the second half has its own table and its own winner, counting points scored in that league; the season title is unchanged',
         ],
       },
     ],

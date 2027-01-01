@@ -69,9 +69,13 @@ test('no boost for cash, for the leader, without a league, or when it is switche
   const points = async () => { const q = await moonshotQuote.run(ask(), auth); return [q.chaser, q.multiplier === q.baseMultiplier]; };
   const cash = await moonshotQuote.run(ask({ stakeCurrency: 'CASH', stakeAmount: 50 }), auth);
   assert.deepEqual([cash.chaser, cash.multiplier === cash.baseMultiplier], [null, true]);
-  await member('me', 2000);
+  await db.doc('fantasyTeams/t1').update({ totalPoints: 2000 });
+  assert.deepEqual(await points(), [null, true]);
+  // left and rejoined: the member row is back at 0, the team is not
+  await member('me', 0);
   assert.deepEqual(await points(), [null, true]);
   await member('me', 1000);
+  await db.doc('fantasyTeams/t1').update({ totalPoints: 1000 });
   await config(0);
   assert.deepEqual(await points(), [null, true]);
   await config(1);

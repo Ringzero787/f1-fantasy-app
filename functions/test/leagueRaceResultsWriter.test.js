@@ -192,3 +192,13 @@ test('F-219: second-half points are set with race wins once round 13 has a resul
   assert.deepEqual(['ada', 'bo', 'cy'].map((u) => db.store.get(`${L}/members/${u}`).secondHalfPoints), [40, 350, 0]);
   assert.deepEqual(['ada', 'bo', 'cy'].map((u) => db.store.get(`${L}/members/${u}`).raceWins), [1, 1, 0]);
 });
+
+test('F-219: race wins are still written when the settings cannot be read, and second-half points are left as they were', async () => {
+  const db = fakeDb({ ...base(), [`${L}/raceResults/r13`]: { season: '2027', round: 13, winners: ['bo'], entries: [{ userId: 'bo', points: 50, raceTotal: 50 }] } });
+  db.store.set(`${L}/members/bo`, { ...db.store.get(`${L}/members/bo`), secondHalfPoints: 7 });
+  const { members } = asRead(db);
+  const collection = db.collection;
+  db.collection = (c) => (c === 'config' ? { doc: () => ({ get: async () => { throw new Error('unavailable'); } }) } : collection(c));
+  await syncRaceWins(db, 'L1', '2027', members);
+  assert.deepEqual([db.store.get(`${L}/members/bo`).raceWins, db.store.get(`${L}/members/bo`).secondHalfPoints], [1, 7]);
+});

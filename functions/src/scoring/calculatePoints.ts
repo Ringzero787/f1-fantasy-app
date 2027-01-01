@@ -28,6 +28,7 @@ import {
   SprintResult,
   QualifyingResult,
 } from './scoringCore';
+import { aceAfterRace } from '../teams/autoAce';
 import { rankWrites, bestRaceUpdate, memberSeasonTotal, moonshotShare } from './standingsFields';
 import { buildRaceSnapshot } from './raceSnapshots';
 import { buildRaceScoreRows } from './raceScoreRows';
@@ -113,6 +114,7 @@ interface FantasyTeam {
   };
   aceDriverId?: string;
   aceConstructorId?: string;
+  autoAce?: { kind: 'driver' | 'constructor'; id: string; raceId: string } | null;
   lastTransferRaceId?: string;
   racesSinceTransfer: number;
   driverLockouts?: Record<string, number>;
@@ -1440,8 +1442,8 @@ export const onRaceCompleted = functions
         ? { ...ctorBeforeRefresh, currentPrice: ctorPrices.get(ctorBeforeRefresh.constructorId) || ctorBeforeRefresh.currentPrice }
         : ctorBeforeRefresh;
       let budget = (team.budget as number) ?? 0;
-      let aceDriverId = team.aceDriverId;
-      let aceConstructorId = team.aceConstructorId;
+      // F-219: an Ace the lock set was for this race only
+      let { driverId: aceDriverId, constructorId: aceConstructorId } = aceAfterRace(team, team.aceDriverId, team.aceConstructorId);
       let lockedPoints = team.lockedPoints || 0;
       // Points banked THIS pass (newly-expired entities). These must be subtracted
       // from totalPoints — they move into lockedPoints, and the leaderboard/client
@@ -1496,14 +1498,14 @@ export const onRaceCompleted = functions
             lockoutsChanged = true;
           }
         }
-        if (lockoutsChanged) {
-          contractOps.push({
-            ref: teamDoc.ref,
-            data: {
-              driverLockouts: Object.keys(lockouts).length > 0 ? lockouts : admin.firestore.FieldValue.delete(),
-            },
-          });
+        const quiet: Record<string, unknown> = {};
+        if (lockoutsChanged) quiet.driverLockouts = Object.keys(lockouts).length > 0 ? lockouts : admin.firestore.FieldValue.delete();
+        if (team.autoAce !== undefined) {
+          quiet.autoAce = admin.firestore.FieldValue.delete();
+          if (!aceDriverId) quiet.aceDriverId = null;
+          if (!aceConstructorId) quiet.aceConstructorId = null;
         }
+        if (Object.keys(quiet).length > 0) contractOps.push({ ref: teamDoc.ref, data: quiet });
         continue;
       }
 
@@ -1539,6 +1541,7 @@ export const onRaceCompleted = functions
           budget: Math.round(newBudget),
           aceDriverId: aceDriverId ?? admin.firestore.FieldValue.delete(),
           aceConstructorId: aceConstructorId ?? admin.firestore.FieldValue.delete(),
+          ...(team.autoAce !== undefined ? { autoAce: admin.firestore.FieldValue.delete() } : {}),
           driverLockouts: Object.keys(lockouts).length > 0 ? lockouts : admin.firestore.FieldValue.delete(),
           // F-168: banked points can be negative (a pick that only lost points); dropping them
           // would hand the team those points back. Only an exact zero clears the field.

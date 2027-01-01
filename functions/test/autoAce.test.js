@@ -1,7 +1,7 @@
 // F-219: the automatic Ace.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { planAutoAce, autoAceWrite, autoAceEnabled, autoAceTeamTx } = require('../lib/teams/autoAce.js');
+const { planAutoAce, autoAceWrite, autoAceEnabled, autoAceTeamTx, aceAfterRace } = require('../lib/teams/autoAce.js');
 const d = (driverId, currentPrice) => ({ driverId, name: driverId, constructorId: 'x', currentPrice, purchasePrice: currentPrice });
 const team = (over = {}) => ({ drivers: [d('star', 320), d('mid', 148), d('low', 90)], constructor: { constructorId: 'works', currentPrice: 160, purchasePrice: 160 }, ...over });
 const MAX = 149;
@@ -23,12 +23,19 @@ test('an Ace that scoring would ignore is replaced: sold, or over the line', () 
   assert.deepEqual(planAutoAce(team({ aceDriverId: 'sold' }), MAX), { kind: 'driver', id: 'mid' });
   assert.deepEqual(planAutoAce(team({ aceDriverId: 'star' }), MAX), { kind: 'driver', id: 'mid' });
 });
-test('an automatic Ace is chosen again next round; a rerun changes nothing', () => {
-  const auto = { kind: 'driver', id: 'low', raceId: 'r1' };
-  assert.deepEqual(planAutoAce(team({ aceDriverId: 'low', autoAce: auto }), MAX), { kind: 'driver', id: 'mid' });
+test('whatever usable Ace is there at the lock stands, even one an earlier lock also picked', () => {
+  assert.equal(planAutoAce(team({ aceDriverId: 'low', autoAce: { kind: 'driver', id: 'low', raceId: 'r1' } }), MAX), null);
   const after = { ...team(), ...autoAceWrite({ kind: 'driver', id: 'mid' }, 'r2') };
   assert.equal(planAutoAce(after, MAX), null);
-  assert.equal(after.aceConstructorId, null);
+  // an old app can leave both fields set: the usable one counts
+  assert.equal(planAutoAce(team({ constructor: { constructorId: 'works', currentPrice: 20 }, aceDriverId: 'sold', aceConstructorId: 'works' }), MAX), null);
+});
+test('after the race an automatic Ace comes off; one the player chose stays', () => {
+  const auto = { kind: 'driver', id: 'mid', raceId: 'r1' };
+  assert.deepEqual(aceAfterRace({ autoAce: auto }, 'mid', undefined), { driverId: undefined, constructorId: undefined });
+  assert.deepEqual(aceAfterRace({ autoAce: auto }, 'low', undefined), { driverId: 'low', constructorId: undefined });
+  assert.deepEqual(aceAfterRace({ autoAce: { kind: 'constructor', id: 'works', raceId: 'r1' } }, undefined, 'works'), { driverId: undefined, constructorId: undefined });
+  assert.deepEqual(aceAfterRace({}, 'mid', undefined), { driverId: 'mid', constructorId: undefined });
 });
 test('nothing eligible, or an empty roster, sets nothing', () => {
   assert.equal(planAutoAce({ drivers: [d('star', 320)], constructor: null }, MAX), null);

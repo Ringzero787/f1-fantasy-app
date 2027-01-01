@@ -149,7 +149,8 @@ export function secondHalfFromRound(gameRules: unknown): number {
  * F-219: each member's points since the second half began, Undercuts included, added up from the
  * stored results of `season`: the same points as the season table, counted from a later round. Null
  * before its first result, so nothing is shown early. Worked out afresh from every table, like race
- * wins, so a corrected round corrects it. Backfilled estimates are left out.
+ * wins, so a corrected round corrects it. It counts points scored in this league, so somebody who joins
+ * during the second half starts from the race they joined for. Backfilled estimates are left out.
  */
 export function secondHalfTotals(results: StoredRaceResult[], season: string | null, fromRound: number): Map<string, number> | null {
   if (fromRound <= 0) return null;
@@ -165,19 +166,21 @@ export function secondHalfTotals(results: StoredRaceResult[], season: string | n
   return totals;
 }
 
-export interface MemberResultFields { raceWins: number; secondHalfPoints?: number }
+/** `half` null: there is no second half now, so a stored number is removed. Undefined: not known this run, so it is left alone. */
+export interface MemberResultWrite { id: string; raceWins: number; half?: number | 'remove' }
 
 /** What `syncRaceWins` sets on each member whose stored numbers differ: race wins (0 included, so a corrected result can take
  *  a win away), and the second half once it has begun. */
 export function memberResultWrites(
   members: Array<{ id: string; data(): any }>,
   wins: Map<string, number>,
-  half: Map<string, number> | null,
-): Array<{ id: string; data: MemberResultFields }> {
+  half: Map<string, number> | null | undefined,
+): MemberResultWrite[] {
   return members.flatMap((m) => {
-    const data: MemberResultFields = { raceWins: wins.get(m.id) ?? 0, ...(half ? { secondHalfPoints: half.get(m.id) ?? 0 } : {}) };
     const now = m.data() ?? {};
-    const same = now.raceWins === data.raceWins && (!half || now.secondHalfPoints === data.secondHalfPoints);
-    return same ? [] : [{ id: m.id, data }];
+    const raceWins = wins.get(m.id) ?? 0;
+    const points = half ? half.get(m.id) ?? 0 : undefined;
+    const change = half === undefined || now.secondHalfPoints === points ? undefined : points ?? 'remove';
+    return now.raceWins === raceWins && change === undefined ? [] : [{ id: m.id, raceWins, ...(change !== undefined ? { half: change } : {}) }];
   });
 }
