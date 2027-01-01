@@ -12,10 +12,10 @@ const { HttpsError } = require('firebase-functions/v2/https');
 const auth = { uid: 'u1', token: {} };
 const call = (data, who = auth) => playerCall.run({ data, auth: who, app: undefined, rawRequest: {} });
 
-test('one warm instance that serves many calls, with a ceiling', () => {
+test('one instance serves many calls, with a ceiling and no standing charge', () => {
   const e = playerCall.__endpoint;
   assert.equal(e.platform, 'gcfv2');
-  assert.deepEqual([e.minInstances, e.maxInstances, e.concurrency, e.cpu, e.availableMemoryMb], [1, 10, 80, 1, 512]);
+  assert.deepEqual([e.minInstances, e.maxInstances, e.concurrency, e.cpu, e.availableMemoryMb], [0, 10, 80, 1, 512]);
 });
 
 test('every action the app sends is served, and only those', () => {
