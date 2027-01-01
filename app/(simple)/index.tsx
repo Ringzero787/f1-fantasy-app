@@ -15,6 +15,7 @@ import { useAuthStore } from '../../src/store/auth.store';
 import { useLeagueStore } from '../../src/store/league.store';
 import { useConnectionStore } from '../../src/store/connection.store';
 import { useLineupDraftStore } from '../../src/store/lineupDraft.store';
+import { takeInvite } from '../../src/utils/inviteLink';
 import { useRemoteConfigStore } from '../../src/store/remoteConfig.store';
 
 type Tab = 'team' | 'league';
@@ -62,9 +63,12 @@ export default function SimpleMainScreen() {
 
   // A join deep link lands on the LEAGUE tab and opens the join form with the code.
   useEffect(() => {
-    if (!params.join) return;
+    // F-227: or the code was held while the player signed in
+    const held = takeInvite();
+    const code = params.code ?? held;
+    if (!params.join && !code) return;
     setTab('league');
-    if (params.code) router.push({ pathname: '/(simple)/league-manager', params: { step: 'join', code: params.code } } as never);
+    if (code) router.push({ pathname: '/(simple)/league-manager', params: { step: 'join', code } } as never);
   }, [params.join, params.code]);
 
   // F-223: a tapped league notification; `at` makes a second tap count

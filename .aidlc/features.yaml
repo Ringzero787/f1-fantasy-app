@@ -2877,3 +2877,13 @@ features:
     keywords:
       - sign-in
       - login
+  - id: F-227
+    name: "UC: Invite links open the join form from a closed app"
+    summary: "A link that started the app showed the router's missing page, and a signed-out player's code was lost; the first launch on iOS could also draw labels in the system font"
+    status: implemented
+    spec: .aidlc/specs/F-227.md
+    created_at: 2027-01-01
+    keywords:
+      - invite
+      - deep link
+      - join
