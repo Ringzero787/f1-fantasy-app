@@ -135,7 +135,10 @@ jobs:
 
       - name: Install Maestro
         run: |
-          curl -Ls "https://get.maestro.mobile.dev" | bash
+          # a fixed release checked against its hash, not a script piped into a shell
+          curl -fsSL -o maestro.zip "https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.14.0/maestro.zip"
+          echo "8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500  maestro.zip" | shasum -a 256 -c -
+          unzip -q maestro.zip && mv maestro "$HOME/.maestro" && rm maestro.zip
           echo "$HOME/.maestro/bin" >> $GITHUB_PATH
 
       - name: Take Screenshots

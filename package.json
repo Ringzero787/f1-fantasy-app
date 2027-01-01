@@ -93,7 +93,10 @@
     "fast-xml-parser": ">=5.3.6",
     "ws@^8": "^8.22.0",
     "brace-expansion@^1": "^1.1.21",
-    "@grpc/grpc-js": "^1.14.5"
+    "@grpc/grpc-js": "^1.14.5",
+    "node-forge": "^1.5.0",
+    "domutils": "^4.1.0",
+    "parse5": "^8.1.1"
   },
   "private": true
 }
