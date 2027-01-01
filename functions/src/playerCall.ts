@@ -31,8 +31,10 @@ const ACTIONS = new Map<string, Action>(Object.entries({
 export const PLAYER_ACTIONS: ReadonlyArray<string> = [...ACTIONS.keys()];
 
 export const playerCall = onCall(
+  // nothing is paid to stand by: scripts/ops/keep-awake.sh pings it from forged every 5 minutes.
+  // minInstances 1 is the paid, guaranteed version (about $10 a month)
   // cpu 1 is what lets one instance serve 80 calls at once; maxInstances bounds the bill
-  { region: 'us-central1', cpu: 1, memory: '512MiB', concurrency: 80, minInstances: 1, maxInstances: 10 },
+  { region: 'us-central1', cpu: 1, memory: '512MiB', concurrency: 80, minInstances: 0, maxInstances: 10 },
   async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Must be authenticated');
     const { action, data } = (request.data ?? {}) as { action?: unknown; data?: unknown };
