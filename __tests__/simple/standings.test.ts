@@ -1,4 +1,4 @@
-import { rankStandings, playersCaption, profileStatusLine } from '../../src/simple/grid/standings';
+import { rankStandings, secondHalfStarted, playersCaption, profileStatusLine } from '../../src/simple/grid/standings';
 
 const members = [
   { userId: 'u1', displayName: 'Marco V.', teamName: 'Apex Predators', totalPoints: 1284, lastRacePoints: 86, rank: 1, previousRank: 2 },
@@ -45,5 +45,19 @@ describe('rankStandings', () => {
     expect(profileStatusLine(1, 'Paddock Pals')).toBe('P1 · PADDOCK PALS');
     expect(profileStatusLine(null, 'Paddock Pals')).toBe('PADDOCK PALS');
     expect(profileStatusLine(3, null)).toBe('RACING SOLO');
+  });
+});
+
+describe('the second-half table (F-219)', () => {
+  const half = [{ ...members[0], secondHalfPoints: 300 }, { ...members[1], secondHalfPoints: 410 }, { ...members[2], secondHalfPoints: 300 }, { ...members[3], secondHalfPoints: 900 }];
+  it('ranks by second-half points alone; ties break as in the season table, by the last race', () => {
+    const rows = rankStandings(half, 'half', 'u1');
+    expect(rows.map((r) => r.userId)).toEqual(['u2', 'u3', 'u1']);
+    expect(rows[0]).toMatchObject({ shown: '410', delta: 'LEADER', movement: '—' });
+    expect(rows[2]).toMatchObject({ shown: '300', delta: '-110', isMe: true });
+  });
+  it('is offered only once the server has counted a round of it', () => {
+    expect(secondHalfStarted([{}, {}])).toBe(false);
+    expect(secondHalfStarted([{ secondHalfPoints: 0 }])).toBe(true);
   });
 });

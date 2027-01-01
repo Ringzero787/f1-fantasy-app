@@ -38,6 +38,13 @@ export interface BoardCall extends MoonshotCall { userId: string; displayName: s
 
 export interface MenuPrediction { type: PredictionType; probability: number; band: string; multiplier: number }
 
+/** F-219: worked out by the server (functions/src/moonshot/chaser.ts) and frozen with the quote. */
+export interface Chaser { boost: number; behind: number }
+
+/** What a call will be quoted at: the menu's own multiplier, times the boost for points. */
+export const chasedMultiplier = (base: number, currency: StakeCurrency, chaser: Chaser | null | undefined): number =>
+  currency === 'POINTS' && chaser ? Math.round(base * chaser.boost * 100) / 100 : base;
+
 export interface MoonshotMenu {
   availability: 'off' | 'locked' | 'open';
   unlockRound: number;
@@ -58,6 +65,8 @@ export interface MoonshotMenu {
   balances: Record<StakeCurrency, number>;
   model: { expectedFinish: number; likelyLo: number; likelyHi: number; predicted: number } | null;
   copy: Record<string, string>;
+  /** F-219: what a points call pays extra for being behind the league leader; null or absent when it does not */
+  chaser?: Chaser | null;
 }
 
 export interface MoonshotQuote {
@@ -71,6 +80,7 @@ export interface MoonshotQuote {
   ownsDriver: boolean;
   carriedFrom: string | null;
   tokensLeft: number;
+  chaser?: Chaser | null;
 }
 
 /** `moonshotModels/{raceId}`: every driver's finishing-position distribution (index 0 = P1). */

@@ -7,7 +7,7 @@ import { useAuthStore } from '../../store/auth.store';
 import { useLeagueStore } from '../../store/league.store';
 import { GridAvatar, MonoLabel, ScreenHeader } from './GridBits';
 import { GridFreshness } from './GridFreshness';
-import { rankStandings, playersCaption, type StandingsRow, type StandingsSort } from './standings';
+import { rankStandings, secondHalfStarted, playersCaption, type StandingsRow, type StandingsSort } from './standings';
 import { raceOptions, raceResultRows, teamLineWithWins, type LeagueRaceResultDoc } from './raceLeaderboard';
 import { useMoonshotStore } from '../../store/moonshot.store';
 import { useLockoutStatus } from '../../hooks/useLockoutStatus';
@@ -165,18 +165,23 @@ export const GridLeaguePanel = React.memo(function GridLeaguePanel() {
   const winsByUser = useMemo(() => new Map(members.filter((m) => m.leagueId === league?.id).map((m) => [m.userId, m.raceWins])), [members, league?.id]);
   const showWins = !raceId && sort === 'season';
 
+  const halfOn = useMemo(() => secondHalfStarted(members.filter((m) => m.leagueId === league?.id)), [members, league?.id]);
+  // another league, or a new season, may have no second half yet: never leave its table showing all zeros
+  useEffect(() => { if (sort === 'half' && !halfOn) setSort('season'); }, [sort, halfOn]);
+
   const selectorValue = raceId ?? sort;
   const reportRaceId = raceId ?? options[0]?.raceId ?? null;
   const reportLabel = options.find((o) => o.raceId === reportRaceId)?.label ?? null;
-  const selectorLabel = raceId ? options.find((o) => o.raceId === raceId)?.label ?? 'RACE' : sort === 'season' ? 'SEASON' : 'LAST RACE';
+  const selectorLabel = raceId ? options.find((o) => o.raceId === raceId)?.label ?? 'RACE' : sort === 'season' ? 'SEASON' : sort === 'half' ? '2ND HALF' : 'LAST RACE';
   const selectorOptions = useMemo(() => [
     { key: 'season', label: 'SEASON' },
+    ...(halfOn ? [{ key: 'half', label: '2ND HALF · ITS OWN TITLE' }] : []),
     { key: 'last', label: 'LAST RACE' },
     ...options.map((o) => ({ key: o.raceId, label: o.label })),
-  ], [options]);
+  ], [options, halfOn]);
   const onPick = useCallback((key: string) => {
     setPicking(false);
-    if (key === 'season' || key === 'last') { setRaceId(null); setSort(key); return; }
+    if (key === 'season' || key === 'last' || key === 'half') { setRaceId(null); setSort(key); return; }
     setRaceId(key);
   }, []);
 
@@ -273,7 +278,7 @@ export const GridLeaguePanel = React.memo(function GridLeaguePanel() {
       <View style={{ marginHorizontal: spacing.xl, marginTop: 22, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: colors.border, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <MonoLabel>POS · PLAYER</MonoLabel>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, flexShrink: 1, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-          <Pressable onPress={() => setPicking(true)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Showing ${selectorLabel}. Choose season, last race or a race`}>
+          <Pressable onPress={() => setPicking(true)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Showing ${selectorLabel}. Choose season, second half, last race or a race`}>
             <MonoLabel color={colors.text.primary}>{`${selectorLabel} ▾`}</MonoLabel>
           </Pressable>
           {showManage ? (

@@ -94,6 +94,8 @@ export function showcaseMembers(leagueId: string, userId: string): LeagueMember[
   ];
   rows.sort((a, b) => b.totalPoints - a.totalPoints);
   rows.forEach((m, i) => { m.rank = i + 1; });
+  // F-219: the second half has its own order; the showcase is a few rounds into it
+  rows.forEach((m, i) => { m.secondHalfPoints = Math.round((m.totalPoints * 4) / 16) + ((i * 53) % 90); });
   return rows;
 }
 

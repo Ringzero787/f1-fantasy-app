@@ -562,6 +562,8 @@ service cloud.firestore {
                     // refund record is the repair's idempotence key; both are the server's alone
                     && !('lastAutoFill' in request.resource.data)
                     && !('staleRefund' in request.resource.data)
+                    // F-219: the record of an Ace the lock set; forged, it would have the lock replace a chosen one
+                    && !('autoAce' in request.resource.data)
                     // F-118: and no forged ace window, which the freeze is keyed on
                     && createdWithoutAceWindow(request.resource.data)
                     && usableLeagueId(request.resource.data);
@@ -571,7 +573,7 @@ service cloud.firestore {
                       'totalPoints', 'lockedPoints', 'scoredRaces',
                       'isLocked', 'lockStatus',
                       'drivers', 'constructor', 'budget', 'totalSpent',
-                      'racesSinceTransfer', 'driverLockouts', 'driverStreaks', 'lastAutoFill', 'staleRefund',
+                      'racesSinceTransfer', 'driverLockouts', 'driverStreaks', 'lastAutoFill', 'staleRefund', 'autoAce',
                       'bestRacePoints', 'bestRaceId',
                       'moonshotPoints', 'moonshotStats'
                     ]))

@@ -3,7 +3,7 @@
  * Firestore side of leagueRaceResults.ts; called by calculatePoints Phase 4.
  */
 import * as admin from 'firebase-admin';
-import { rankRaceEntries, countRaceWins, raceWinWrites, rosterValuesByUser, type StoredRaceResult } from './leagueRaceResults';
+import { rankRaceEntries, countRaceWins, memberResultWrites, rosterValuesByUser, secondHalfFromRound, secondHalfTotals, type StoredRaceResult } from './leagueRaceResults';
 import { snapshotWeekendPoints } from './raceSnapshots';
 
 /** Names come from client-written documents: keep them short, single-line strings in a server-owned document. */
@@ -149,7 +149,8 @@ export async function writeLeagueRaceResult(
 }
 
 /**
- * SET every member's raceWins from the stored results of `season` (idempotent).
+ * SET every member's raceWins, and since F-219 their second-half points, from the stored results of
+ * `season` (idempotent).
  *
  * F-211: only on a live membership (isLiveMember). A merge-set on a member whose account was
  * deleted a moment ago would bring the document back as an empty row under the deleted account's id.
@@ -161,10 +162,13 @@ export async function syncRaceWins(
   members: Array<{ id: string; data(): any }>,
 ): Promise<number> {
   const leagueRef = db.collection('leagues').doc(leagueId);
-  const resultsSnap = await leagueRef.collection('raceResults').get();
-  const wins = countRaceWins(resultsSnap.docs.map((d) => d.data() as StoredRaceResult), season);
-  const current = new Map<string, number | undefined>(members.map((m) => [m.id, m.data().raceWins as number | undefined]));
-  const writes = raceWinWrites(members.map((m) => m.id), wins, current);
+  const [resultsSnap, rules] = await Promise.all([leagueRef.collection('raceResults').get(), db.collection('config').doc('gameRules').get().catch((err) => {
+    // race wins must not wait on a setting: the second half is left as stored until the next run
+    console.error('config/gameRules could not be read; second-half points not updated', err);
+    return null;
+  })]);
+  const results = resultsSnap.docs.map((d) => d.data() as StoredRaceResult);
+  const writes = memberResultWrites(members, countRaceWins(results, season), rules ? secondHalfTotals(results, season, secondHalfFromRound(rules.data())) : undefined);
   if (writes.length === 0) return 0;
   let written = 0;
   for (let i = 0; i < writes.length; i += RACE_WINS_PAGE) {
@@ -173,7 +177,7 @@ export async function syncRaceWins(
     written += await db.runTransaction(async (tx) => {
       const now = await tx.getAll(...refs);
       let n = 0;
-      page.forEach((w, k) => { if (isLiveMember(now[k])) { tx.update(refs[k], { raceWins: w.raceWins }); n++; } });
+      page.forEach((w, k) => { if (isLiveMember(now[k])) { tx.update(refs[k], { raceWins: w.raceWins, ...(w.half === undefined ? {} : { secondHalfPoints: w.half === 'remove' ? admin.firestore.FieldValue.delete() : w.half }) }); n++; } });
       return n;
     });
   }

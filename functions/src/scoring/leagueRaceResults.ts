@@ -118,6 +118,8 @@ export function rosterValuesByUser(teams: Array<{ userId?: string | null; snapsh
 export interface StoredRaceResult {
   season?: string | null;
   winners?: unknown;
+  round?: unknown;
+  entries?: unknown;
   /** backfilled estimates never count towards race wins */
   estimated?: boolean;
 }
@@ -136,9 +138,49 @@ export function countRaceWins(results: StoredRaceResult[], season: string | null
   return wins;
 }
 
-/** Member updates: every member gets their exact count, including 0, so a corrected result can take a win away. */
-export function raceWinWrites(memberIds: string[], wins: Map<string, number>, current: Map<string, number | undefined>): Array<{ id: string; raceWins: number }> {
-  return memberIds
-    .map((id) => ({ id, raceWins: wins.get(id) ?? 0 }))
-    .filter((w) => current.get(w.id) !== w.raceWins);
+/** F-219: the second-half table starts at this round unless `config/gameRules.secondHalfFromRound` says otherwise (0 = no table). */
+export const SECOND_HALF_FROM_ROUND = 13;
+export function secondHalfFromRound(gameRules: unknown): number {
+  const v = (gameRules as Record<string, unknown> | null | undefined)?.secondHalfFromRound;
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 30 ? v : SECOND_HALF_FROM_ROUND;
+}
+
+/**
+ * F-219: each member's points since the second half began, Undercuts included, added up from the
+ * stored results of `season`: the same points as the season table, counted from a later round. Null
+ * before its first result, so nothing is shown early. Worked out afresh from every table, like race
+ * wins, so a corrected round corrects it. It counts points scored in this league, so somebody who joins
+ * during the second half starts from the race they joined for. Backfilled estimates are left out.
+ */
+export function secondHalfTotals(results: StoredRaceResult[], season: string | null, fromRound: number): Map<string, number> | null {
+  if (fromRound <= 0) return null;
+  const counted = results.filter((r) => r.estimated !== true && (season === null || (r.season ?? null) === season)
+    && typeof r.round === 'number' && r.round >= fromRound && Array.isArray(r.entries));
+  if (counted.length === 0) return null;
+  const totals = new Map<string, number>();
+  for (const r of counted) {
+    for (const e of r.entries as Array<Partial<RaceEntry> | null>) {
+      if (e && typeof e.userId === 'string') totals.set(e.userId, (totals.get(e.userId) ?? 0) + finite(e.raceTotal ?? e.points));
+    }
+  }
+  return totals;
+}
+
+/** `half` null: there is no second half now, so a stored number is removed. Undefined: not known this run, so it is left alone. */
+export interface MemberResultWrite { id: string; raceWins: number; half?: number | 'remove' }
+
+/** What `syncRaceWins` sets on each member whose stored numbers differ: race wins (0 included, so a corrected result can take
+ *  a win away), and the second half once it has begun. */
+export function memberResultWrites(
+  members: Array<{ id: string; data(): any }>,
+  wins: Map<string, number>,
+  half: Map<string, number> | null | undefined,
+): MemberResultWrite[] {
+  return members.flatMap((m) => {
+    const now = m.data() ?? {};
+    const raceWins = wins.get(m.id) ?? 0;
+    const points = half ? half.get(m.id) ?? 0 : undefined;
+    const change = half === undefined || now.secondHalfPoints === points ? undefined : points ?? 'remove';
+    return now.raceWins === raceWins && change === undefined ? [] : [{ id: m.id, raceWins, ...(change !== undefined ? { half: change } : {}) }];
+  });
 }

@@ -71,6 +71,8 @@ async function seed(seasonExtra) {
   w.set(db.doc('fantasyTeams/tOver'), team('u1', 'hadjar'));
   w.set(db.doc('fantasyTeams/tNone'), team('u2', null));
   w.set(db.doc('fantasyTeams/tUnder'), team('u3', 'hulkenberg'));
+  // F-219: the same Ace, set by the lock
+  w.set(db.doc('fantasyTeams/tAuto'), { ...team('u4', 'hulkenberg'), autoAce: { kind: 'driver', id: 'hulkenberg', raceId: RACE_ID } });
   await w.commit();
 }
 
@@ -124,6 +126,12 @@ test('a 2027 race: an ace at $181 scores single points, an ace at $135 scores do
   await score();
   const pts = async (id) => (await db.doc(`fantasyTeams/${id}`).get()).data().totalPoints;
   const [over, none, under] = [await pts('tOver'), await pts('tNone'), await pts('tUnder')];
+  // F-219: an automatic Ace scores like any other and is then taken off; a chosen one stays
+  assert.equal(await pts('tAuto'), under);
+  const [auto, chosen] = (await Promise.all(['tAuto', 'tUnder'].map((id) => db.doc(`fantasyTeams/${id}`).get()))).map((d) => d.data());
+  assert.deepEqual([auto.aceDriverId ?? null, 'autoAce' in auto, chosen.aceDriverId], [null, false, 'hulkenberg']);
+  const snap = (await db.doc(`fantasyTeams/tAuto/raceSnapshots/${RACE_ID}`).get()).data();
+  assert.equal(snap.roster.aceDriverId, 'hulkenberg', 'a correction re-grades with the Ace the race had');
   assert.ok(none > 0, `the lineup scored (${none})`);
   assert.equal(over, none, 'an ace over the line is not doubled');
   assert.ok(under > none, 'an ace under the line is doubled');

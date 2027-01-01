@@ -11,7 +11,10 @@
 // confirmed earlier keep their stored reward), the top multiplier is 6×, not 8×, so the smallest
 // POINTS stake (50) always fits under that cap, and the continuous price floor is 0.1×, not 0.25×.
 // That shrinks, but does not remove, the positive expected return on near-certain calls: 0.1 is
-// the lowest floor config.ts allows and prices still round to 0.25 steps. Everything else keeps the
+// the lowest floor config.ts allows and prices still round to 0.25 steps. 
+// From 2027 (F-219, owner's decision of 2027-01-01) a POINTS hit pays up to double the further the player
+// is behind their league's leader, double at 300 points; the 300 cap is on the reward before that.
+// Everything else keeps the
 // F-106 defaults (functions/src/moonshot/config.ts). Dry run prints the block that would be
 // written beside what is live; `--apply` writes it with merge, so keys this script does not name
 // are left as they are.
@@ -53,6 +56,8 @@ const DESIRED = {
   unlockRound: 13,
   pricing: { mode: 'continuous', minMultiplier: 0.1, maxMultiplier: 6 },
   maxSingleRewardPoints: 300,
+  chaserMaxBoost: 1,
+  chaserGapPoints: 300,
   dnsRule: 'LOSS',
   dnfRule: 'LOSS',
   dsqRule: 'LOSS',

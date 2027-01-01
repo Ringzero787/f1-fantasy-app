@@ -197,6 +197,8 @@ export const GridTeamPanel = React.memo(function GridTeamPanel({ refreshing, onR
   const liveTotal = useMemo(() => (raceWin === 'live' ? rosterLiveScore(tiles, live.running) : null), [raceWin, tiles, live.running]);
   const aceTile = tiles.find((t) => t.kind !== 'empty' && t.ace);
   const aceName = aceTile && aceTile.kind !== 'empty' ? aceTile.name : null;
+  // F-219: the lock set this Ace because the player had not; they can still change it until it locks
+  const aceAuto = !!aceTile && aceTile.kind !== 'empty' && team?.autoAce?.id === aceTile.id && team.autoAce.kind === aceTile.kind;
   // No Ace chosen yet, it can still be chosen this round, and at least one pick is allowed to be Ace.
   const anyAceEligible = tiles.some((t) => t.kind !== 'empty' && t.aceEligible);
   const aceNeeded = hasTeam && anyAceEligible && !aceTile && !aceLocked;
@@ -589,7 +591,7 @@ export const GridTeamPanel = React.memo(function GridTeamPanel({ refreshing, onR
                   <Text style={{ fontFamily: family.mono.bold, fontSize: scaled(10), letterSpacing: scaled(10) * 0.12, color: '#F2F2F2' }}>ACE</Text>
                 </View>
                 <Text numberOfLines={1} style={{ flex: 1, fontFamily: family.ui.black, fontSize: scaled(12), letterSpacing: scaled(12) * 0.04, textTransform: 'uppercase', color: colors.text.primary }}>
-                  {aceName} · 2× points{aceLocked ? ' · locked' : ''}
+                  {aceName} · 2× points{aceAuto ? ' · set automatically' : ''}{aceLocked ? ' · locked' : ''}
                 </Text>
               </View>
             ) : null

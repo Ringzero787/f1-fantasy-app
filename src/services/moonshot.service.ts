@@ -6,7 +6,7 @@
 import { collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, updateDoc, where } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { playerCallable } from './playerCall';
-import { toCall, toLiveDoc, toMenu, type LivePositionsDoc, type ActivityEntry, type Availability, type BoardCall, type MenuPrediction, type MoonshotCall, type MoonshotQuote, type PredictionType, type StakeCurrency } from '../simple/grid/moonshot';
+import { toCall, toLiveDoc, toMenu, type Chaser, type LivePositionsDoc, type ActivityEntry, type Availability, type BoardCall, type MenuPrediction, type MoonshotCall, type MoonshotQuote, type PredictionType, type StakeCurrency } from '../simple/grid/moonshot';
 
 export { callableMessage, toCall } from '../simple/grid/moonshot';
 
@@ -32,6 +32,8 @@ export interface MoonshotMenu {
   model: { expectedFinish: number; likelyLo: number; likelyHi: number; predicted: number } | null;
   copy: Record<string, string>;
   tutorialEnabled: boolean;
+  /** F-219: null when the player leads, has no league, or the rule is off */
+  chaser: Chaser | null;
 }
 
 export interface QuoteRequest {

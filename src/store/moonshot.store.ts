@@ -10,7 +10,7 @@ import { create } from 'zustand';
 import { useAuthStore } from './auth.store';
 import { useTeamStore } from './team.store';
 import { moonshotService, callableMessage, type MoonshotMenu, type QuoteRequest } from '../services/moonshot.service';
-import type { ActivityEntry, BoardCall, MoonshotCall, MoonshotQuote } from '../simple/grid/moonshot';
+import { chasedMultiplier, type ActivityEntry, type BoardCall, type MoonshotCall, type MoonshotQuote } from '../simple/grid/moonshot';
 
 interface MoonshotState {
   calls: MoonshotCall[];
@@ -189,6 +189,8 @@ const DEMO_PREDICTIONS = [
   { type: 'PODIUM' as const, probability: 0.43, band: 'BOLD', multiplier: 1.25 },
   { type: 'WIN' as const, probability: 0.16, band: 'FULL SEND', multiplier: 5 },
 ];
+/** F-219: the showcase team is second in its league */
+const DEMO_CHASER = { boost: 1.4, behind: 120 };
 const demoCalls = new Map<string, MoonshotCall>();
 let demoSeq = 1;
 
@@ -203,13 +205,14 @@ const DEMO: { lastRequest: QuoteRequest | null; [k: string]: unknown } & Record<
     ownsDriver: !!useTeamStore.getState().currentTeam?.drivers?.some((d) => d.driverId === driverId), modelAvailable: true, driverInModel: true, carriedFrom: null,
     predictions: DEMO_PREDICTIONS, exactFinishEnabled: false, positionsCount: 22, maxMultiplier: 8,
     stakes: { POINTS: [50, 100, 200], CASH: [50, 100, 200] }, balances: { POINTS: 1284, CASH: 240 },
-    model: { expectedFinish: 3.4, likelyLo: 1, likelyHi: 6, predicted: 3.1 }, copy: {}, tutorialEnabled: true,
+    model: { expectedFinish: 3.4, likelyLo: 1, likelyHi: 6, predicted: 3.1 }, copy: {}, tutorialEnabled: true, chaser: DEMO_CHASER,
   }),
   quote: (req: QuoteRequest, menu: MoonshotMenu | null): MoonshotQuote => {
     const p = (menu?.predictions ?? DEMO_PREDICTIONS).find((x) => x.type === req.predictionType) ?? DEMO_PREDICTIONS[1];
+    const multiplier = chasedMultiplier(p.multiplier, req.stakeCurrency, DEMO_CHASER);
     return {
-      quoteId: `demo-quote-${Date.now()}`, modelProbability: p.probability, rewardBand: p.band, multiplier: p.multiplier,
-      stakeAmount: req.stakeAmount, potentialReward: Math.round(req.stakeAmount * p.multiplier), expiresAt: Date.now() + 10 * 60 * 1000, ownsDriver: menu?.ownsDriver ?? false, carriedFrom: null,
+      quoteId: `demo-quote-${Date.now()}`, modelProbability: p.probability, rewardBand: p.band, multiplier, chaser: req.stakeCurrency === 'POINTS' ? DEMO_CHASER : null,
+      stakeAmount: req.stakeAmount, potentialReward: Math.round(req.stakeAmount * multiplier), expiresAt: Date.now() + 10 * 60 * 1000, ownsDriver: menu?.ownsDriver ?? false, carriedFrom: null,
       tokensLeft: menu?.tokensLeft ?? 3, model: { expectedFinish: 3.4, likelyLo: 1, likelyHi: 6, predicted: 3.1 },
     };
   },

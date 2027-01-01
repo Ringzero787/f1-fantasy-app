@@ -243,3 +243,24 @@ test('autoLockTeams publishes lockState and flips the race only after a sweep th
   const code = fn.slice(0, flip).replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(code, /\btry\s*\{|\.catch\(/);
 });
+
+// ── F-219: the automatic Ace ──
+test('the automatic Ace runs after the fill and before the lock, for unlocked qualifying teams only', async () => {
+  const store = makeStore({ a: empty(), b: full(), c: { ...full(), isLocked: true }, d: { ...full(), leagueId: 'RACE' } });
+  const { deps } = makeDeps(store);
+  const seen = [];
+  deps.autoAce = async (ref) => { const t = store.docs.get(ref); seen.push([ref, t.drivers.length, !!t.isLocked]); return ref === 'a'; };
+  const res = await sweepRaceTeams(input(store, new Map([['RACE', 'race']])), deps);
+  assert.deepEqual(seen.sort(), [['a', 5, false], ['b', 5, false]]);
+  assert.equal(res.autoAceCount, 1);
+  assert.equal(res.lockedCount, 2);
+});
+
+test('an automatic Ace that throws still locks that team', async () => {
+  const store = makeStore({ a: full(), b: full() });
+  const { deps } = makeDeps(store);
+  deps.autoAce = async (ref) => { if (ref === 'a') throw new Error('contention'); return true; };
+  const res = await sweepRaceTeams(input(store), deps);
+  assert.equal(res.autoAceCount, 1);
+  for (const id of ['a', 'b']) assert.equal(store.docs.get(id).isLocked, true);
+});

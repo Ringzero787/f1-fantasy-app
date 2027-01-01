@@ -44,6 +44,8 @@ import {
 import {
   cheapestCompletion, driverReserve, formatValue, leftoverLine, leftoverTight, pairingHints, rowAvailability, valueOf,
 } from './pickerArithmetic';
+import { starterTeams } from './starterTeam';
+import { useAceMaxPrice } from '../../utils/aceLine';
 import type { Driver, Constructor } from '../../types';
 import { contractChoices, contractLimit, finaleLength, priorStreak, seasonClock } from './contractChoices';
 
@@ -317,6 +319,36 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
     }
   }, [locked, pending, current, openDetail, limitFor]);
 
+  // F-219: a new team with six empty seats can start from a balanced one. The picks are ordinary
+  // unsaved picks; the offer stays, as another suggestion, until the player changes one of them.
+  const aceLine = useAceMaxPrice();
+  const [starter, setStarter] = useState<{ options: ReturnType<typeof starterTeams>; at: number } | null>(null);
+  const shownStarter = starter ? starter.options[starter.at] : null;
+  const starterUntouched = !!shownStarter && !!pending && pending.constructorId === shownStarter.constructorId
+    && pending.driverIds.length === shownStarter.driverIds.length && shownStarter.driverIds.every((id) => pending.driverIds.includes(id));
+  const nothingPicked = !!pending && pending.driverIds.length === 0 && !pending.constructorId;
+  const freshTeam = !!current && current.drivers.length === 0 && !current.constructor;
+  const starterOffered = freshTeam && !locked && (allDrivers?.length ?? 0) > 0 && (allConstructors?.length ?? 0) > 0 && (nothingPicked || starterUntouched);
+  const pickStarter = useCallback(() => {
+    if (!current) return;
+    // worked out on the first tap only, never while the list is being drawn
+    const options = starter?.options ?? starterTeams(
+      (allDrivers ?? []).filter((d) => !isDriverLockedOut(team?.driverLockouts, d.id, completedRaceCount) && limitFor('driver', d.id).max > 0).map((d) => ({ id: d.id, price: d.price })),
+      (allConstructors ?? []).map((c) => ({ id: c.id, price: c.price })),
+      current.budget, aceLine, TEAM_SIZE,
+    );
+    if (options.length === 0) { Alert.alert('No starter team', 'No balanced team fits your budget right now. Pick your own below.'); return; }
+    const at = starter && starterUntouched ? (starter.at + 1) % options.length : starter?.at ?? 0;
+    const t = options[at];
+    const length = (kind: Kind, id: string) => contractChoices(limitFor(kind, id), PRICING_CONFIG.CONTRACT_LENGTH).initial;
+    setStarter({ options, at });
+    setPending({
+      driverIds: t.driverIds, constructorId: t.constructorId,
+      contracts: Object.fromEntries([...t.driverIds.map((id) => [id, length('driver', id)]), [t.constructorId, length('constructor', t.constructorId)]]),
+    });
+    track('starter_team_picked', { option: at + 1 });
+  }, [current, starter, starterUntouched, allDrivers, allConstructors, team?.driverLockouts, completedRaceCount, limitFor, aceLine]);
+
   const confirmSheet = useCallback(() => {
     if (!sheet || !pending) return;
     const contracts = { ...pending.contracts, [sheet.entry.id]: contract };
@@ -572,6 +604,25 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
             : [{ key: 'pts', label: 'PTS' }, { key: 'value', label: 'VAL' }, { key: 'price', label: '$' }]}
         />
       </View>
+
+      {/* F-219: one tap to a balanced team, for a new team only */}
+      {starterOffered ? (
+        <View style={{ marginHorizontal: gutter, marginTop: 12, gap: 10, backgroundColor: colors.card, borderRadius: 14, padding: 14 }}>
+          <MonoLabel color={colors.text.primary}>{starterUntouched ? 'YOUR STARTER TEAM' : 'NOT SURE WHERE TO START?'}</MonoLabel>
+          <Text style={[mono(11, 'medium'), { color: colors.text.muted }]}>
+            {starterUntouched ? 'Change any pick below, then save.' : 'Get a balanced team within your budget, then change any pick.'}
+          </Text>
+          {starterUntouched && shownStarter ? (
+            <Text style={[mono(12, 'medium'), { color: colors.text.primary }]}>
+              {[
+                ...shownStarter.driverIds.map((id) => surname(allDrivers?.find((d) => d.id === id)?.name ?? id)),
+                constructorShortName(shownStarter.constructorId, allConstructors?.find((c) => c.id === shownStarter.constructorId)?.name),
+              ].join(' · ')}
+            </Text>
+          ) : null}
+          <PillButton label={starterUntouched ? 'SHOW ME ANOTHER' : 'PICK A STARTER TEAM'} variant={starterUntouched ? 'outline' : 'inverse'} onPress={pickStarter} />
+        </View>
+      ) : null}
 
       {/* F-145: the strategy Pit Wall reads from the first picks, and its plan for the open seats */}
       {tab === 'drivers' && activeStrategy && proj && !locked && missingDrivers > 0 ? (

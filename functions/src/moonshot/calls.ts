@@ -27,6 +27,7 @@ import { predictionProbability, summarise } from './distribution';
 import { eligibility, quoteRefusal, OPEN_STATUSES, TOKEN_SPENDING_STATUSES } from './eligibility';
 import { resolveModel } from './models';
 import { potentialReward, price } from './pricing';
+import { chasedMultiplier, loadChaser } from './chaser';
 import { memberSeasonTotal } from '../scoring/standingsFields';
 import { seatOf, type KnownDriver } from './substitute';
 
@@ -84,7 +85,8 @@ export const moonshotQuote = functions.https.onCall(async (data, context) => {
   const lock = effectiveLockTime(race);
   const resolved = round === null ? null : await resolveModel(db, season, raceId, round, cfg.carryForwardModel);
   const driver = resolved && Object.prototype.hasOwnProperty.call(resolved.model.drivers, driverId) ? resolved.model.drivers[driverId] : undefined;
-  const have = committed((await spendingQuery(teamId, season).get()).docs, raceId, currency);
+  const [spent, chaser] = await Promise.all([spendingQuery(teamId, season).get(), currency === 'POINTS' ? loadChaser(db, cfg, team.leagueId, uid) : null]);
+  const have = committed(spent.docs, raceId, currency);
   const p = driver ? predictionProbability(driver.positions, type, target) : null;
   const priced = p != null ? price(p, cfg.pricing) : undefined;
   const refusal = eligibility({
@@ -98,6 +100,7 @@ export const moonshotQuote = functions.https.onCall(async (data, context) => {
 
   const expiresAt = admin.firestore.Timestamp.fromMillis(Date.now() + cfg.quoteTtlSeconds * 1000);
   const ownsDriver = Array.isArray(team.drivers) && team.drivers.some((d: { driverId?: string }) => d?.driverId === driverId);
+  const multiplier = chasedMultiplier(priced.multiplier, currency, chaser);
   const quote = {
     uid, teamId, leagueId: team.leagueId ?? null, seasonId: season, raceId, roundNumber: round, driverId,
     predictionType: type, predictionTarget: type === 'EXACT_FINISH' ? target ?? null : null,
@@ -105,8 +108,9 @@ export const moonshotQuote = functions.https.onCall(async (data, context) => {
     modelVersion: resolved.model.modelVersion, modelRaceId: resolved.model.raceId, carriedFrom: resolved.carriedFrom,
     positionsCount: resolved.model.positionsCount,
     probabilitySnapshotId: `${resolved.model.raceId}:${resolved.model.modelVersion}`,
-    modelProbability: Math.round(p * 10000) / 10000, rewardBand: priced.band, multiplier: priced.multiplier,
-    potentialReward: potentialReward(stake, priced.multiplier), ownsDriver,
+    modelProbability: Math.round(p * 10000) / 10000, rewardBand: priced.band, multiplier,
+    baseMultiplier: priced.multiplier, chaser,
+    potentialReward: potentialReward(stake, multiplier), ownsDriver,
     lockAt: lock, expiresAt, used: false, createdAt: admin.firestore.FieldValue.serverTimestamp(),
   };
   // one quote document per (team, race, driver, prediction, stake, tokens-used) tuple: a re-quote
@@ -121,7 +125,7 @@ export const moonshotQuote = functions.https.onCall(async (data, context) => {
   const detail = summarise(driver.positions);
   return {
     quoteId: ref.id, modelProbability: quote.modelProbability, rewardBand: quote.rewardBand, multiplier: quote.multiplier,
-    stakeAmount: stake, potentialReward: quote.potentialReward, expiresAt: expiresAt.toMillis(), ownsDriver,
+    baseMultiplier: quote.baseMultiplier, chaser, stakeAmount: stake, potentialReward: quote.potentialReward, expiresAt: expiresAt.toMillis(), ownsDriver,
     carriedFrom: resolved.carriedFrom, tokensLeft: cfg.tokensPerTeam - have.used,
     model: { expectedFinish: detail.expected, likelyLo: detail.lo, likelyHi: detail.hi, predicted: driver.predicted },
   };
@@ -158,7 +162,8 @@ export const moonshotMenu = functions.https.onCall(async (data, context) => {
   const round: number | null = Number.isInteger(race.round) ? race.round : null;
   const lock = effectiveLockTime(race);
   const availability = !cfg.enabled ? 'off' : round === null || round < cfg.unlockRound ? 'locked' : 'open';
-  const spent = (await spendingQuery(teamId, season).get()).docs;
+  const [spentSnap, chaser] = await Promise.all([spendingQuery(teamId, season).get(), availability === 'open' ? loadChaser(db, cfg, team.leagueId, uid) : null]);
+  const spent = spentSnap.docs;
   const current = spent.find((d) => d.data().raceId === raceId);
   const resolved = availability === 'open' && round !== null ? await resolveModel(db, season, raceId, round, cfg.carryForwardModel) : null;
   const driver = resolved && Object.prototype.hasOwnProperty.call(resolved.model.drivers, driverId) ? resolved.model.drivers[driverId] : undefined;
@@ -181,6 +186,8 @@ export const moonshotMenu = functions.https.onCall(async (data, context) => {
     balances: { POINTS: teamBalance(team, 'POINTS'), CASH: teamBalance(team, 'CASH') },
     model: detail && driver ? { expectedFinish: detail.expected, likelyLo: detail.lo, likelyHi: detail.hi, predicted: driver.predicted } : null,
     copy: cfg.copy, tutorialEnabled: cfg.tutorialEnabled,
+    // F-219: the predictions above carry the model's own multipliers; a POINTS call is quoted at these times the boost
+    chaser,
   };
 });
 
@@ -251,7 +258,7 @@ export const moonshotConfirm = functions.https.onCall(async (data, context) => {
       seasonMismatch: seasonMismatch(t, quote.seasonId), tokensUsed: have.used, callsOnRace: have.onRace,
       type: quote.predictionType, target: quote.predictionTarget ?? undefined, positionsCount: quote.positionsCount,
       currency: quote.stakeCurrency, stake: quote.stakeAmount, balance: teamBalance(t, quote.stakeCurrency), openStake: have.openStake,
-      modelAvailable: true, driverInModel: true, probability: quote.modelProbability, multiplier: quote.multiplier,
+      modelAvailable: true, driverInModel: true, probability: quote.modelProbability, multiplier: quote.baseMultiplier ?? quote.multiplier,
     });
     if (refusal) throw new functions.https.HttpsError(refusal.code, refusal.message);
     // the seat as it is now, so settlement can follow the car to a substitute even if the roster is edited later (F-110)
@@ -266,7 +273,8 @@ export const moonshotConfirm = functions.https.onCall(async (data, context) => {
       stakeCurrency: quote.stakeCurrency, stakeAmount: quote.stakeAmount,
       modelVersion: quote.modelVersion, modelRaceId: quote.modelRaceId, carriedFrom: quote.carriedFrom,
       modelProbability: quote.modelProbability, probabilitySnapshotId: quote.probabilitySnapshotId,
-      rewardBand: quote.rewardBand, multiplier: quote.multiplier, potentialReward: quote.potentialReward, ownsDriver: quote.ownsDriver ?? false,
+      rewardBand: quote.rewardBand, multiplier: quote.multiplier, baseMultiplier: quote.baseMultiplier ?? quote.multiplier, chaser: quote.chaser ?? null,
+      potentialReward: quote.potentialReward, ownsDriver: quote.ownsDriver ?? false,
       seatConstructorId: seat.constructorId, seatRegulars: seat.regulars,
       quoteId, status: 'CONFIRMED', lockAt: lock, createdAt: stamp, updatedAt: stamp,
       lockedAt: null, settledAt: null, officialDriverFinish: null, result: null, adjustmentAmount: null, settlementVersion: null, settlementId: null,

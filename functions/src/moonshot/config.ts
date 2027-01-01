@@ -32,6 +32,10 @@ export interface MoonshotConfig {
   };
   maxSingleRewardPoints: number;
   maxSeasonMoonshotPointGain: number;
+  /** F-219 (chaser.ts): how much more a POINTS hit can pay a player behind the league leader; 1 = double at most, 0 = off */
+  chaserMaxBoost: number;
+  /** points behind the leader at which the full boost is reached */
+  chaserGapPoints: number;
   dnfRule: VoidRule;
   dnsRule: VoidRule;
   dsqRule: VoidRule;
@@ -67,6 +71,8 @@ export const DEFAULT_CONFIG: MoonshotConfig = {
   pricing: { mode: 'banded', bands: DEFAULT_BANDS, vig: 0.08, rounding: 0.25, minMultiplier: 0.25, maxMultiplier: 8 },
   maxSingleRewardPoints: 1000,
   maxSeasonMoonshotPointGain: 1500,
+  chaserMaxBoost: 0,
+  chaserGapPoints: 300,
   dnfRule: 'LOSS',
   dnsRule: 'VOID',
   dsqRule: 'LOSS',
@@ -120,6 +126,8 @@ export function mergeConfig(raw: unknown): MoonshotConfig {
     },
     maxSingleRewardPoints: num('maxSingleRewardPoints', DEFAULT_CONFIG.maxSingleRewardPoints),
     maxSeasonMoonshotPointGain: num('maxSeasonMoonshotPointGain', DEFAULT_CONFIG.maxSeasonMoonshotPointGain),
+    chaserMaxBoost: clamp(num('chaserMaxBoost', DEFAULT_CONFIG.chaserMaxBoost), 0, 2),
+    chaserGapPoints: clamp(num('chaserGapPoints', DEFAULT_CONFIG.chaserGapPoints), 50, 5000),
     dnfRule: rule('dnfRule', 'LOSS'),
     dnsRule: rule('dnsRule', 'VOID'),
     dsqRule: rule('dsqRule', 'LOSS'),

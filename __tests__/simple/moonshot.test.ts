@@ -2,7 +2,7 @@ import {
   undercutGlyph, UNDERCUT_GLYPH, bandLabel,
   MOONSHOT_COPY, FORBIDDEN_TERMS, callOpen, callSummary, callableMessage, chancePct, copyText, liveState, moonshotAvailability, moonshotColumn, multiplierLabel,
   outcomeLine, parseMoonshotConfig, predictionLabel, predictionSentence, quoteFresh, sameTerms, settledLine, signed, stakeOptions, statusLabel, toCall, usesForbiddenTerm, type MoonshotCall,
-  activityLine, declarationLine, latestPositions, liveChip, raceWindow, sessionForRace, toLiveDoc, toMenu, safeLabel,
+  activityLine, declarationLine, latestPositions, liveChip, raceWindow, sessionForRace, toLiveDoc, toMenu, safeLabel, chasedMultiplier, toChaser,
   tokenSpent, tokensLeftOf, counterLines,
 } from '../../src/simple/grid/moonshot';
 import { rankStandings } from '../../src/simple/grid/standings';
@@ -279,5 +279,22 @@ describe('sameTerms across the tier rename (F-190)', () => {
   it('treats a stored MOONSHOT tier and a new FULL SEND quote as the same terms', () => {
     expect(sameTerms({ multiplier: 5, potentialReward: 500, rewardBand: 'MOONSHOT' }, { multiplier: 5, potentialReward: 500, rewardBand: 'FULL SEND' })).toBe(true);
     expect(sameTerms({ multiplier: 5, potentialReward: 500, rewardBand: 'MOONSHOT' }, { multiplier: 5, potentialReward: 500, rewardBand: 'EXTREME' })).toBe(false);
+  });
+});
+
+describe('the chaser boost (F-219)', () => {
+  it('reads what the server sends and drops anything else', () => {
+    expect(toMenu({ chaser: { boost: 1.5, behind: 150 } }).chaser).toEqual({ boost: 1.5, behind: 150 });
+    expect(toMenu({}).chaser).toBeNull();
+    for (const v of [null, 2, {}, { boost: 1, behind: 9 }, { boost: '2', behind: 9 }, { boost: 2 }, { boost: Infinity, behind: 1 }]) expect(toChaser(v)).toBeNull();
+  });
+  it('lifts points calls only', () => {
+    expect(chasedMultiplier(3.1, 'POINTS', { boost: 1.5, behind: 150 })).toBe(4.65);
+    expect(chasedMultiplier(3.1, 'CASH', { boost: 1.5, behind: 150 })).toBe(3.1);
+    expect(chasedMultiplier(3.1, 'POINTS', null)).toBe(3.1);
+  });
+  it('says it in words with no term the design keeps out', () => {
+    const t = copyText({ copy: {} }, 'chaserBody', { behind: '150', boost: '1.5×' });
+    expect(t).toContain('150 points behind'); expect(t).toContain('1.5×'); expect(t).not.toContain('{');
   });
 });

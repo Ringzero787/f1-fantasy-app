@@ -111,6 +111,18 @@ export interface MoonshotCall {
 /** What the server prices for one driver, per prediction type, before a stake is chosen. */
 export interface MenuPrediction { type: PredictionType; probability: number; band: string; multiplier: number }
 
+/** F-219: what a POINTS call pays extra for being behind the league leader; the server works it out and freezes it with the quote. */
+export interface Chaser { boost: number; behind: number }
+
+export function toChaser(v: unknown): Chaser | null {
+  const c = v && typeof v === 'object' ? (v as Record<string, unknown>) : null;
+  return c && typeof c.boost === 'number' && Number.isFinite(c.boost) && c.boost > 1 && typeof c.behind === 'number' && Number.isFinite(c.behind) ? { boost: c.boost, behind: c.behind } : null;
+}
+
+/** The multiplier a call will be quoted at, for the choice before the quote: the menu's own, times the boost for POINTS (as functions/src/moonshot/chaser.ts). */
+export const chasedMultiplier = (base: number, currency: StakeCurrency, chaser: Chaser | null | undefined): number =>
+  currency === 'POINTS' && chaser ? Math.round(base * chaser.boost * 100) / 100 : base;
+
 export interface MoonshotQuote {
   quoteId: string;
   modelProbability: number;
@@ -118,6 +130,8 @@ export interface MoonshotQuote {
   multiplier: number;
   stakeAmount: number;
   potentialReward: number;
+  /** F-219: absent from a server that predates it */
+  chaser?: Chaser | null;
   expiresAt: number;
   ownsDriver: boolean;
   carriedFrom: string | null;
@@ -168,6 +182,8 @@ export const MOONSHOT_COPY = {
   atRisk: 'AT RISK',
   reward: 'REWARD',
   locksAt: 'LOCKS WITH SELECTIONS',
+  chaserTitle: 'CHASING THE LEADER',
+  chaserBody: 'You are {behind} points behind, so a points hit pays {boost}. A miss costs no more than usual.',
   lockedCall: 'LOCKED · NO CHANGES THIS WEEKEND',
   change: 'CHANGE',
   cancelCall: 'CANCEL UNDERCUT',
@@ -580,7 +596,7 @@ export function toMenu(d: Record<string, unknown>): {
   current: MoonshotCall | null; ownsDriver: boolean; modelAvailable: boolean; driverInModel: boolean; carriedFrom: string | null;
   predictions: MenuPrediction[]; exactFinishEnabled: boolean; positionsCount: number | null; maxMultiplier: number;
   stakes: Record<StakeCurrency, number[]>; balances: Record<StakeCurrency, number>;
-  model: { expectedFinish: number; likelyLo: number; likelyHi: number; predicted: number } | null; copy: Record<string, string>; tutorialEnabled: boolean;
+  model: { expectedFinish: number; likelyLo: number; likelyHi: number; predicted: number } | null; copy: Record<string, string>; tutorialEnabled: boolean; chaser: Chaser | null;
 } {
   const num = (v: unknown, f = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : f);
   const nums = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is number => typeof x === 'number' && Number.isFinite(x)) : []);
@@ -596,6 +612,6 @@ export function toMenu(d: Record<string, unknown>): {
     predictions: preds, exactFinishEnabled: d.exactFinishEnabled === true, positionsCount: typeof d.positionsCount === 'number' ? d.positionsCount : null, maxMultiplier: num(d.maxMultiplier, 8),
     stakes: { POINTS: nums(stakes.POINTS), CASH: nums(stakes.CASH) }, balances: { POINTS: num(balances.POINTS), CASH: num(balances.CASH) },
     model: model ? { expectedFinish: num(model.expectedFinish), likelyLo: num(model.likelyLo, 1), likelyHi: num(model.likelyHi, 22), predicted: num(model.predicted) } : null,
-    copy: d.copy && typeof d.copy === 'object' ? Object.fromEntries(Object.entries(d.copy as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string')) : {}, tutorialEnabled: d.tutorialEnabled !== false,
+    copy: d.copy && typeof d.copy === 'object' ? Object.fromEntries(Object.entries(d.copy as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string')) : {}, tutorialEnabled: d.tutorialEnabled !== false, chaser: toChaser(d.chaser),
   };
 }

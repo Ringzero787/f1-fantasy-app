@@ -242,6 +242,22 @@ test('F-170 fantasyTeams: lastAutoFill and staleRefund cannot be written by the 
   await assertFails(setDoc(doc(db(BOB), 'fantasyTeams', 'tB2'), { ...fresh, staleRefund: { races: {}, total: 0 } }));
 });
 
+// ── F-219: the automatic Ace's record and the second-half points are the server's alone ──
+test('F-219: autoAce and secondHalfPoints cannot be written by a client; the Ace itself still can', async () => {
+  const auto = { kind: 'driver', id: 'd1', raceId: 'r1' };
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'fantasyTeams', 'T1'), { userId: ALICE, leagueId: null, name: 'Apex', drivers: [], constructor: null, budget: 1000, totalSpent: 0, totalPoints: 0, aceDriverId: 'd1', aceConstructorId: null, autoAce: auto });
+  });
+  const mine = doc(db(ALICE), 'fantasyTeams', 'T1');
+  await assertFails(updateDoc(mine, { autoAce: null }));
+  await assertFails(updateDoc(mine, { aceDriverId: 'd2', 'autoAce.id': 'd2' }));
+  await assertSucceeds(updateDoc(mine, { aceDriverId: 'd2' }));
+  const fresh = { userId: BOB, leagueId: null, name: 'Bob Racing', budget: 1000, totalSpent: 0, totalPoints: 0, drivers: [], constructor: null };
+  await assertFails(setDoc(doc(db(BOB), 'fantasyTeams', 'tB3'), { ...fresh, autoAce: auto }));
+  await assertFails(updateDoc(doc(db(ALICE), 'leagues', 'L1', 'members', ALICE), { secondHalfPoints: 900 }));
+  await assertFails(setDoc(doc(db(BOB), 'leagues', 'L1', 'members', BOB), { ...joinMember('L1', BOB), secondHalfPoints: 900 }));
+});
+
 // ── F-105: creating a league cannot hand yourself the paid features ──
 // `allow create: if isAuthenticated()` constrained nothing, so a signed-in player could mint a
 // league with `pro: true` (which is what startLeagueTrial checks before granting a Pit Wall pass

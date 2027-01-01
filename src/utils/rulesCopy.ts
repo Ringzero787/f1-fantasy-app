@@ -91,3 +91,71 @@ export function priceBlocks(): RulesBlock[] {
     },
   ];
 }
+
+const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th', '13th', '14th', '15th', '16th', '17th', '18th', '19th', '20th', '21st', '22nd'];
+/** What each finishing position earns before the position bonus, as functions/src/scoring/scoringCore.ts RACE_POINTS. */
+export const GUIDE_RACE_POINTS = [45, 37, 33, 29, 26, 23, 20, 17, 14, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 0];
+
+/** The Race Scoring section (F-219). Every number here is the scoring code's; the test compares them. */
+export function scoringBlocks(): RulesBlock[] {
+  return [
+    { type: 'paragraph', text: 'A driver earns points for where they finish, plus a position bonus that reaches all 22 places. Every classified finisher scores.' },
+    { type: 'heading', text: 'Race Points' },
+    {
+      type: 'table',
+      headers: ['Pos', 'Finish', 'Bonus', 'Total'],
+      rows: GUIDE_RACE_POINTS.map((pts, i) => [ORDINAL[i], String(pts), `+${22 - i}`, String(pts + 22 - i)]),
+    },
+    { type: 'heading', text: 'Qualifying Points' },
+    { type: 'paragraph', text: 'Qualifying scores on every weekend, sprint weekends included.' },
+    {
+      type: 'table',
+      headers: ['Pos', 'Pts'],
+      rows: [['P1–P3', '5'], ['P4–P7', '4'], ['P8–P11', '3'], ['P12–P15', '2'], ['P16', '1'], ['P17 and below', '0']],
+    },
+    { type: 'heading', text: 'Sprint Points (Top 8)' },
+    { type: 'paragraph', text: 'Sprint races are scored on their own once the sprint ends. A shorter race with smaller rewards.' },
+    {
+      type: 'table',
+      headers: ['Pos', 'Pts', 'Pos', 'Pts'],
+      rows: [['1st', '5', '5th', '2'], ['2nd', '4', '6th', '2'], ['3rd', '3', '7th', '1'], ['4th', '3', '8th', '1']],
+    },
+    {
+      type: 'bullets',
+      items: ['Sprint DNF/DSQ: −3 pts', 'Your Ace’s sprint points are doubled', 'Constructors do not score in sprints', 'Sprint weekends are marked on the calendar'],
+    },
+    { type: 'heading', text: 'Bonuses & Penalties' },
+    {
+      type: 'table',
+      headers: ['Event', 'Points'],
+      rows: [
+        ['Fastest Lap (top 10 only)', '+1'],
+        ['Per position gained', '+1'],
+        ['Per position lost', '−1'],
+        ['DNF on the first lap', '−8'],
+        ['DNF on the last lap', '−2'],
+        ['DNF in between', '−7 to −3, less the further they got'],
+        ['DSQ (Disqualified)', '−5'],
+        ['Did not start', '0'],
+      ],
+    },
+    { type: 'paragraph', text: 'Constructor scoring: the sum of both drivers’ race finish points and position bonuses, plus both drivers’ qualifying points.' },
+  ];
+}
+
+/** The Loyalty section (F-219): the bonus by races already held, which a contract and the six-in-a-row rule both end at six. */
+export const LOYALTY_BY_RACE = [0, 1, 2, 3, 5, 7];
+export function loyaltyBlocks(): RulesBlock[] {
+  const total = LOYALTY_BY_RACE.reduce((a, b) => a + b, 0);
+  return [
+    { type: 'paragraph', text: 'Keep a driver or a constructor and they earn a bonus that grows with each race. It starts again when they leave your team.' },
+    { type: 'table', headers: ['Race With You', 'Bonus'], rows: LOYALTY_BY_RACE.map((b, i) => [ORDINAL[i], b === 0 ? '0' : `+${b}`]) },
+    { type: 'bullets', items: [`A full six-race contract earns ${total} bonus points`, 'The bonus is not doubled for your Ace'] },
+  ];
+}
+
+/** F-219: the automatic Ace, said only while the server has it switched on. */
+export const autoAceLines = (gameRules: unknown): string[] =>
+  (gameRules as Record<string, unknown> | null | undefined)?.autoAce === true
+    ? ['If you have not set an Ace when the weekend locks, one is set for you. You can still change it until your Ace locks']
+    : [];

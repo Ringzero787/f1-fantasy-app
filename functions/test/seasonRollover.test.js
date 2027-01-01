@@ -455,3 +455,12 @@ test('F-155: the reset email needs the same lead time as the inbox notice', () =
   assert.ok(recent.some((b) => /reset email was stamped 2\.0 h ago/.test(b)), recent.join(' | '));
   assert.ok(!R.rolloverBlockers(ready({ noticeEmailMs: NOW_MS - 25 * H })).some((b) => /reset email/.test(b)));
 });
+
+test('F-219: the second-half winner is archived with the season, shared on a tie; no second half, no title', () => {
+  const m = (id, totalPoints, secondHalfPoints) => ({ id, userId: `u_${id}`, displayName: id.toUpperCase(), totalPoints, raceWins: 0, ...(secondHalfPoints === undefined ? {} : { secondHalfPoints }) });
+  const a = R.leagueArchive({ name: 'L' }, [m('a', 500, 100), m('b', 300, 220), m('c', 100, 220)], '2027');
+  assert.deepEqual(a.champions.map((c) => c.userId), ['u_a']);
+  assert.deepEqual(a.secondHalfChampions.map((c) => c.userId).sort(), ['u_b', 'u_c']);
+  assert.equal(a.standings.find((s) => s.memberId === 'b').secondHalfPoints, 220);
+  assert.ok(!('secondHalfChampions' in R.leagueArchive({}, [m('a', 500)], '2027')));
+});

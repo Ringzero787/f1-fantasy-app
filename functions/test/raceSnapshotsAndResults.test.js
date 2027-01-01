@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { buildRaceSnapshot, entityPhasePoints, snapshotWeekendPoints } = require('../lib/scoring/raceSnapshots.js');
-const { rankRaceEntries, countRaceWins, raceWinWrites, snapshotRosterValue, rosterValuesByUser } = require('../lib/scoring/leagueRaceResults.js');
+const { rankRaceEntries, countRaceWins, memberResultWrites, secondHalfTotals, secondHalfFromRound, snapshotRosterValue, rosterValuesByUser } = require('../lib/scoring/leagueRaceResults.js');
 
 const D = (driverId, pointsScored, extra = {}) => ({ driverId, constructorId: 'team_a', purchasePrice: 100, currentPrice: 110, contractLength: 5, racesHeld: 2, pointsScored, ...extra });
 const team = { userId: 'u1', leagueId: 'L1', aceDriverId: 'avery', budget: 42, drivers: [D('avery', 50), D('blake', 20, { isReservePick: true })] };
@@ -78,8 +78,39 @@ test('race wins are counted from stored results, so a repeated scoring run canno
   const again = countRaceWins(stored, '2026');
   assert.deepEqual([...again].sort(), [...once].sort());
   // writes only where the stored number is wrong, and a lost win goes back to 0
-  const writes = raceWinWrites(['a', 'b', 'c', 'd'], once, new Map([['a', 2], ['b', 0], ['c', 1], ['d', undefined]]));
+  const writes = memberResultWrites([['a', 2], ['b', 0], ['c', 1], ['d', undefined]].map(([id, raceWins]) => ({ id, data: () => ({ raceWins }) })), once, null);
   assert.deepEqual(writes, [{ id: 'b', raceWins: 1 }, { id: 'c', raceWins: 0 }, { id: 'd', raceWins: 0 }]);
+});
+
+// ── F-219: the second-half table ──
+test('the second half adds up race totals from its first round, for this season, without estimates', () => {
+  const e = (userId, points, moonshotPoints = 0) => ({ userId, points, raceTotal: points + moonshotPoints });
+  const stored = [
+    { season: '2027', round: 12, entries: [e('a', 500)] },
+    { season: '2027', round: 13, entries: [e('a', 100), e('b', 80, 300)] },
+    { season: '2027', round: 14, entries: [e('a', -20), { userId: 'b', points: 50 }, null, { points: 9 }] },
+    { season: '2027', round: 15, estimated: true, entries: [e('a', 999)] },
+    { season: '2026', round: 20, entries: [e('a', 999)] },
+  ];
+  assert.deepEqual([...secondHalfTotals(stored, '2027', 13)].sort(), [['a', 80], ['b', 430]]);
+  assert.equal(secondHalfTotals(stored.slice(0, 1), '2027', 13), null, 'nothing before its first result');
+  assert.equal(secondHalfTotals(stored, '2027', 0), null, 'switched off');
+});
+
+test('the second half starts at round 13 unless the server says otherwise', () => {
+  for (const v of [undefined, null, {}, { secondHalfFromRound: '9' }, { secondHalfFromRound: 9.5 }, { secondHalfFromRound: -1 }]) assert.equal(secondHalfFromRound(v), 13);
+  assert.equal(secondHalfFromRound({ secondHalfFromRound: 12 }), 12);
+  assert.equal(secondHalfFromRound({ secondHalfFromRound: 0 }), 0);
+});
+
+test('member writes carry the second half only once it has begun, and only when something changed', () => {
+  const m = (id, data) => ({ id, data: () => data });
+  const wins = new Map([['a', 1]]);
+  const members = [m('a', { raceWins: 1, secondHalfPoints: 80 }), m('b', { raceWins: 0 })];
+  assert.deepEqual(memberResultWrites(members, wins, undefined), [], 'not known this run: left alone');
+  assert.deepEqual(memberResultWrites(members, wins, new Map([['a', 80]])), [{ id: 'b', raceWins: 0, half: 0 }]);
+  // switched off: what was stored goes, so no table is left frozen and no title is archived from it
+  assert.deepEqual(memberResultWrites(members, wins, null), [{ id: 'a', raceWins: 1, half: 'remove' }]);
 });
 
 // ── retirement penalty: which rounds use the lap-proportional rule ──
