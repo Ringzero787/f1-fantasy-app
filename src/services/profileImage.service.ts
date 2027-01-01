@@ -27,13 +27,13 @@ export async function uploadProfileImage(
   const encodedPath = encodeURIComponent(path);
 
   // Upload using Firebase Storage REST API
-  // React Native fetch doesn't support Uint8Array body — use Blob instead
+  // The bytes go straight in: React Native's Blob cannot be built from a typed array (it throws), and
+  // the global fetch has been expo/fetch since SDK 56, which takes a Uint8Array body.
   const binaryString = atob(base64Data);
   const bytes = new Uint8Array(binaryString.length);
   for (let i = 0; i < binaryString.length; i++) {
     bytes[i] = binaryString.charCodeAt(i);
   }
-  const blob = new Blob([bytes], { type: contentType });
 
   const uploadUrl = `https://firebasestorage.googleapis.com/v0/b/${STORAGE_BUCKET}/o/${encodedPath}`;
 
@@ -43,7 +43,7 @@ export async function uploadProfileImage(
       'Authorization': `Firebase ${token}`,
       'Content-Type': contentType,
     },
-    body: blob,
+    body: bytes,
   });
 
   if (!response.ok) {

@@ -1,5 +1,5 @@
 import React, { useCallback, useRef } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSimpleTheme } from '../hooks/useSimpleTheme';
 import { usePrefsStore } from '../../store/prefs.store';
@@ -199,7 +199,7 @@ export function GridRoundReportSheet({ leagueId, raceId, resultIds, leagueName, 
   const { colors, spacing } = useSimpleTheme();
   const insets = useSafeAreaInsets();
   const state = useRoundReport(leagueId, raceId, resultIds);
-  const cardRef = useRef<View>(null);
+  const cardRef = useRef<ViewInstance>(null);
   const onShare = useCallback(() => {
     if (!state.report) return;
     const input = { report: state.report, label: state.label, leagueName: leagueName ?? 'League', inviteCode };

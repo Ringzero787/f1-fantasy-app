@@ -13,9 +13,10 @@ export PATH=/opt/homebrew/bin:$PATH LANG=en_US.UTF-8
 
 : "${UC_VERSION:?}" "${UC_BUILD:?}"
 # Which Xcode builds the app (F-177 lifts this pin). iOS 27 refuses to launch an app linked against the iOS 27 SDK that has
-# not adopted the UIScene lifecycle, and Expo SDK 55 does not generate one: App Review rejected
-# 2.10.0 build 65 (Xcode 27.2) on 2026-11-26 for crashing at launch. Until the app adopts scenes,
-# build with Xcode 26.x installed beside the default one; the guard after export enforces it.
+# not adopted the UIScene lifecycle: App Review rejected 2.10.0 build 65 (Xcode 27.2) on 2026-11-26
+# for crashing at launch. Expo SDK 58 generates the scene manifest and delegate (F-161), but no build
+# has launched on iOS 27 yet, so Xcode 26.x (SDK 58 needs 26.4 or later) stays the default until
+# F-177 proves one. Try it with UC_XCODE=/Applications/Xcode.app; the guard after export still checks.
 XCODE="${UC_XCODE:-/Applications/Xcode-26.5.app}"
 [ -d "$XCODE/Contents/Developer" ] || { echo "Xcode not found at $XCODE (set UC_XCODE)" >&2; exit 2; }
 export DEVELOPER_DIR="$XCODE/Contents/Developer"

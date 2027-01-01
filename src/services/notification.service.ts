@@ -45,6 +45,7 @@ async function ensureChannel(): Promise<void> {
   if (Platform.OS !== 'android') return;
   await Notifications.setNotificationChannelAsync('default', {
     name: 'Default',
+    // eslint-disable-next-line import/namespace -- exported at runtime; the rule cannot parse the SDK 58 build file
     importance: Notifications.AndroidImportance.HIGH,
     vibrationPattern: [0, 250, 250, 250],
   });

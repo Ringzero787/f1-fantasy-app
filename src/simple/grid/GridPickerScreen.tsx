@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, FlatList, Pressable, Modal, Alert, ActivityIndicator, StatusBar } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router, useNavigation } from 'expo-router';
-import { usePreventRemove, type NavigationAction } from '@react-navigation/native';
+import { router, usePreventRemove } from 'expo-router';
 import { useSimpleTheme } from '../hooks/useSimpleTheme';
 import { useSimpleTeam } from '../hooks/useSimpleTeam';
 import { useDrivers } from '../../hooks/useDrivers';
@@ -466,26 +465,25 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
   // Leaving with unsaved picks opens the save summary instead of dropping them: the owner picked
   // four drivers, could not save, and left with nothing kept. `usePreventRemove` catches every way
   // off the screen — CANCEL, the hardware back, the iOS swipe, a programmatic pop — and hands us
-  // the action to replay once the player chooses LEAVE WITHOUT SAVING. Not armed while a save is
+  // `repeat`, which replays it once the player chooses LEAVE WITHOUT SAVING. Not armed while a save is
   // applying (its own `router.back()` must go through) or once the player has chosen to discard.
-  const navigation = useNavigation();
   const [leaving, setLeaving] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [closing, setClosing] = useState(false); // saved: the guard below must be off before the screen pops
-  const blockedPop = useRef<NavigationAction | null>(null);
+  const blockedPop = useRef<(() => void) | null>(null);
   const unsaved = changed && !locked;
-  usePreventRemove(unsaved && !applying && !discarding && !closing, ({ data }) => {
-    blockedPop.current = data.action;
+  usePreventRemove(unsaved && !applying && !discarding && !closing, ({ repeat }) => {
+    blockedPop.current = repeat;
     setLeaving(true);
     setSummaryOpen(true);
   });
   useEffect(() => { if (closing) router.back(); }, [closing]);
   useEffect(() => {
     if (!discarding) return;
-    const action = blockedPop.current;
+    const repeat = blockedPop.current;
     blockedPop.current = null;
-    if (action) navigation.dispatch(action); else router.back();
-  }, [discarding, navigation]);
+    if (repeat) repeat(); else router.back();
+  }, [discarding]);
   const gutter = spacing.xl;
   // Large display sizes: fewer scaled columns so names keep their room.
   const compact = displayScale > 1.15;

@@ -358,7 +358,7 @@ export default function NewsManageContent() {
           </>
         }
         ListEmptyComponent={
-          loading ? null : (
+          loading ? undefined : (
             <EmptyState
               icon="newspaper-outline"
               title={`No ${tab} Articles`}

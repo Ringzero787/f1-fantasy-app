@@ -2093,6 +2093,7 @@ features:
   - id: F-161
     name: "UC: Expo SDK upgrade to clear the dependency waivers expiring 2027-03-01"
     status: planned
+    status_note: "SDK 58 on branch chore/F-161-expo-58 (2027-01-01), the four waivers removed; no store build made or launched yet"
     spec: .aidlc/specs/F-161.md
     created_at: 2026-11-17
     keywords:
@@ -2287,6 +2288,7 @@ features:
     name: "UC: iOS UIScene lifecycle adoption (iOS 27 SDK)"
     summary: "Adopt the UIScene lifecycle (scene manifest + scene delegate) so Undercut launches when linked against the iOS 27 SDK; until then iOS builds use Xcode 26.x (#335) because a scene-less iOS 27 SDK build crashes at launch (2.10.0 build 65 rejection, 2026-11-26)"
     status: planned
+    status_note: "SDK 58 prebuild generates the scene manifest and delegate (F-161 branch); not yet built with the iOS 27 SDK or launched"
     spec: .aidlc/specs/F-177.md
     created_at: 2026-11-26
     keywords:

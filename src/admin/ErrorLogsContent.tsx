@@ -566,7 +566,7 @@ export default function ErrorLogsContent() {
           </>
         }
         ListEmptyComponent={
-          loading ? null : (
+          loading ? undefined : (
             <EmptyState
               icon="checkmark-circle"
               title="No Logs Found"

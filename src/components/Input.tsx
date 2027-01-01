@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import {
   View,
   TextInput,
+  type TextInputInstance,
   Text,
   StyleSheet,
   TextInputProps,
@@ -38,7 +39,7 @@ export function Input({
   const theme = useTheme();
   const [isFocused, setIsFocused] = useState(false);
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
 
   const isPassword = secureTextEntry !== undefined;
   const showPassword = isPassword && isPasswordVisible;

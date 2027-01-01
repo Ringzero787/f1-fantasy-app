@@ -77,7 +77,7 @@ export default function TabLayout() {
           tabBarButtonTestID: 'tab-home',
           tabBarAccessibilityLabel: 'Home tab',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="home" size={28} color={color} />
+            <Ionicons name="home" size={28} color={color as string} />
           ),
         }}
       />
@@ -101,7 +101,7 @@ export default function TabLayout() {
           tabBarButtonTestID: 'tab-my-team',
           tabBarAccessibilityLabel: 'My Team tab',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="people" size={28} color={color} />
+            <Ionicons name="people" size={28} color={color as string} />
           ),
         }}
       />
@@ -125,7 +125,7 @@ export default function TabLayout() {
           tabBarButtonTestID: 'tab-market',
           tabBarAccessibilityLabel: 'Market tab',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="cart" size={28} color={color} />
+            <Ionicons name="cart" size={28} color={color as string} />
           ),
         }}
       />
@@ -149,7 +149,7 @@ export default function TabLayout() {
           tabBarButtonTestID: 'tab-leagues',
           tabBarAccessibilityLabel: 'Leagues tab',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="trophy" size={28} color={color} />
+            <Ionicons name="trophy" size={28} color={color as string} />
           ),
         }}
       />
@@ -162,7 +162,7 @@ export default function TabLayout() {
           tabBarButtonTestID: 'tab-calendar',
           tabBarAccessibilityLabel: 'Calendar tab',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="calendar" size={28} color={color} />
+            <Ionicons name="calendar" size={28} color={color as string} />
           ),
         }}
       />
@@ -177,7 +177,7 @@ export default function TabLayout() {
           tabBarButtonTestID: 'tab-admin',
           tabBarAccessibilityLabel: 'Admin tab',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="settings" size={28} color={color} />
+            <Ionicons name="settings" size={28} color={color as string} />
           ),
         }}
       />
@@ -195,7 +195,7 @@ export default function TabLayout() {
           tabBarButtonTestID: 'tab-profile',
           tabBarAccessibilityLabel: 'Profile tab',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="person" size={28} color={color} />
+            <Ionicons name="person" size={28} color={color as string} />
           ),
         }}
       />
@@ -209,7 +209,7 @@ export default function TabLayout() {
           },
           headerTintColor: COLORS.text.primary,
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="notifications" size={28} color={color} />
+            <Ionicons name="notifications" size={28} color={color as string} />
           ),
         }}
       />
