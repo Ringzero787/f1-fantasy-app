@@ -2,11 +2,16 @@
 import * as functions from 'firebase-functions';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import * as admin from 'firebase-admin';
+import { createHash } from 'crypto';
+import { takeAuthRateSlot } from '../auth/handoffStore';
 import { warnIfNoAppCheck } from '../utils/appCheck';
 import { DISPLAY_NAME_MAX, DISPLAY_NAME_MIN, normalizeDisplayName } from '../teams/teamName';
 import { acceptProfileName, claimProfileName, NameTaken, PROFILE_NAMES, publishProfileName } from './profileNames';
 
 const db = admin.firestore();
+
+/** Each change goes over every league the player is in. */
+const NAME_LIMIT = { windowMs: 60 * 60_000, max: 10 };
 
 /** Choose or change the caller's own profile name. Returns the saved name. */
 export const setProfileName = functions.https.onCall(async (data, context) => {
@@ -17,6 +22,11 @@ export const setProfileName = functions.https.onCall(async (data, context) => {
   }
   const name = acceptProfileName(data.name, (await db.doc('config/nameRules').get()).data()?.blockedWords);
   if (!name) throw new functions.https.HttpsError('invalid-argument', 'That name cannot be used. Try another.');
+  // the slot is swept after a day; hashed, so it keeps no account id
+  const slot = `name_${createHash('sha256').update(context.auth.uid).digest('hex')}`;
+  if (!(await takeAuthRateSlot(slot, Date.now(), NAME_LIMIT))) {
+    throw new functions.https.HttpsError('resource-exhausted', 'Too many name changes. Try again in an hour.');
+  }
   try {
     await claimProfileName(db, context.auth.uid, name);
   } catch (e) {

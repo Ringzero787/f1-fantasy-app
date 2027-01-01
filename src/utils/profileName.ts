@@ -6,8 +6,8 @@ export function needsProfileName(user: Pick<User, 'profileName'> | null, isDemoM
   return !isDemoMode && user?.profileName === null;
 }
 
-/** The server words its own refusals (taken, too short, not allowed); anything else is a failed save. */
+/** The server words its own refusals (taken, too short, not allowed, too many changes); anything else is a failed save. */
 export function profileNameError(e: unknown): string {
   const { code, message } = (e ?? {}) as { code?: unknown; message?: unknown };
-  return /already-exists|invalid-argument/.test(String(code)) && typeof message === 'string' && message ? message : 'Could not save your name. Try again.';
+  return /already-exists|invalid-argument|resource-exhausted/.test(String(code)) && typeof message === 'string' && message ? message : 'Could not save your name. Try again.';
 }
