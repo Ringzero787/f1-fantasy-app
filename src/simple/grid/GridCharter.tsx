@@ -43,7 +43,7 @@ export function CharterSquare({ size = 8 }: { size?: number }) {
   return <View accessible accessibilityLabel="Charter" style={{ width: s, height: s, borderRadius: Math.max(2, s * 0.25), backgroundColor: CHARTER_RED }} />;
 }
 
-function CharterButton({ label, onPress, disabled, muted }: { label: string; onPress: () => void; disabled?: boolean; muted?: boolean }) {
+export function CharterButton({ label, onPress, disabled, muted }: { label: string; onPress: () => void; disabled?: boolean; muted?: boolean }) {
   const { colors, family, scaled } = useSimpleTheme();
   const fontSize = scaled(12);
   return (
@@ -69,12 +69,12 @@ function Body({ children }: { children: React.ReactNode }) {
   return <Text style={{ fontFamily: family.ui.regular, fontSize: scaled(13), lineHeight: scaled(19), color: colors.text.primary }}>{children}</Text>;
 }
 
-/** Owner, league not chartered, offer on: above the standings. */
-export function CharterOfferCard({ leagueName, price, onUnlock, busy }: { leagueName: string; price: string; onUnlock: () => void; busy?: boolean }) {
+/** Owner, league not chartered: opens the reasons page (F-225), which is where the purchase is. */
+export function CharterOfferCard({ leagueName, price, onUnlock, busy }: { leagueName: string; price?: string; onUnlock: () => void; busy?: boolean }) {
   return (
     <Card label="PIT WALL IS NOT INCLUDED">
-      <Body>{`Unlock it for everyone in ${leagueName} for the season. ${price}.`}</Body>
-      <View style={{ flexDirection: 'row' }}><CharterButton label={busy ? 'OPENING…' : 'UNLOCK FOR THE LEAGUE'} onPress={onUnlock} disabled={busy} /></View>
+      <Body>{`Unlock it for everyone in ${leagueName} for the season.${price ? ` ${price}.` : ''}`}</Body>
+      <View style={{ flexDirection: 'row' }}><CharterButton label={busy ? 'OPENING…' : 'SEE WHY'} onPress={onUnlock} disabled={busy} /></View>
     </Card>
   );
 }
@@ -111,7 +111,7 @@ export function CharterCreateOption({ on, price, onToggle }: { on: boolean; pric
   );
 }
 
-function Sheet({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: React.ReactNode }) {
+export function Sheet({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: React.ReactNode }) {
   const { colors, spacing } = useSimpleTheme();
   const insets = useSafeAreaInsets();
   return (
@@ -127,7 +127,7 @@ function Sheet({ visible, onClose, children }: { visible: boolean; onClose: () =
   );
 }
 
-function SheetTitle({ children }: { children: string }) {
+export function SheetTitle({ children }: { children: string }) {
   const { colors, family, scaled } = useSimpleTheme();
   return <Text accessibilityRole="header" style={{ fontFamily: family.ui.black, fontSize: scaled(26), lineHeight: scaled(27), letterSpacing: -scaled(26) * 0.03, textTransform: 'uppercase', color: colors.text.primary }}>{children}</Text>;
 }

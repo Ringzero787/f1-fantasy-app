@@ -13,6 +13,8 @@
       "title": "Bem-vindo",
       "subtitle": "Entre para montar sua escalação, escolher um ás e competir com seus amigos.",
       "noPasswords": "SEM SENHAS. SUA CONTA É SEU LOGIN.",
+      "start": "ENTRAR",
+      "another": "USAR OUTRA CONTA",
       "tester": {
         "caption": "LOGIN DE TESTE",
         "submit": "ENTRAR",

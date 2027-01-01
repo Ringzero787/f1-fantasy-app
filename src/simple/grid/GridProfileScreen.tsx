@@ -171,7 +171,7 @@ export function GridProfileScreen() {
     Alert.alert('Delete account?', deleteAccountMessage(leagues, user.id), [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: async () => {
-        try { await authService.deleteAccount(user.id); setUser(null); router.replace('/(auth)/login'); }
+        try { await authService.deleteAccount(user.id); usePrefsStore.getState().setSignInWith(null); setUser(null); router.replace('/(auth)/login'); }
         catch (e) { Alert.alert('Account not deleted', deleteAccountError(e)); }
       } },
     ]);

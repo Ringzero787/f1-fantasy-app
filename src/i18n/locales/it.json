@@ -13,6 +13,8 @@
       "title": "Benvenuto",
       "subtitle": "Accedi per creare la tua formazione, scegliere un asso e sfidare i tuoi amici.",
       "noPasswords": "NIENTE PASSWORD. IL TUO ACCOUNT È IL TUO ACCESSO.",
+      "start": "ACCEDI",
+      "another": "USA UN ALTRO ACCOUNT",
       "tester": {
         "caption": "ACCESSO TESTER",
         "submit": "ACCEDI",

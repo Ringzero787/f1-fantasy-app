@@ -16,7 +16,7 @@
  */
 
 /** The season to assume when neither the pinned season nor the calendar can be read. See above. */
-export const LAST_RESORT_SEASON_ID = '2026';
+export const LAST_RESORT_SEASON_ID = '2027';
 
 const YEAR = /^\d{4}$/;
 

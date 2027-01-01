@@ -3,6 +3,7 @@ import { View, Text, Pressable, Platform } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { router } from 'expo-router';
 import { useAuth } from '../../src/hooks/useAuth';
+import { usePrefsStore } from '../../src/store/prefs.store';
 import { useSimpleTheme } from '../../src/simple/hooks/useSimpleTheme';
 import { AuthShell, AuthError, GridField, GridSocialButtons } from '../../src/simple/grid/GridAuthBits';
 import { MonoLabel, PillButton } from '../../src/simple/grid/GridBits';
@@ -23,6 +24,10 @@ export default function LoginScreen() {
   // provider's own text for a moment before this screen replaces it.
   const [testerBusy, setTesterBusy] = useState(false);
   const testerInFlight = useRef(false);
+  // F-226: one button, then the providers. The one this phone last used is offered alone until the
+  // player logs out; anyone signed in never sees this page at all.
+  const remembered = usePrefsStore((s) => s.signInWith);
+  const [choosing, setChoosing] = useState(false);
 
   // TEMP dev-only: ?demo=1 on web enters demo mode for headless UI verification
   React.useEffect(() => {
@@ -82,14 +87,22 @@ export default function LoginScreen() {
           </Text>
         </View>
         <AuthError messages={[...(testerError ? [testerError] : []), ...(error && !testerBusy ? [error] : [])]} />
-        <GridSocialButtons
+        {!remembered && !choosing ? (
+          <PillButton label={t('auth.signIn.start')} variant="primary" disabled={isLoading} onPress={() => { clearError(); setChoosing(true); }} />
+        ) : <GridSocialButtons
+          only={choosing ? null : remembered}
           onGoogleSignIn={handleGoogleSignIn}
           onAppleSignIn={handleAppleSignIn}
           /* Wired on every platform; whether the pill is actually shown is providerOrder's call —
              Android and Amazon yes, iOS no, by decision rather than capability (F-091). */
           onAmazonSignIn={handleAmazonSignIn}
           disabled={isLoading}
-        />
+        />}
+        {remembered && !choosing ? (
+          <Pressable onPress={() => setChoosing(true)} disabled={isLoading} hitSlop={12} accessibilityRole="button" style={{ alignItems: 'center' }}>
+            <MonoLabel>{t('auth.signIn.another')}</MonoLabel>
+          </Pressable>
+        ) : null}
         <Pressable onLongPress={() => setTesterOpen(true)} delayLongPress={TESTER_REVEAL_MS} accessible={false} style={Platform.OS === 'web' ? ({ cursor: 'auto', userSelect: 'none' } as object) : undefined}>
           <Text style={[mono(10, 'medium'), { color: colors.text.muted, textAlign: 'center', marginTop: 8 }]}>{t('auth.signIn.noPasswords')}</Text>
         </Pressable>

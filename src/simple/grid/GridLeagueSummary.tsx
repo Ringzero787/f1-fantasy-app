@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Pressable, ScrollView, Platform, RefreshControl } from 'react-native';
+import { View, Pressable, ScrollView, RefreshControl } from 'react-native';
 import { router } from 'expo-router';
 import { useSimpleTheme } from '../hooks/useSimpleTheme';
 import { useAuthStore } from '../../store/auth.store';
@@ -16,12 +16,10 @@ import { GridRoundReportSheet } from './GridRoundReport';
 import { clearRoundReportCache } from '../hooks/useRoundReport';
 import { SHOWCASE_RESULT_ROUND } from './showcaseData';
 import { useRemoteConfigStore } from '../../store/remoteConfig.store';
-import { usePurchaseStore } from '../../store/purchase.store';
-import { PRODUCT_IDS } from '../../config/products';
-import { PITWALL_CONTENT_OPEN } from '../../pitwall/gates';
-import { isAmazonBuild } from '../../utils/storeDetection';
-import { charterFlagOn, charterOfferVisible, charterTester, isChartered } from './charter';
-import { CharterMemberLine, CharterOfferCard, CharterOnCard, shareCharter } from './GridCharter';
+import { isChartered } from './charter';
+import { approvedCount } from './ownerLeague';
+import { GridCharterPitch } from './GridCharterPitch';
+import { CharterMemberLine, CharterOnCard, shareCharter } from './GridCharter';
 import { summaryRowLabel } from './leagueSummary';
 
 /**
@@ -78,13 +76,6 @@ export function GridLeagueSummary({ leagueId, raceId }: { leagueId?: string; rac
   // Charter (F-175 slice 4), moved here from the tab.
   const now = Date.now();
   const chartered = isChartered(league, now);
-  const charterFlag = useRemoteConfigStore((s) => charterFlagOn(s.appConfig?.charter));
-  const charterPrice = usePurchaseStore((s) => s.storePrices[PRODUCT_IDS.PITWALL_CHARTER]);
-  const charterBusy = usePurchaseStore((s) => s.isPurchasing);
-  const offerVisible = charterOfferVisible({ flagOn: charterFlag, contentOpen: PITWALL_CONTENT_OPEN, amazon: isAmazonBuild, demo: isDemoMode, price: charterPrice, tester: charterTester(Platform.OS, user?.testAccount) });
-  const unlock = useCallback(() => {
-    if (league && isOwner && offerVisible) void usePurchaseStore.getState().purchaseCharter(league.id);
-  }, [league, isOwner, offerVisible]);
   const onShareCharter = useCallback(async () => {
     if (league) await shareCharter(league, user?.displayName || league.ownerName);
   }, [league, user?.displayName]);
@@ -128,7 +119,7 @@ export function GridLeagueSummary({ leagueId, raceId }: { leagueId?: string; rac
           ) : null}
           {chartered && !isOwner ? <CharterMemberLine ownerName={league.ownerName || 'The owner'} /> : null}
           {isOwner && chartered ? <CharterOnCard leagueName={league.name} onShare={onShareCharter} /> : null}
-          {isOwner && !chartered && offerVisible && charterPrice ? <CharterOfferCard leagueName={league.name} price={charterPrice} onUnlock={unlock} busy={charterBusy} /> : null}
+          <GridCharterPitch key={league.id} league={league} players={approvedCount(members, league)} pending={pending} place="summary" />
           {feedIn.show ? (
             <GridMoonshotFeed board={feedIn.board} activity={feedIn.activity} cfg={moonshotCfg}
               teamOf={(uid) => { const m = members.find((x) => x.userId === uid); return m?.teamName || m?.displayName || 'Team'; }}

@@ -10,7 +10,7 @@ import { useCurrentSeasonId } from '../../hooks/useCurrentSeason';
 import { appleWebSignIn, appleWebSignInAvailable } from '../../utils/appleWebSignIn';
 import { amazonWebSignInAvailable } from '../../utils/amazonSignIn';
 import { googleWebSignIn, googleWebSignInAvailable } from '../../utils/googleWebSignIn';
-import { providerOrder, type Provider } from './signInProviders';
+import { providerOrder, rememberedFirst, type Provider } from './signInProviders';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { MonoLabel } from './GridBits';
 import { fitFontSize, WORDMARK_EM_WIDTH } from './fitText';
@@ -89,9 +89,11 @@ interface SocialProps {
   onAppleSignIn: (identityToken: string, nonce: string) => Promise<void>;
   onAmazonSignIn?: () => Promise<void>;
   disabled?: boolean;
+  /** F-226: show this one alone when the build offers it; null or a provider it cannot run shows them all */
+  only?: Provider | null;
 }
 
-export function GridSocialButtons({ onGoogleSignIn, onAppleSignIn, onAmazonSignIn, disabled }: SocialProps) {
+export function GridSocialButtons({ onGoogleSignIn, onAppleSignIn, onAmazonSignIn, disabled, only }: SocialProps) {
   const { colors, scaled, mono, isDark } = useSimpleTheme();
   const [busy, setBusy] = useState<'google' | 'apple' | 'amazon' | null>(null);
 
@@ -234,7 +236,7 @@ export function GridSocialButtons({ onGoogleSignIn, onAppleSignIn, onAmazonSignI
 
   return (
     <View style={{ gap: 10 }}>
-      {order.map((provider) => pills[provider]())}
+      {rememberedFirst(order, only).map((provider) => pills[provider]())}
       {isExpoGo ? <Text style={[mono(10, 'medium'), { color: colors.text.muted, textAlign: 'center', marginTop: 6 }]}>USE DEMO MODE IN EXPO GO</Text> : null}
     </View>
   );

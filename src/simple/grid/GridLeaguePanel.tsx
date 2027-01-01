@@ -26,6 +26,7 @@ import { leagueService } from '../../services/league.service';
 import { approvalCap, isChartered, rankUpLabel, rankUpsReceived, shouldShowUnlock, weekId, CHARTER_RED } from './charter';
 import { approvedCount } from './ownerLeague';
 import { manageLinkVisible, summaryRowLabel } from './leagueSummary';
+import { GridCharterPitch } from './GridCharterPitch';
 import { CharterRequestRow, CharterRequestSheet, CharterSquare, CharterUnlockSheet } from './GridCharter';
 
 /** Leagues whose unlock sheet was shown this session, in case the "seen" write did not land. */
@@ -325,7 +326,7 @@ export const GridLeaguePanel = React.memo(function GridLeaguePanel() {
       ) : null}
       {showUnlock ? <CharterUnlockSheet ownerName={league.ownerName || 'The owner'} leagueName={league.name} onClose={closeUnlock} /> : null}
       <FlatList
-        ListHeaderComponent={<>{requestsBlock}<GridAnnouncement league={league} isOwner={isOwner} /><GridPushCard /></>}
+        ListHeaderComponent={<>{requestsBlock}<GridCharterPitch key={league.id} league={league} players={ownerCount} pending={pending} place="tab" /><GridAnnouncement league={league} isOwner={isOwner} /><GridPushCard /></>}
         data={rows}
         keyExtractor={(r) => r.userId}
         contentContainerStyle={{ paddingHorizontal: spacing.xl, paddingBottom: 12 }}

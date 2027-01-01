@@ -13,6 +13,8 @@
       "title": "Bienvenido",
       "subtitle": "Inicia sesión para armar tu alineación, elegir un as y competir con tus amigos.",
       "noPasswords": "SIN CONTRASEÑAS. TU CUENTA ES TU INICIO DE SESIÓN.",
+      "start": "INICIAR SESIÓN",
+      "another": "USAR OTRA CUENTA",
       "tester": {
         "caption": "ACCESO DE PRUEBA",
         "submit": "INICIAR SESIÓN",
