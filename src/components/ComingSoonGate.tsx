@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuthStore } from '../store/auth.store';
 import { useRemoteConfigStore } from '../store/remoteConfig.store';
 import { usePitWallStore } from '../store/pitwall.store';
+import { usePrefsStore } from '../store/prefs.store';
 import { useSimpleTheme } from '../simple/hooks/useSimpleTheme';
 import { MonoLabel, PillButton } from '../simple/grid/GridBits';
 import { comingSoonVisible, COMING_SOON_RECHECK_MS } from '../utils/comingSoon';
@@ -56,6 +57,7 @@ export function ComingSoonGate() {
       // the store keeps the session when the server call fails, which would leave this screen up
       // with no way out: drop the session on this device regardless
       useAuthStore.getState().setUser(null);
+      usePrefsStore.getState().setSignInWith(null);
     } finally {
       clearPitWall();
       router.replace('/(auth)/login');

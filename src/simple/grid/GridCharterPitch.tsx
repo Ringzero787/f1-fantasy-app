@@ -8,12 +8,13 @@ import { Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from
 import { useSimpleTheme } from '../hooks/useSimpleTheme';
 import { MonoLabel } from './GridBits';
 import { CHARTER_RED, charterFlagOn, charterOfferVisible, charterTester, isChartered } from './charter';
-import { NUDGE_REST_MS, charterPitchMode, charterReasons, nudgeResting } from './charterPitch';
+import { NUDGE_REST_MS, charterCover, charterPitchMode, charterReasons, nudgeResting } from './charterPitch';
 import { CharterButton, CharterOfferCard, Sheet, SheetTitle } from './GridCharter';
 import { PITWALL_CONTENT_OPEN } from '../../pitwall/gates';
 import { PRODUCT_IDS } from '../../config/products';
 import { isAmazonBuild } from '../../utils/storeDetection';
 import { track } from '../../services/analytics.service';
+import { useCurrentSeasonId } from '../../hooks/useCurrentSeason';
 import { useAuthStore } from '../../store/auth.store';
 import { usePrefsStore } from '../../store/prefs.store';
 import { usePurchaseStore } from '../../store/purchase.store';
@@ -35,10 +36,12 @@ export function GridCharterPitch({ league, players, pending, place }: { league: 
   const rest = usePrefsStore((s) => s.restCharterNudge);
   const [open, setOpen] = useState(false);
 
+  const season = useCurrentSeasonId();
   const price = prices[PRODUCT_IDS.PITWALL_CHARTER];
+  const cover = charterCover(league.paidSlots);
   const now = Date.now();
   const offerVisible = charterOfferVisible({ flagOn, contentOpen: PITWALL_CONTENT_OPEN, amazon: isAmazonBuild, demo, price, tester: charterTester(Platform.OS, user?.testAccount) });
-  const mode = charterPitchMode({ isOwner: !!user && league.ownerId === user.id, pending, chartered: isChartered(league, now), demo, amazon: isAmazonBuild, offerVisible, os: Platform.OS, admin });
+  const mode = charterPitchMode({ isOwner: !!user && league.ownerId === user.id, pending, chartered: isChartered(league, now), demo, amazon: isAmazonBuild, offerVisible, os: Platform.OS, admin, players, cover });
 
   const show = useCallback(() => { setOpen(true); track('charter_why_opened', { from: place }); }, [place]);
   const close = useCallback(() => setOpen(false), []);
@@ -89,9 +92,10 @@ export function GridCharterPitch({ league, players, pending, place }: { league: 
             ))}
           </ScrollView>
           <View style={{ flexDirection: 'row' }}>
-            <CharterButton label={mode === 'preview' ? 'NOT ON SALE YET' : busy ? 'OPENING…' : `CHARTER THE LEAGUE · ${price}`} onPress={buy} disabled={mode !== 'buy' || busy} />
+            <CharterButton label={mode === 'preview' ? 'NOT ON SALE YET' : mode === 'tooLarge' ? `COVERS ${cover} PLAYERS · YOU HAVE ${players}` : busy ? 'OPENING…' : `CHARTER THE LEAGUE · ${price}`} onPress={buy} disabled={mode !== 'buy' || busy} />
           </View>
-          <MonoLabel color={colors.text.muted} style={{ textAlign: 'center' }}>ONE PAYMENT · DOES NOT RENEW</MonoLabel>
+          <MonoLabel color={colors.text.muted} style={{ textAlign: 'center' }}>{`ONE PAYMENT · ENDS 31 JAN ${Number(season) + 1}`}</MonoLabel>
+          <MonoLabel color={colors.text.muted} style={{ textAlign: 'center', marginTop: -8 }}>DOES NOT RENEW</MonoLabel>
           <Pressable onPress={place === 'tab' ? notNow : close} accessibilityRole="button" style={{ alignItems: 'center', paddingVertical: 6 }}><MonoLabel>NOT NOW</MonoLabel></Pressable>
         </Sheet>
       ) : null}

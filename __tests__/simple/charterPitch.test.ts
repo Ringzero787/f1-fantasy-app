@@ -1,6 +1,6 @@
-import { NUDGE_REST_MS, charterPitchMode, charterReasons, nudgeResting, perPlayerLine } from '../../src/simple/grid/charterPitch';
+import { NUDGE_REST_MS, charterCover, charterPitchMode, charterReasons, nudgeResting, perPlayerLine } from '../../src/simple/grid/charterPitch';
 
-const owner = { isOwner: true, pending: false, chartered: false, demo: false, amazon: false, offerVisible: true, os: 'ios', admin: false };
+const owner = { isOwner: true, pending: false, chartered: false, demo: false, amazon: false, offerVisible: true, os: 'ios', admin: false, players: 10, cover: 22 };
 
 describe('who sees the nudge', () => {
   it('the owner, once the store can sell it', () => {
@@ -17,6 +17,14 @@ describe('who sees the nudge', () => {
   });
 });
 
+it('a league larger than a Charter covers cannot pay for one: the server would refuse it after the charge', () => {
+  expect(charterCover(undefined)).toBe(22);
+  expect(charterCover(3)).toBe(25);
+  expect(charterPitchMode({ ...owner, players: 22 })).toBe('buy');
+  expect(charterPitchMode({ ...owner, players: 23 })).toBe('tooLarge');
+  expect(charterPitchMode({ ...owner, players: 23, cover: charterCover(3) })).toBe('buy');
+});
+
 it('NOT NOW rests the nudge for a week, and a wrong clock cannot hide it for good', () => {
   const now = 1_800_000_000_000;
   expect(nudgeResting(undefined, now)).toBe(false);
@@ -27,9 +35,9 @@ it('NOT NOW rests the nudge for a week, and a wrong clock cannot hide it for goo
 
 describe('the price a player', () => {
   it('compares with a pass each, only where it is less', () => {
-    expect(perPlayerLine(10, '$39.99', '$14.99')).toBe('For your 10 players that is $4.00 each. A pass is $14.99 each.');
-    expect(perPlayerLine(3, '$39.99', '$14.99')).toBe('For your 3 players that is $13.33 each. A pass is $14.99 each.');
-    for (const n of [0, 1, 2]) expect(perPlayerLine(n, '$39.99', '$14.99')).toBe('From 3 players it costs less than a $14.99 pass each.');
+    expect(perPlayerLine(10, '$39.99', '$14.99')?.text).toBe('For your 10 players that is $4.00 each. A pass is $14.99 each.');
+    expect(perPlayerLine(3, '$39.99', '$14.99')?.text).toBe('For your 3 players that is $13.33 each. A pass is $14.99 each.');
+    for (const n of [0, 1, 2]) expect(perPlayerLine(n, '$39.99', '$14.99')).toEqual({ title: 'Cheaper from 3 players', text: 'With 3 or more it costs less than a $14.99 pass each.' });
   });
   it('says nothing without two plain dollar prices', () => {
     for (const [a, b] of [['39,99 €', '14,99 €'], ['$39.99', undefined], [undefined, '$14.99'], ['CA$54.99', '$14.99'], ['$1,039.99', '$14.99']] as const) {
