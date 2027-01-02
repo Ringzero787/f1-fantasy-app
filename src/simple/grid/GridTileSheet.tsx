@@ -34,6 +34,8 @@ export interface SheetTarget {
   teamLabel: string;      // constructor short name (driver) or "CONSTRUCTOR"
   number?: string;        // car number
   isAce: boolean;
+  /** F-229: the season `entry.pointsScored` belongs to, when it is not this one (market view) */
+  pointsSeason?: string;
 }
 
 interface Props {
@@ -194,7 +196,7 @@ export function GridTileSheet({ target, onClose, locked, aceLocked, onToggleAce,
             {/* stats */}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
               {marketView
-                ? stat('SEASON', String(d.seasonPoints), 'POINTS')
+                ? stat(target.pointsSeason ? `${target.pointsSeason} SEASON` : 'SEASON', target.pointsSeason && !d.seasonPoints ? '–' : String(d.seasonPoints), 'POINTS')
                 : stat('FOR YOUR TEAM', String(d.seasonPoints), d.perRace != null ? `${d.perRace} / RACE` : 'NOT RACED YET')}
               {stat('LAST RACE', d.lastRace ? `${d.lastRace.total >= 0 ? '+' : ''}${d.lastRace.total}` : '—', `${d.trend.glyph} VS RACE BEFORE`, trendColor)}
               {marketView

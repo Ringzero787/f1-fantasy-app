@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, Pressable, Image, type StyleProp, type ViewStyle, type TextStyle } from 'react-native';
 import { useSimpleTheme } from '../hooks/useSimpleTheme';
+import { S_COLORS_DARK, S_COLORS_LIGHT } from '../theme/simpleTheme';
 import { getInitials } from '../../utils/avatarColors';
 
 // ── Mono section label ─────────────────────────────────────────────────────
@@ -68,11 +69,19 @@ export function GridAvatar({ name, imageUrl, size = 36, onPress, style }: {
   );
 }
 
+/** Pit Wall's mark on a control or figure that is its work (F-229). `onInverse`: on a selected (inverted) pill. */
+export function PitWallDot({ onInverse = false }: { onInverse?: boolean }) {
+  const { colors, isDark, scaled } = useSimpleTheme();
+  // the selected pill is the other theme's ground, where this theme's gold would wash out
+  const color = onInverse ? (isDark ? S_COLORS_LIGHT.gold : S_COLORS_DARK.gold) : colors.gold;
+  return <View style={{ width: scaled(6), height: scaled(6), borderRadius: scaled(3), backgroundColor: color }} />;
+}
+
 // ── Segmented pill (tab bar, DARK/LIGHT, PTS/$) ────────────────────────────
 // `card` track, 4px padding, active segment text.primary fill + inverse label.
 export function SegmentPill<T extends string>({ segments, value, onChange, size = 12, padY = 14, style }: {
-  /** `next` softly outlines the segment the player should go to next. */
-  segments: { key: T; label: string; badge?: boolean; next?: boolean }[];
+  /** `next` softly outlines the segment the player should go to next. `pitwall` marks it with Pit Wall's gold dot. */
+  segments: { key: T; label: string; badge?: boolean; next?: boolean; pitwall?: boolean; spoken?: string }[];
   value: T;
   onChange: (key: T) => void;
   size?: number;
@@ -91,6 +100,7 @@ export function SegmentPill<T extends string>({ segments, value, onChange, size 
             key={seg.key}
             onPress={() => onChange(seg.key)}
             accessibilityRole="tab"
+            accessibilityLabel={seg.spoken}
             accessibilityHint={next ? 'Still to pick' : undefined}
             accessibilityState={{ selected: active }}
             style={({ pressed }) => ({
@@ -111,6 +121,7 @@ export function SegmentPill<T extends string>({ segments, value, onChange, size 
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ flexShrink: 1, fontFamily: family.ui.black, fontSize, letterSpacing: fontSize * 0.08, color: active ? colors.text.inverse : next ? colors.text.primary : colors.text.muted }}>
               {seg.label}
             </Text>
+            {seg.pitwall ? <PitWallDot onInverse={active} /> : null}
             {seg.badge && !active ? <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primary }} /> : null}
           </Pressable>
         );
