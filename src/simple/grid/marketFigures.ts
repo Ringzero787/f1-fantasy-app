@@ -24,9 +24,13 @@ export interface PointsSource {
 const thisSeason = (x: PointsSource): number => x.currentSeasonPoints ?? x.fantasyPoints ?? 0;
 const lastSeason = (x: PointsSource): number => (Number.isFinite(x.seasonPoints) ? (x.seasonPoints as number) : 0);
 
-/** One answer for drivers and constructors together, so both tabs always speak of the same season. */
-export function pointsBasis(entries: readonly PointsSource[]): PointsBasis {
-  if (entries.some((e) => thisSeason(e) !== 0)) return 'season';
+/**
+ * One answer for drivers and constructors together, so both tabs always speak of the same season.
+ * `raced`: whether the calendar has a scored race this season; null when the calendar is not loaded.
+ * It outranks the totals, which a phone that has not synced since the reset still holds from last season.
+ */
+export function pointsBasis(entries: readonly PointsSource[], raced: boolean | null = null): PointsBasis {
+  if (raced !== false && entries.some((e) => thisSeason(e) !== 0)) return 'season';
   return entries.some((e) => lastSeason(e) !== 0) ? 'last' : 'none';
 }
 

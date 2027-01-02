@@ -19,6 +19,12 @@ describe('before the first scored race', () => {
   it('shows no figure, not a zero, for a driver with no points last season', () => {
     expect(marketFigures(last[3], 'last', null)).toEqual({ price: 60, points: null, value: null, proj: null });
   });
+  it("does not call an unsynced phone's old totals this season's", () => {
+    const stale = last.map((x) => ({ ...x, currentSeasonPoints: x.seasonPoints }));
+    expect(pointsBasis(stale, false)).toBe('last');
+    expect(pointsBasis(stale, true)).toBe('season');
+    expect(pointsBasis(stale, null)).toBe('season');
+  });
   it('names the season the points come from', () => {
     expect(pointsLabel('last', '2027')).toBe("'26 POINTS");
     expect(pointsLabel('last', '2027', true)).toBe("'26 PTS");

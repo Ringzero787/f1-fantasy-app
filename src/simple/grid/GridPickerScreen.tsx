@@ -168,10 +168,10 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
   const sheetContracts = useMemo(() => (sheet ? { limit: limitFor(sheet.kind, sheet.entry.id), ...contractChoices(limitFor(sheet.kind, sheet.entry.id), PRICING_CONFIG.CONTRACT_LENGTH) } : null), [sheet, limitFor]);
   // F-222: Pit Wall's length for a pick and why; null without projections for the coming round
   const nextRound = lockoutInfo.nextRace?.round;
-  // F-229: a row's figures. Projections left from an earlier round are not shown as the coming one's
-  const rowProj = proj && projectionsAreForRound(proj.round, nextRound) ? proj : null;
+  // F-229: a row's figures. Projections left from an earlier round are not shown as the coming one's, nor any once the season is over
+  const rowProj = proj && nextRound != null && projectionsAreForRound(proj.round, nextRound) ? proj : null;
   const seasonId = useRemoteConfigStore((s) => selectCurrentSeasonId(s));
-  const basis = useMemo(() => pointsBasis([...(allDrivers ?? []), ...(allConstructors ?? [])]), [allDrivers, allConstructors]);
+  const basis = useMemo(() => pointsBasis([...(allDrivers ?? []), ...(allConstructors ?? [])], clock ? clock.completed > 0 : null), [allDrivers, allConstructors, clock]);
   const sorts = marketSorts(basis, !!rowProj);
   const by: MarketSort = sorts.includes(sort) ? sort : 'price';
   const contractAdviceFor = useCallback((kind: Kind, id: string, price: number) => (proj && projectionsAreForRound(proj.round, nextRound) ? contractAdvice({
@@ -577,10 +577,10 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
           value={by}
           onChange={setSort}
           size={10}
-          padY={7}
+          padY={10}
           segments={sorts.map((key) => (key === 'price' ? { key, label: 'PRICE', spoken: 'Sort by price' }
             : key === 'pts' ? { key, label: pointsLabel(basis, seasonId, compact), spoken: basis === 'last' ? "Sort by last season's points" : 'Sort by points' }
-            : rowProj ? { key, label: compact ? 'PROJ' : 'PROJECTED', pitwall: true, spoken: 'Sort by Pit Wall projection' }
+            : rowProj ? { key, label: displayScale > 1 ? 'PROJ' : 'PROJECTED', pitwall: true, spoken: 'Sort by Pit Wall projection' }
             : { key, label: 'VALUE', spoken: 'Sort by points per dollar' }))}
         /> : null}
       </View>

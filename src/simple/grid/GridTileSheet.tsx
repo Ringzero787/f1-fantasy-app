@@ -196,7 +196,7 @@ export function GridTileSheet({ target, onClose, locked, aceLocked, onToggleAce,
             {/* stats */}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
               {marketView
-                ? stat(target.pointsSeason ? `${target.pointsSeason} SEASON` : 'SEASON', String(d.seasonPoints), 'POINTS')
+                ? stat(target.pointsSeason ? `${target.pointsSeason} SEASON` : 'SEASON', target.pointsSeason && !d.seasonPoints ? '–' : String(d.seasonPoints), 'POINTS')
                 : stat('FOR YOUR TEAM', String(d.seasonPoints), d.perRace != null ? `${d.perRace} / RACE` : 'NOT RACED YET')}
               {stat('LAST RACE', d.lastRace ? `${d.lastRace.total >= 0 ? '+' : ''}${d.lastRace.total}` : '—', `${d.trend.glyph} VS RACE BEFORE`, trendColor)}
               {marketView

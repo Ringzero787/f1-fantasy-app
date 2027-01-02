@@ -69,8 +69,6 @@ export function GridAvatar({ name, imageUrl, size = 36, onPress, style }: {
   );
 }
 
-// ── Segmented pill (tab bar, DARK/LIGHT, PTS/$) ────────────────────────────
-// `card` track, 4px padding, active segment text.primary fill + inverse label.
 /** Pit Wall's mark on a control or figure that is its work (F-229). `onInverse`: on a selected (inverted) pill. */
 export function PitWallDot({ onInverse = false }: { onInverse?: boolean }) {
   const { colors, isDark, scaled } = useSimpleTheme();
@@ -79,6 +77,8 @@ export function PitWallDot({ onInverse = false }: { onInverse?: boolean }) {
   return <View style={{ width: scaled(6), height: scaled(6), borderRadius: scaled(3), backgroundColor: color }} />;
 }
 
+// ── Segmented pill (tab bar, DARK/LIGHT, PTS/$) ────────────────────────────
+// `card` track, 4px padding, active segment text.primary fill + inverse label.
 export function SegmentPill<T extends string>({ segments, value, onChange, size = 12, padY = 14, style }: {
   /** `next` softly outlines the segment the player should go to next. `pitwall` marks it with Pit Wall's gold dot. */
   segments: { key: T; label: string; badge?: boolean; next?: boolean; pitwall?: boolean; spoken?: string }[];
