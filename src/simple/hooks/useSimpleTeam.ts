@@ -67,7 +67,7 @@ export function useSimpleTeam() {
   }, [userTeams]);
 
   const teamCount = leagueTeams.length;
-  const canCreateSecondTeam = leagueTeams.length < MAX_TEAMS;
+  const canCreateSecondTeam = userTeams.length < MAX_TEAMS; // as createTeam counts them
   const activeTeamIndex = useMemo(() => {
     if (!team) return 0;
     const idx = leagueTeams.findIndex(t => t.id === team.id);

@@ -16,6 +16,7 @@ import { useLeagueStore } from '../../src/store/league.store';
 import { useConnectionStore } from '../../src/store/connection.store';
 import { useLineupDraftStore } from '../../src/store/lineupDraft.store';
 import { heldInvite, onInvite, takeInvite } from '../../src/utils/inviteLink';
+import { useSecondTeamStore } from '../../src/store/secondTeam.store';
 import { useRemoteConfigStore } from '../../src/store/remoteConfig.store';
 
 type Tab = 'team' | 'league';
@@ -69,6 +70,10 @@ export default function SimpleMainScreen() {
     setTab('league');
     router.push({ pathname: '/(simple)/league-manager', params: { step: 'join', code } } as never);
   }, [invite]);
+
+  // F-228: a second team started on the profile page is named on the Team tab
+  const secondTeamAsked = useSecondTeamStore((s) => s.asked);
+  useEffect(() => { if (useSecondTeamStore.getState().creating) setTab('team'); }, [secondTeamAsked]);
 
   // F-223: a tapped league notification; `at` makes a second tap count
   useEffect(() => { if (params.tab === 'league') setTab('league'); }, [params.tab, params.at]);

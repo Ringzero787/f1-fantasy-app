@@ -50,6 +50,7 @@ import { rosterLocked, unlockConfirmText, unlockLimit, unlockOffer, unlockOpenUn
 import { usePitWallStore } from '../../store/pitwall.store';
 import { aceAdvice, aceAdviceLine, aceVerdictFor, projectionsAreForRound } from '../../pitwall/aceAdvice';
 import { SHOWCASE_ENABLED } from './showcaseData';
+import { useSecondTeamStore } from '../../store/secondTeam.store';
 import { usePrefsStore } from '../../store/prefs.store';
 import { teamSeasonPoints } from './seasonPoints';
 
@@ -65,7 +66,7 @@ export const GridTeamPanel = React.memo(function GridTeamPanel({ refreshing, onR
   const stackStats = usePrefsStore((s) => s.displayScale) > 1.15;
   const {
     team: serverTeam, hasTeam, createTeam, setAce, setAceConstructor, clearAce, updateTeamName, removeDriver, removeConstructor,
-    teamCount, activeTeamIndex, canCreateSecondTeam, switchTeam,
+    teamCount, activeTeamIndex, switchTeam,
   } = useSimpleTeam();
   const lockoutInfo = useLockoutStatus();
   const user = useAuthStore((s) => s.user);
@@ -82,7 +83,10 @@ export const GridTeamPanel = React.memo(function GridTeamPanel({ refreshing, onR
 
   const [editingName, setEditingName] = useState(false);
   const [newName, setNewName] = useState('');
-  const [creatingSecondTeam, setCreatingSecondTeam] = useState(false);
+  // F-228: started from the profile page; left behind when this screen goes (log out)
+  const creatingSecondTeam = useSecondTeamStore((s) => s.creating);
+  const stopSecondTeam = useSecondTeamStore((s) => s.stop);
+  useEffect(() => stopSecondTeam, [stopSecondTeam]);
   const [now, setNow] = useState(() => new Date());
   const [sheetId, setSheetId] = useState<string | null>(null);
   // F-217: the lineup as the player saved it, while the server has not confirmed it yet
@@ -425,56 +429,47 @@ export const GridTeamPanel = React.memo(function GridTeamPanel({ refreshing, onR
       <GridFreshness style={{ paddingHorizontal: gutter, marginTop: 8 }} />
       {draft ? <GridDraftBanner draft={draft} nowMs={now.getTime()} onEdit={() => goPicker()} style={{ marginHorizontal: gutter, marginTop: 10 }} /> : null}
 
-      {/* Team switcher on the left (only when there is, or can be, a second team) and MARKET → on the
-          right. F-125: the market used to be reachable only through EDIT, which the lock disables, so
-          for a whole race weekend nobody could look at prices, points or projections. This entry
-          stays live through the lock; the picker itself refuses changes. */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 16, paddingHorizontal: gutter, marginTop: 10 }}>
-        {(teamCount > 1 || canCreateSecondTeam || creatingSecondTeam) && (
-          Array.from({ length: creatingSecondTeam ? 2 : teamCount }, (_, i) => {
+      {/* Team switcher: only with a second team, or while one is being made (F-228) */}
+      {teamCount > 1 || creatingSecondTeam ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 16, paddingHorizontal: gutter, marginTop: 10 }}>
+          {Array.from({ length: creatingSecondTeam ? 2 : teamCount }, (_, i) => {
             const active = creatingSecondTeam ? i === 1 : i === activeTeamIndex;
             return (
-              <Pressable key={i} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Team ${i + 1}`} accessibilityState={{ selected: active }} onPress={() => { if (creatingSecondTeam && i === 0) setCreatingSecondTeam(false); else if (!creatingSecondTeam) switchTeam(i); }}>
+              <Pressable key={i} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Team ${i + 1}`} accessibilityState={{ selected: active }} onPress={() => { if (creatingSecondTeam && i === 0) stopSecondTeam(); else if (!creatingSecondTeam) switchTeam(i); }}>
                 <MonoLabel color={active ? colors.text.primary : colors.text.muted}>{active ? '● ' : '○ '}TEAM {i + 1}</MonoLabel>
               </Pressable>
             );
-          })
-        )}
-        {canCreateSecondTeam && !creatingSecondTeam && (
-          <Pressable hitSlop={8} accessibilityRole="button" accessibilityLabel="New team" onPress={() => Alert.alert('Create a second team?', 'You can have up to 2 teams — one for each league or solo play.', [
-            { text: 'Not now', style: 'cancel' },
-            { text: 'Create', onPress: () => setCreatingSecondTeam(true) },
-          ])}>
-            <MonoLabel color={colors.primary}>+ NEW TEAM</MonoLabel>
-          </Pressable>
-        )}
-        {!creatingSecondTeam ? (
-          <Pressable
-            onPress={() => goPicker()}
-            hitSlop={{ top: 12, bottom: 12, left: 14, right: 14 }}
-            accessibilityRole="button"
-            accessibilityLabel="Open the market"
-            accessibilityHint={locked ? 'Browse drivers and constructors. Your lineup is locked for this race.' : 'Browse drivers and constructors and change your lineup.'}
-            style={({ pressed }) => ({ marginLeft: 'auto', borderBottomWidth: 1, borderBottomColor: colors.primary, paddingBottom: 2, opacity: pressed ? 0.6 : 1 })}
-          >
-            <MonoLabel color={colors.primary}>MARKET →</MonoLabel>
-          </Pressable>
-        ) : null}
-      </View>
+          })}
+        </View>
+      ) : null}
 
       {creatingSecondTeam ? (
         <GridCreateTeam
           isSecondTeam
-          onCreate={async (name, joinCode) => { await createTeam(name, joinCode); setCreatingSecondTeam(false); }}
-          onCancel={() => setCreatingSecondTeam(false)}
+          onCreate={async (name, joinCode) => { await createTeam(name, joinCode); stopSecondTeam(); }}
+          onCancel={stopSecondTeam}
         />
       ) : (
         <>
-          {/* Stat row: SEASON PTS · LAST RACE · RANK. At large display sizes the two smaller stats go
+          {/* F-125: MARKET → stays live through the lock, when EDIT does not; the picker itself refuses
+              changes. F-228: it shares the SEASON PTS line instead of holding a row of its own. */}
+          <View style={{ marginHorizontal: gutter, marginTop: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+            <MonoLabel>SEASON PTS</MonoLabel>
+            <Pressable
+              onPress={() => goPicker()}
+              hitSlop={{ top: 12, bottom: 12, left: 14, right: 14 }}
+              accessibilityRole="button"
+              accessibilityLabel="Open the market"
+              accessibilityHint={locked ? 'Browse drivers and constructors. Your lineup is locked for this race.' : 'Browse drivers and constructors and change your lineup.'}
+              style={({ pressed }) => ({ borderBottomWidth: 1, borderBottomColor: colors.primary, paddingBottom: 2, opacity: pressed ? 0.6 : 1 })}
+            >
+              <MonoLabel color={colors.primary}>MARKET →</MonoLabel>
+            </Pressable>
+          </View>
+          {/* Stat row: the season's points · LAST RACE · RANK. At large display sizes the two smaller stats go
               under the total: side by side they squeezed it until its tight tracking overlapped the digits. */}
-          <View style={[{ marginHorizontal: gutter, marginTop: 22, paddingBottom: 18, borderBottomWidth: 1, borderBottomColor: colors.border, gap: 12 }, stackStats ? { flexDirection: 'column', alignItems: 'flex-start' } : { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }]}>
-            <View style={{ gap: 2, flexShrink: 1 }}>
-              <MonoLabel>SEASON PTS</MonoLabel>
+          <View style={[{ marginHorizontal: gutter, marginTop: 2, paddingBottom: 18, borderBottomWidth: 1, borderBottomColor: colors.border, gap: 12 }, stackStats ? { flexDirection: 'column', alignItems: 'flex-start' } : { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }]}>
+            <View style={{ flexShrink: 1 }}>
               <Text
                 numberOfLines={1}
                 adjustsFontSizeToFit

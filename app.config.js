@@ -50,8 +50,8 @@ module.exports = {
       package: "com.undercut.app",
       // 65 went to Play internal testing as 2.4.0 (OP-098), which is why 2.4.1 starts at 66: Play
       // refuses a version code it has already seen, released or not.
-      // 86-90 (and iOS builds 70-74) were spent on 2.12.0 test builds, so 2.13.0 is 91 (iOS 75).
-      versionCode: 92,
+      // 86-90 (and iOS builds 70-74) were spent on 2.12.0 test builds, so 2.13.0 starts at 91 (iOS 75).
+      versionCode: 93,
       googleServicesFile: process.env.GOOGLE_SERVICES_JSON ?? "./google-services.json",
       blockedPermissions: [
         "android.permission.CAMERA",

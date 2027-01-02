@@ -134,7 +134,9 @@ export function GridTileSheet({ target, onClose, locked, aceLocked, onToggleAce,
           <ScrollView contentContainerStyle={{ padding: spacing.xl, paddingBottom: Math.max(insets.bottom, 12) + 22, gap: 14 }} showsVerticalScrollIndicator={false}>
             {/* identity */}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <MonoLabel color={target.kind === 'constructor' ? colors.primary : undefined}>{target.kind === 'constructor' ? 'TEAM' : `DRIVER · ${target.number ?? ''}`}</MonoLabel>
+              {target.kind === 'constructor' || !target.number
+                ? <MonoLabel color={target.kind === 'constructor' ? colors.primary : undefined}>{target.kind === 'constructor' ? 'TEAM' : 'DRIVER'}</MonoLabel>
+                : <Text accessibilityLabel={`Car number ${target.number}`} style={[mono(24, 'bold'), { color: teamAccent(target.constructorId) }]}>{target.number}</Text>}
               <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close"><MonoLabel color={colors.text.muted}>CLOSE</MonoLabel></Pressable>
             </View>
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ fontFamily: family.ui.black, fontSize: scaled(26), lineHeight: scaled(28), letterSpacing: -scaled(26) * 0.03, textTransform: 'uppercase', color: colors.text.primary }}>{target.entry.name}</Text>
