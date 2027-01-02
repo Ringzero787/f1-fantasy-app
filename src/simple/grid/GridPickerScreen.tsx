@@ -15,8 +15,7 @@ import { teamService } from '../../services/team.service';
 import { useLineupDraftStore } from '../../store/lineupDraft.store';
 import { isOnItsWay, samePending, type DraftEntry } from './lineupDraft';
 import { useAdminStore } from '../../store/admin.store';
-import { useRemoteConfigStore } from '../../store/remoteConfig.store';
-import { useRaceScoresStore } from '../../store/raceScores.store';
+import { selectCurrentSeasonId, useRemoteConfigStore } from '../../store/remoteConfig.store';
 import { usePrefsStore } from '../../store/prefs.store';
 import { usePitWallStore } from '../../store/pitwall.store';
 import { DEFAULT_STRATEGY, STRATEGIES, earlyShare, noteTaken, planBlock, planLineupAdvice, type StrategyId } from '../../pitwall/strategies';
@@ -34,16 +33,17 @@ import { track } from '../../services/analytics.service';
 import { useMoonshotStore } from '../../store/moonshot.store';
 import { UNDERCUT_GLYPH, moonshotAvailability } from './moonshot';
 import { useMoonshotConfig } from '../hooks/useMoonshotConfig';
-import { ColorBar, MonoLabel, PillButton, ScreenHeader, SegmentPill, ValuePill } from './GridBits';
+import { ColorBar, MonoLabel, PillButton, PitWallDot, ScreenHeader, SegmentPill, ValuePill } from './GridBits';
 import { formatLockStatus } from './lockStatus';
-import { trendOf, surnameOf as surname } from './tileState';
+import { surnameOf as surname } from './tileState';
 import {
   constructorNext, planLineup, pendingFromCurrent, constructorSwapBudget, saveLabel, openSlotsLine,
   type PendingLineup, type CurrentLineup, type MarketEntry, type LineupPlan, type Kind,
 } from './lineupPlan';
 import {
-  cheapestCompletion, driverReserve, formatValue, leftoverLine, leftoverTight, pairingHints, rowAvailability, valueOf,
+  cheapestCompletion, driverReserve, formatValue, leftoverLine, leftoverTight, pairingHints, rowAvailability,
 } from './pickerArithmetic';
+import { compareMarket, marketFigures, marketSorts, pointsBasis, pointsLabel, type MarketSort } from './marketFigures';
 import { NO_PLAN, pickAdviceInput } from './pickAdvice';
 import { useLeaveGuard } from './useLeaveGuard';
 import { starterTeams } from './starterTeam';
@@ -52,7 +52,6 @@ import type { Driver, Constructor } from '../../types';
 import { contractChoices, contractLimit, finaleLength, priorStreak, seasonClock } from './contractChoices';
 
 type Tab = 'drivers' | 'constructors';
-type Sort = 'pts' | 'price' | 'proj' | 'value';
 
 interface Row {
   kind: Kind;
@@ -61,7 +60,8 @@ interface Row {
   name: string;         // surname / short constructor name
   sub: string;          // team short name / full constructor name
   constructorId: string;
-  pts: number;
+  /** this season's points, or last season's until a race is scored; null when there are none to show */
+  points: number | null;
   price: number;
   fullName: string;
   selected: boolean;
@@ -75,7 +75,7 @@ interface Row {
   proj: number | null;
   /** in Pit Wall's plan for the open seats, or taken on it since the picker opened (F-222) */
   mark: boolean;
-  /** season points per dollar; null when price is not positive */
+  /** `points` per dollar; null without points or a positive price */
   value: number | null;
   /** pairing hint after the first pick; never reorders the list */
   hint: string | null;
@@ -101,8 +101,6 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
   const racesLive = useRemoteConfigStore((s) => s.racesLive);
   useEffect(() => { void useRemoteConfigStore.getState().refresh(); }, []);
   const pwProjections = usePitWallStore((st) => st.projections);
-  const lastRaceScores = useRaceScoresStore((s) => s.lastRaceScores);
-  const prevRaceScores = useRaceScoresStore((s) => s.prevRaceScores);
   const completedRaceCount = useAdminStore((s) => s.getCompletedRaceCount());
   const displayScale = usePrefsStore((s) => s.displayScale);
 
@@ -110,7 +108,7 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
   // F-199: an open unlock overrides the calendar's lock
   const locked = rosterLocked(lockoutInfo.isLocked, team, now);
   const [tab, setTab] = useState<Tab>(initialTab);
-  const [sort, setSort] = useState<Sort>('pts');
+  const [sort, setSort] = useState<MarketSort>('pts');
   const [pending, setPending] = useState<PendingLineup | null>(null);
   const [sheet, setSheet] = useState<{ kind: Kind; entry: MarketEntry } | null>(null);
   const [contract, setContract] = useState<number>(PRICING_CONFIG.CONTRACT_LENGTH);
@@ -170,6 +168,12 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
   const sheetContracts = useMemo(() => (sheet ? { limit: limitFor(sheet.kind, sheet.entry.id), ...contractChoices(limitFor(sheet.kind, sheet.entry.id), PRICING_CONFIG.CONTRACT_LENGTH) } : null), [sheet, limitFor]);
   // F-222: Pit Wall's length for a pick and why; null without projections for the coming round
   const nextRound = lockoutInfo.nextRace?.round;
+  // F-229: a row's figures. Projections left from an earlier round are not shown as the coming one's, nor any once the season is over
+  const rowProj = proj && nextRound != null && projectionsAreForRound(proj.round, nextRound) ? proj : null;
+  const seasonId = useRemoteConfigStore((s) => selectCurrentSeasonId(s));
+  const basis = useMemo(() => pointsBasis([...(allDrivers ?? []), ...(allConstructors ?? [])], clock ? clock.completed > 0 : null), [allDrivers, allConstructors, clock]);
+  const sorts = marketSorts(basis, !!rowProj);
+  const by: MarketSort = sorts.includes(sort) ? sort : 'price';
   const contractAdviceFor = useCallback((kind: Kind, id: string, price: number) => (proj && projectionsAreForRound(proj.round, nextRound) ? contractAdvice({
     projection: proj.byId[id], rounds: proj.rounds, ownRaces: proj.ownRaces, price,
     max: limitFor(kind, id).max, usual: PRICING_CONFIG.CONTRACT_LENGTH, feeRate: PRICING_CONFIG.EARLY_TERMINATION_RATE,
@@ -243,10 +247,8 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
           return {
             kind: 'driver', id: d.id, num: String(d.number ?? '').padStart(2, '0'), name: surname(d.name), fullName: d.name,
             sub: constructorShortName(d.constructorId, d.constructorName), constructorId: d.constructorId,
-            pts: d.currentSeasonPoints ?? d.fantasyPoints ?? 0, price: d.price, selected,
-            ...avail,
-            proj: proj?.byId[d.id]?.med ?? null, mark: false,
-            value: valueOf(d.currentSeasonPoints ?? d.fantasyPoints ?? 0, d.price), hint: null,
+            ...marketFigures(d, basis, rowProj?.byId[d.id]?.med ?? null), selected,
+            ...avail, mark: false, hint: null,
           };
         })
       : (allConstructors ?? []).map((c: Constructor) => {
@@ -255,15 +257,13 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
           const avail = rowAvailability({ kind: 'constructor', price: c.price, bank: ctorSwapBudget, reserve: driverFill, selected, owned: isCurrent });
           return {
             kind: 'constructor', id: c.id, num: c.shortName?.slice(0, 3).toUpperCase() ?? '', name: constructorShortName(c.id, c.name), fullName: c.name,
-            sub: c.name, constructorId: c.id, pts: c.currentSeasonPoints ?? c.fantasyPoints ?? 0, price: c.price, selected,
-            ...avail,
-            proj: proj?.byId[c.id]?.med ?? null, mark: false,
-            value: valueOf(c.currentSeasonPoints ?? c.fantasyPoints ?? 0, c.price), hint: null,
+            sub: c.name, constructorId: c.id, ...marketFigures(c, basis, rowProj?.byId[c.id]?.med ?? null), selected,
+            ...avail, mark: false, hint: null,
           };
         });
     for (const row of list) row.mark = planned.has(row.id) || (row.selected && advised.has(row.id));
     // a tight row is the player's call to make, so no hint points at it
-    const markable = list.map((r) => (r.tight ? { ...r, blocked: true } : r));
+    const markable = list.map((r) => ({ ...r, pts: r.points ?? 0, blocked: r.blocked || r.tight }));
     if (tab === 'drivers' && plan) {
       const hints = pairingHints(markable, plan.budgetAfter, plan.missingDrivers, ctorReserve);
       for (const h of hints) {
@@ -272,10 +272,9 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
       }
     }
     for (const row of list) if (row.tight && !row.hint) row.hint = 'TIGHT · LEAVES TOO LITTLE FOR THE REST';
-    const by: Sort = sort === 'proj' && !proj ? 'pts' : sort;
-    list.sort((a, b) => (by === 'value' ? (b.value ?? -1) - (a.value ?? -1) : by === 'proj' ? (b.proj ?? -1) - (a.proj ?? -1) : by === 'pts' ? b.pts - a.pts : b.price - a.price));
+    list.sort((a, b) => compareMarket(a, b, by, !!rowProj));
     return list;
-  }, [tab, allDrivers, allConstructors, pending, plan, current, team?.driverLockouts, completedRaceCount, limitFor, driversFull, ctorSwapBudget, sort, proj, openDriverPrices, missingDrivers, ctorReserve, planned, advised]);
+  }, [tab, allDrivers, allConstructors, pending, plan, current, team?.driverLockouts, completedRaceCount, limitFor, driversFull, ctorSwapBudget, by, basis, rowProj, openDriverPrices, missingDrivers, ctorReserve, planned, advised]);
 
   // F-125: while locked the screen is the market to look at, not a picker — every row is readable at
   // full strength (a dimmed row means "you cannot take this one", which is not the message during a
@@ -287,15 +286,16 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
     setDetail({
       target: {
         kind: row.kind,
-        entry: { id: row.id, name: row.kind === 'driver' ? row.fullName : row.name, purchasePrice: row.price, currentPrice: row.price, pointsScored: row.pts },
+        entry: { id: row.id, name: row.kind === 'driver' ? row.fullName : row.name, purchasePrice: row.price, currentPrice: row.price, pointsScored: row.points ?? 0 },
         constructorId: row.constructorId,
         teamLabel: row.kind === 'constructor' ? 'CONSTRUCTOR' : row.sub,
         number: row.kind === 'driver' ? row.num : undefined,
         isAce: false,
+        pointsSeason: basis === 'last' ? String(Number(seasonId) - 1) : undefined,
       },
       note: locked ? null : row.reason,
     });
-  }, [locked]);
+  }, [locked, basis, seasonId]);
 
   const onRowPress = useCallback((row: Row) => {
     if (locked || row.blocked) { openDetail(row); return; }
@@ -468,8 +468,6 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
   const moonshotCurrent = moonshotOpen ? moonshotCalls.find((c) => c.teamId === team!.id && c.raceId === moonshotRace!.id && c.status !== 'CANCELLED') ?? null : null;
 
   const renderRow = useCallback(({ item }: { item: Row }) => {
-    const t = trendOf(lastRaceScores[item.id]?.totalPoints, prevRaceScores[item.id]?.totalPoints);
-    const trendColor = t.trend === 'up' ? colors.positive : t.trend === 'down' ? colors.primary : colors.text.muted;
     // this race's call stays reachable from its row after lock (to look at it); a new one does not, the lock has passed
     const moonshotRow = moonshotOpen && item.kind === 'driver' && (moonshotCurrent ? moonshotCurrent.driverId === item.id : !lockoutInfo.isLocked);
     const pick = item.mark;
@@ -480,7 +478,7 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
         accessibilityRole="checkbox"
         accessibilityState={{ checked: item.selected }}
         accessibilityHint={locked || item.blocked ? "Opens details" : "Long press for details"}
-        accessibilityLabel={`${item.fullName}, ${item.pts} points, $${item.price}${item.value != null ? `, ${formatValue(item.value)} points per dollar` : ''}${item.proj !== null ? `, Pit Wall projection ${item.proj}` : ''}${item.hint ? `, ${item.hint}` : ''}${item.mark ? ', Pit Wall pick' : ''}${!locked && item.blocked ? `, unavailable${item.reason ? `: ${item.reason.toLowerCase()}` : ''}` : ''}`}
+        accessibilityLabel={`${item.fullName}${item.points !== null ? `, ${item.points} points${basis === 'last' ? ' last season' : ''}` : ''}, $${item.price}${!rowProj && item.value !== null ? `, ${formatValue(item.value)} points per dollar` : ''}${item.proj !== null ? `, Pit Wall projection ${item.proj}` : ''}${item.hint ? `, ${item.hint}` : ''}${item.mark ? ', Pit Wall pick' : ''}${!locked && item.blocked ? `, unavailable${item.reason ? `: ${item.reason.toLowerCase()}` : ''}` : ''}`}
         style={({ pressed }) => ({
           flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: scaled(14),
           borderBottomWidth: 1, borderBottomColor: colors.borderLight,
@@ -512,12 +510,15 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
           ) : null}
         </View>
         <View style={{ alignItems: 'flex-end', gap: 4 }}>
-          <Text style={mono(15)}>{item.pts}</Text>
-          {item.value != null ? <Text style={[mono(10), { color: colors.text.muted }]}>VAL {formatValue(item.value)}</Text> : null}
-          {item.proj !== null ? <Text style={[mono(10), { color: colors.text.muted }]}>PROJ {item.proj}</Text> : null}
-          {compact
-            ? <Text style={[mono(11), { color: item.selected ? colors.text.primary : colors.text.muted }]}>${item.price}</Text>
-            : <Text style={[mono(10), { color: trendColor }]}>{t.glyph} {t.last ?? '–'}</Text>}
+          {/* F-229: the same figures the sorts offer, and no others; last race is in the details */}
+          {basis !== 'none' ? <Text style={mono(15)}>{item.points ?? '–'}</Text> : null}
+          {rowProj ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+              <PitWallDot />
+              <Text style={[mono(10), { color: colors.text.muted }]}>PROJ {item.proj ?? '–'}</Text>
+            </View>
+          ) : basis !== 'none' ? <Text style={[mono(10), { color: colors.text.muted }]}>VAL {formatValue(item.value)}</Text> : null}
+          {compact ? <Text style={[mono(11), { color: item.selected ? colors.text.primary : colors.text.muted }]}>${item.price}</Text> : null}
         </View>
         {moonshotRow ? (
           <Pressable onPress={() => { track('moonshot_driver_selected', { driverId: item.id, from: 'picker' }); setMoonshotTarget({ teamId: team!.id, raceId: moonshotRace!.id, raceName: moonshotRace!.name, driverId: item.id, driverName: item.fullName }); }} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Undercut on ${item.fullName}`}
@@ -533,7 +534,7 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
         </View>
       </Pressable>
     );
-  }, [lastRaceScores, prevRaceScores, colors, family, scaled, mono, onRowPress, openDetail, compact, locked, lockoutInfo.isLocked, moonshotOpen, moonshotCurrent, moonshotRace, team, gutter]);
+  }, [basis, rowProj, colors, family, scaled, mono, onRowPress, openDetail, compact, locked, lockoutInfo.isLocked, moonshotOpen, moonshotCurrent, moonshotRace, team, gutter]);
 
   const sheetBudgetAfter = sheet && plan ? (sheet.kind === 'driver' ? plan.budgetAfter - sheet.entry.price : ctorSwapBudget - sheet.entry.price) : 0;
 
@@ -562,25 +563,26 @@ export function GridPickerScreen({ initialTab = 'drivers' }: Props) {
         </ScreenHeader>
       </View>
 
-      <View style={{ flexDirection: compact ? 'column' : 'row', gap: 8, marginHorizontal: gutter, marginTop: 18 }}>
+      <View style={{ gap: 8, marginHorizontal: gutter, marginTop: 14 }}>
         <SegmentPill<Tab>
           value={tab}
           onChange={setTab}
           size={10}
-          padY={12}
-          style={compact ? undefined : { flex: 1 }}
+          padY={10}
           segments={[{ key: 'drivers', label: 'DRIVERS' }, { key: 'constructors', label: 'CONSTRUCTOR', next: constructorNext({ driversFull, missingConstructor: missingCtor, locked }) }]}
         />
-        <SegmentPill<Sort>
-          value={sort}
+        {/* F-229: price, points, and Pit Wall's projection or, without one, points per dollar. On a
+            row of its own: beside the tabs the words were cut off */}
+        {sorts.length > 1 ? <SegmentPill<MarketSort>
+          value={by}
           onChange={setSort}
           size={10}
-          padY={12}
-          style={compact ? { alignSelf: 'flex-end', width: proj ? 248 : 190 } : { width: scaled(proj ? 176 : 130) }}
-          segments={proj
-            ? [{ key: 'pts', label: 'PTS' }, { key: 'value', label: 'VAL' }, { key: 'proj', label: 'PROJ' }, { key: 'price', label: '$' }]
-            : [{ key: 'pts', label: 'PTS' }, { key: 'value', label: 'VAL' }, { key: 'price', label: '$' }]}
-        />
+          padY={10}
+          segments={sorts.map((key) => (key === 'price' ? { key, label: 'PRICE', spoken: 'Sort by price' }
+            : key === 'pts' ? { key, label: pointsLabel(basis, seasonId, compact), spoken: basis === 'last' ? "Sort by last season's points" : 'Sort by points' }
+            : rowProj ? { key, label: displayScale > 1 ? 'PROJ' : 'PROJECTED', pitwall: true, spoken: 'Sort by Pit Wall projection' }
+            : { key, label: 'VALUE', spoken: 'Sort by points per dollar' }))}
+        /> : null}
       </View>
 
       {/* F-219: one tap to a balanced team, for a new team only */}

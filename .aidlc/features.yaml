@@ -2897,3 +2897,15 @@ features:
       - team
       - profile
       - car number
+  - id: F-229
+    name: "UC: Three sorts in the market, with Pit Wall's marked in gold"
+    summary: "The market sorts by price, points, and a third that is Pit Wall's projection (gold dot) or points per dollar; last season's points stand in until a race is scored"
+    status: implemented
+    spec: .aidlc/specs/F-229.md
+    created_at: 2027-01-02
+    keywords:
+      - market
+      - picker
+      - sort
+      - value
+      - projection
